@@ -420,9 +420,16 @@ if ($PSVersionTable.PSVersion.Major -lt 6) {
 }
 
 # --- 2.11 Prompt (PS1) -----------------------------------------------------
-# user@host ~\path (branch) 12s [1]>   with "#" when elevated and red text
-# after a failure. Ideas borrowed from Starship's git_branch, cmd_duration,
-# and status modules, without starting a process on each prompt.
+# (venv) user@host ~\path (branch) 12s 1 job [1]>   with "#" when elevated
+# and red text after a failure. Ideas borrowed from Starship's python,
+# directory, git_branch, cmd_duration, jobs, and status modules, without
+# starting a process on each prompt.
+# Show only the last N folders of a long path (Starship's truncation_length);
+# 0 shows the whole path. Set it in profile.d\90-local.ps1, for example 3.
+$global:ProfilePromptPathDepth = 0
+# The prompt shows the virtual environment, so a venv's Activate.ps1 must
+# not add its own "(venv) " in front as well.
+$env:VIRTUAL_ENV_DISABLE_PROMPT = '1'
 # A prompt engine started later (Starship in Microsoft.PowerShell_profile.ps1)
 # replaces this function, which is fine: this is the fallback.
 function Get-PromptGitBranch {                         # git branch --show-current, no git process
@@ -468,7 +475,19 @@ function prompt {
     elseif ($path.StartsWith($homePath + '\', [StringComparison]::OrdinalIgnoreCase)) {
         $path = '~' + $path.Substring($homePath.Length)
     }
+    $depth = $global:ProfilePromptPathDepth -as [int]
+    if ($depth -gt 0) {
+        # Keep the last $depth folders after the root (~, C:, or \\server\share).
+        $root = if ($path.StartsWith('\\')) { ($path -split '\\', 5)[0..3] -join '\' } else { ($path -split '\\')[0] }
+        $parts = @($path.Substring($root.Length).Trim('\') -split '\\' | Where-Object { $_ })
+        if ($parts.Count -gt $depth) { $path = '...\' + ($parts[-$depth..-1] -join '\') }
+    }
     $color = if ($ok) { 'Green' } else { 'Red' }
+    # The Python virtual environment, where Activate.ps1 would have put it.
+    if ($env:VIRTUAL_ENV) {
+        $venv = if ($env:VIRTUAL_ENV_PROMPT) { $env:VIRTUAL_ENV_PROMPT.Trim().Trim('(', ')') } else { Split-Path -Leaf $env:VIRTUAL_ENV }
+        Write-Host "($venv) " -NoNewline -ForegroundColor DarkGray
+    }
     Write-Host ("{0}@{1} " -f $env:USERNAME, $env:COMPUTERNAME) -NoNewline -ForegroundColor $color
     Write-Host $path -NoNewline -ForegroundColor Cyan
     $branch = Get-PromptGitBranch
@@ -484,6 +503,9 @@ function prompt {
             Write-Host " $text" -NoNewline -ForegroundColor Yellow
         }
     }
+    # Background jobs still running (Start-Job, Start-ThreadJob, or "&").
+    $running = @(Get-Job -State Running).Count
+    if ($running) { Write-Host (" {0} job{1}" -f $running, $(if ($running -gt 1) { 's' })) -NoNewline -ForegroundColor Blue }
     # A failed native program's exit code. As in Starship, a failed cmdlet
     # after a failed program also shows the program's code: PowerShell keeps
     # $LASTEXITCODE until the next program runs.

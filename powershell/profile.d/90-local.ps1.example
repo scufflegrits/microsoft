@@ -21,6 +21,9 @@
 # --- One more cached completion (run Update-ProfileCompletion afterwards) -------
 # $ProfileCompletionTools['terraform-docs'] = @('completion', 'powershell')
 
+# --- Prompt: show only the last 3 folders of a long path -------------------------
+# $ProfilePromptPathDepth = 3
+
 # --- Machine-specific shortcuts ---------------------------------------------------
 # function jump { ssh -J bastion.example.com @args }
 # Set-Location D:\work      # start new tabs in a work folder

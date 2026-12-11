@@ -801,19 +801,38 @@ in `#` instead of `>` when the session is elevated, much like bash's `\u@\h \w\$
 The prompt abbreviates the home directory and its children. For a user whose
 home is `C:\Users\sam`, the sibling `C:\Users\samuel` keeps its full path.
 
-Three more parts appear only when they apply, borrowed from Starship's
-`git_branch`, `cmd_duration`, and `status` modules (see the
+More parts appear only when they apply, borrowed from Starship's `python`,
+`git_branch`, `cmd_duration`, `jobs`, and `status` modules (see the
 [Starship guide](../terminal/starship-powershell-guide.md)):
 
 ```text
-sam@WIN11 ~\src\app (main) 12s [1]>
+(.venv) sam@WIN11 ~\src\app (main) 12s 1 job [1]>
 ```
 
 | Part | Shown when | Source |
 | -- | -- | -- |
+| `(.venv)` | A Python virtual environment is active | `$env:VIRTUAL_ENV_PROMPT`, or the folder name in `$env:VIRTUAL_ENV` |
 | `(main)` | Inside a Git repository or worktree | `.git\HEAD`, read directly; a detached HEAD shows 7 hex digits |
 | `12s`, `3m5s`, `1h2m` | The last command took 2 seconds or more | The last `Get-History` entry |
+| `1 job`, `2 jobs` | Background jobs are still running (`Start-Job`, `Start-ThreadJob`, or a trailing `&`) | `Get-Job -State Running` |
 | `[1]` | The last command failed and a native program's exit code is nonzero | `$LASTEXITCODE` |
+
+A venv's `Activate.ps1` normally puts `(.venv) ` in front of the prompt
+itself. The profile sets `$env:VIRTUAL_ENV_DISABLE_PROMPT = '1'` so that
+the name appears once. Child processes inherit the variable, so a
+`cmd.exe` started from this shell also leaves its prompt alone when it runs
+`activate.bat`.
+
+Long paths can be shortened to their last folders, like Starship's
+`truncation_length`. It's off by default; to turn it on, set it in
+`profile.d\90-local.ps1` (§13):
+
+```powershell
+$ProfilePromptPathDepth = 3   # C:\src\team\app\lib\util shows as ...\app\lib\util
+```
+
+The count starts after the root (`~`, `C:`, or `\\server\share`), and a
+path with that many folders or fewer is shown whole.
 
 `Get-PromptGitBranch` finds the branch the way `git branch --show-current`
 would, without starting `git`: it looks for `.git` in the current folder and
@@ -821,7 +840,8 @@ each parent, and follows the `gitdir:` line of a `.git` file in a worktree
 or submodule. It shows only the branch. Starship's dirty and ahead/behind
 markers need `git status`, which is slow in large repositories. On the
 reference VM, the whole prompt takes about 2.5 ms per render in PowerShell 7
-and 4 ms in 5.1 three folders deep in a repository.
+and 5 ms in 5.1 three folders deep in a repository, and 2 to 3 ms
+outside one. A virtual environment and a path depth add less than 0.5 ms.
 
 Two limits:
 
@@ -978,7 +998,7 @@ powershell -NoProfile -File .\tests\Invoke-Tests.ps1
 
 | File | What it checks |
 | -- | -- |
-| `tests\Profile.Tests.ps1` | ASCII-only and parse checks; prompt path abbreviation, Git branch (repository, worktree, detached HEAD), duration, and exit code; `$ProfileVersion` equals the guide's `Version` and the changelog's top entry; the Part 1/Part 2 split in a fresh `-NoProfile` process; PSReadLine options and the history handler; every function name resolves and clashes with no built-in alias; each command's behavior in a scratch folder and git repository; every completer through `TabExpansion2`; `Update-ProfileCompletion` and the stand-in, for each installed tool |
+| `tests\Profile.Tests.ps1` | ASCII-only and parse checks; prompt path abbreviation and depth, virtual environment, Git branch (repository, worktree, detached HEAD), duration, running jobs, and exit code; `$ProfileVersion` equals the guide's `Version` and the changelog's top entry; the Part 1/Part 2 split in a fresh `-NoProfile` process; PSReadLine options and the history handler; every function name resolves and clashes with no built-in alias; each command's behavior in a scratch folder and git repository; every completer through `TabExpansion2`; `Update-ProfileCompletion` and the stand-in, for each installed tool |
 | `tests\Install-Profile.Tests.ps1` | `-WhatIf` changes nothing; install, re-run (idempotent), backup and `-Uninstall` restore, a foreign loader, Mark of the Web removal, `-SkipLoader`, the loader working in real 5.1, building the completion cache, rollback after a completion-only update, rollback after a failed update and a retry, and preservation of working completions after a failed refresh |
 | `tests\Invoke-Tests.ps1` | Runs both with Pester, then PSScriptAnalyzer over the scripts. The exit code is the number of failures plus findings, capped at 255. A Pester run that returns no result counts as a failure. `-ReportPath` also writes a JUnit XML report |
 | `tests\PSScriptAnalyzerSettings.psd1` | The analyzer rules that are excluded, each with its reason |

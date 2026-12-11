@@ -127,6 +127,7 @@ Describe 'Prompt path' {
         $out = Invoke-Child @"
 Import-Module PSReadLine
 . '$ProfilePath'
+Remove-Item Env:VIRTUAL_ENV -ErrorAction SilentlyContinue
 Set-Variable -Name HOME -Value '$homeDir' -Force
 foreach (`$dir in '$homeDir', '$child', '$sibling') {
     Set-Location -LiteralPath `$dir
@@ -184,6 +185,7 @@ Describe 'Prompt segments' {
         $out = Invoke-Child @"
 Import-Module PSReadLine
 . '$ProfilePath'
+Remove-Item Env:VIRTUAL_ENV -ErrorAction SilentlyContinue
 Set-Location -LiteralPath '$Repo'
 function Show { (@(prompt 6>&1) | ForEach-Object { "`$_" }) -join '' }
 function Add-Took([double]`$Seconds) {
@@ -216,6 +218,75 @@ Show
             "$start 1h2m [3]$end"
             "$start 1h2m$end"
         )
+    }
+    It 'shows the virtual environment first and stops Activate.ps1 adding its own' {
+        $out = Invoke-Child @"
+Import-Module PSReadLine
+. '$ProfilePath'
+`$env:VIRTUAL_ENV_DISABLE_PROMPT
+Set-Location -LiteralPath '$TestDrive'
+function First { [string](@(prompt 6>&1)[0]) }
+`$env:VIRTUAL_ENV = 'C:\work\proj\.venv'
+Remove-Item Env:VIRTUAL_ENV_PROMPT -ErrorAction SilentlyContinue
+First
+`$env:VIRTUAL_ENV_PROMPT = '(proj) '
+First
+`$env:VIRTUAL_ENV_PROMPT = 'proj'
+First
+Remove-Item Env:VIRTUAL_ENV
+First
+"@
+        $out | Should -Be @('1', '(.venv) ', '(proj) ', '(proj) ', "$env:USERNAME@$env:COMPUTERNAME ")
+    }
+    It 'counts running background jobs' {
+        $out = Invoke-Child @"
+Import-Module PSReadLine
+. '$ProfilePath'
+Remove-Item Env:VIRTUAL_ENV -ErrorAction SilentlyContinue
+Set-Location -LiteralPath '$TestDrive'
+function Show { (@(prompt 6>&1) | ForEach-Object { "`$_" }) -join '' }
+Show
+`$jobs = @(1..2 | ForEach-Object { Start-Job { Start-Sleep -Seconds 60 } })
+`$deadline = (Get-Date).AddSeconds(30)
+while (@(Get-Job -State Running).Count -lt 2 -and (Get-Date) -lt `$deadline) { Start-Sleep -Milliseconds 100 }
+Show
+Stop-Job -Job `$jobs[0]
+Show
+`$jobs | Stop-Job -PassThru | Remove-Job
+Show
+"@
+        $shown = if ($TestDrive.StartsWith($HOME.TrimEnd('\') + '\', [StringComparison]::OrdinalIgnoreCase)) { '~' + $TestDrive.Substring($HOME.TrimEnd('\').Length) } else { "$TestDrive" }
+        $start = '{0}@{1} {2}' -f $env:USERNAME, $env:COMPUTERNAME, $shown
+        $end = if ($IsAdmin) { '# ' } else { '> ' }
+        $out | Should -Be @("$start$end", "$start 2 jobs$end", "$start 1 job$end", "$start$end")
+    }
+    It 'keeps only the last folders when $ProfilePromptPathDepth is set' {
+        $homeDir = Join-Path $TestDrive 'depthhome'
+        $deep = Join-Path $homeDir 'a\b\c\d'
+        New-Item -ItemType Directory -Path $deep -Force | Out-Null
+        $out = Invoke-Child @"
+Import-Module PSReadLine
+. '$ProfilePath'
+Remove-Item Env:VIRTUAL_ENV -ErrorAction SilentlyContinue
+Set-Variable -Name HOME -Value '$homeDir' -Force
+function PathPart { [string](@(prompt 6>&1)[1]) }
+`$ProfilePromptPathDepth
+Set-Location -LiteralPath '$deep'
+PathPart
+`$ProfilePromptPathDepth = 2
+PathPart
+Set-Location -LiteralPath '$homeDir\a\b'
+PathPart
+Set-Location -LiteralPath '$homeDir\a'
+PathPart
+Set-Location -LiteralPath '$deep'
+`$ProfilePromptPathDepth = 3
+PathPart
+Set-Location -LiteralPath ((Split-Path -Qualifier '$deep') + '\')
+PathPart
+"@
+        $drive = (Split-Path -Qualifier $deep) + '\'
+        $out | Should -Be @('0', '~\a\b\c\d', '...\c\d', '~\a\b', '~\a', '...\b\c\d', $drive)
     }
 }
 

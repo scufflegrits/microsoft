@@ -13,6 +13,8 @@ are collected in [References](#references).
 
 ## Unreleased
 
+- The fallback prompt also shows an active Python virtual environment first, `(.venv) user@HOST ...`, and the number of running background jobs. The profile sets `VIRTUAL_ENV_DISABLE_PROMPT` so `Activate.ps1` doesn't add the name a second time. `$ProfilePromptPathDepth` (off by default; set it in `profile.d\90-local.ps1`) shows only the last folders of a long path.
+
 - The fallback prompt shows the Git branch, how long the last command took (from 2 seconds), and a failed native program's exit code: `user@HOST ~\path (main) 12s [1]>`. `Get-PromptGitBranch` reads `.git\HEAD` directly, including worktrees and a detached HEAD, without starting `git`.
 
 - If an update fails partway, the installer puts the previous profile, completion script, and loader back before reporting the error. Before, a retry backed up the half-updated files, and `-Uninstall` restored the old profile with the new completion script.
