@@ -834,6 +834,15 @@ $ProfilePromptPathDepth = 3   # C:\src\team\app\lib\util shows as ...\app\lib\ut
 The count starts after the root (`~`, `C:`, or `\\server\share`), and a
 path with that many folders or fewer is shown whole.
 
+Inside Windows Terminal (`$env:WT_SESSION` is set), the prompt also tells
+Terminal the current folder with the escape sequence `ESC ] 9 ; 9 ; "path" ESC \`,
+as Terminal's documentation shows. **Duplicate tab** (`Ctrl+Shift+D`) and
+**Duplicate pane** then open in that folder instead of the profile's starting
+directory. The sequence is invisible, is part of the returned string rather
+than `Write-Host`, and is sent only for file-system locations, not `Env:` or
+the registry. A prompt engine that replaces this function, such as Starship,
+replaces this too.
+
 `Get-PromptGitBranch` finds the branch the way `git branch --show-current`
 would, without starting `git`: it looks for `.git` in the current folder and
 each parent, and follows the `gitdir:` line of a `.git` file in a worktree
@@ -998,7 +1007,7 @@ powershell -NoProfile -File .\tests\Invoke-Tests.ps1
 
 | File | What it checks |
 | -- | -- |
-| `tests\Profile.Tests.ps1` | ASCII-only and parse checks; prompt path abbreviation and depth, virtual environment, Git branch (repository, worktree, detached HEAD), duration, running jobs, and exit code; `$ProfileVersion` equals the guide's `Version` and the changelog's top entry; the Part 1/Part 2 split in a fresh `-NoProfile` process; PSReadLine options and the history handler; every function name resolves and clashes with no built-in alias; each command's behavior in a scratch folder and git repository; every completer through `TabExpansion2`; `Update-ProfileCompletion` and the stand-in, for each installed tool |
+| `tests\Profile.Tests.ps1` | ASCII-only and parse checks; prompt path abbreviation and depth, virtual environment, Git branch (repository, worktree, detached HEAD), duration, running jobs, exit code, and the Windows Terminal folder report; `$ProfileVersion` equals the guide's `Version` and the changelog's top entry; the Part 1/Part 2 split in a fresh `-NoProfile` process; PSReadLine options and the history handler; every function name resolves and clashes with no built-in alias; each command's behavior in a scratch folder and git repository; every completer through `TabExpansion2`; `Update-ProfileCompletion` and the stand-in, for each installed tool |
 | `tests\Install-Profile.Tests.ps1` | `-WhatIf` changes nothing; install, re-run (idempotent), backup and `-Uninstall` restore, a foreign loader, Mark of the Web removal, `-SkipLoader`, the loader working in real 5.1, building the completion cache, rollback after a completion-only update, rollback after a failed update and a retry, and preservation of working completions after a failed refresh |
 | `tests\Invoke-Tests.ps1` | Runs both with Pester, then PSScriptAnalyzer over the scripts. The exit code is the number of failures plus findings, capped at 255. A Pester run that returns no result counts as a failure. `-ReportPath` also writes a JUnit XML report |
 | `tests\PSScriptAnalyzerSettings.psd1` | The analyzer rules that are excluded, each with its reason |

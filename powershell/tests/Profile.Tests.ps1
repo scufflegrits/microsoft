@@ -127,7 +127,7 @@ Describe 'Prompt path' {
         $out = Invoke-Child @"
 Import-Module PSReadLine
 . '$ProfilePath'
-Remove-Item Env:VIRTUAL_ENV -ErrorAction SilentlyContinue
+Remove-Item Env:VIRTUAL_ENV, Env:WT_SESSION -ErrorAction SilentlyContinue
 Set-Variable -Name HOME -Value '$homeDir' -Force
 foreach (`$dir in '$homeDir', '$child', '$sibling') {
     Set-Location -LiteralPath `$dir
@@ -185,7 +185,7 @@ Describe 'Prompt segments' {
         $out = Invoke-Child @"
 Import-Module PSReadLine
 . '$ProfilePath'
-Remove-Item Env:VIRTUAL_ENV -ErrorAction SilentlyContinue
+Remove-Item Env:VIRTUAL_ENV, Env:WT_SESSION -ErrorAction SilentlyContinue
 Set-Location -LiteralPath '$Repo'
 function Show { (@(prompt 6>&1) | ForEach-Object { "`$_" }) -join '' }
 function Add-Took([double]`$Seconds) {
@@ -242,7 +242,7 @@ First
         $out = Invoke-Child @"
 Import-Module PSReadLine
 . '$ProfilePath'
-Remove-Item Env:VIRTUAL_ENV -ErrorAction SilentlyContinue
+Remove-Item Env:VIRTUAL_ENV, Env:WT_SESSION -ErrorAction SilentlyContinue
 Set-Location -LiteralPath '$TestDrive'
 function Show { (@(prompt 6>&1) | ForEach-Object { "`$_" }) -join '' }
 Show
@@ -260,6 +260,22 @@ Show
         $end = if ($IsAdmin) { '# ' } else { '> ' }
         $out | Should -Be @("$start$end", "$start 2 jobs$end", "$start 1 job$end", "$start$end")
     }
+    It 'reports the folder to Windows Terminal only inside it and only on the file system' {
+        $out = Invoke-Child @"
+Import-Module PSReadLine
+. '$ProfilePath'
+Remove-Item Env:VIRTUAL_ENV, Env:WT_SESSION -ErrorAction SilentlyContinue
+function Last { ([string](@(prompt 6>&1)[-1])).Replace([string][char]27, '<ESC>') }
+Set-Location -LiteralPath '$TestDrive'
+Last
+`$env:WT_SESSION = '00000000-0000-0000-0000-000000000000'
+Last
+Set-Location Env:
+Last
+"@
+        $end = if ($IsAdmin) { '# ' } else { '> ' }
+        $out | Should -Be @($end, "<ESC>]9;9;`"$TestDrive`"<ESC>\$end", $end)
+    }
     It 'keeps only the last folders when $ProfilePromptPathDepth is set' {
         $homeDir = Join-Path $TestDrive 'depthhome'
         $deep = Join-Path $homeDir 'a\b\c\d'
@@ -267,7 +283,7 @@ Show
         $out = Invoke-Child @"
 Import-Module PSReadLine
 . '$ProfilePath'
-Remove-Item Env:VIRTUAL_ENV -ErrorAction SilentlyContinue
+Remove-Item Env:VIRTUAL_ENV, Env:WT_SESSION -ErrorAction SilentlyContinue
 Set-Variable -Name HOME -Value '$homeDir' -Force
 function PathPart { [string](@(prompt 6>&1)[1]) }
 `$ProfilePromptPathDepth

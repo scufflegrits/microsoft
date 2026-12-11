@@ -510,7 +510,10 @@ function prompt {
     # after a failed program also shows the program's code: PowerShell keeps
     # $LASTEXITCODE until the next program runs.
     if (-not $ok -and $code) { Write-Host " [$code]" -NoNewline -ForegroundColor Red }
-    if ($isAdmin) { '# ' } else { '> ' }
+    # Windows Terminal: report the folder (OSC 9;9) so Duplicate Tab and new
+    # panes open here. Part of the returned string, as Terminal's docs show.
+    $cwd = if ($env:WT_SESSION -and $PWD.Provider.Name -eq 'FileSystem') { "$([char]27)]9;9;`"$($PWD.ProviderPath)`"$([char]27)\" } else { '' }
+    $cwd + $(if ($isAdmin) { '# ' } else { '> ' })
 }
 
 # --- 2.12 profile.d snippets (like ~/.bashrc.d/*.sh) ---------------------------
