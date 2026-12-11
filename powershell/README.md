@@ -14,7 +14,7 @@ reference.
 | [`profile-completion.ps1`](profile-completion.ps1) | Interactive Tab completers and completion-cache commands, loaded by the profile |
 | [`Install-Profile.ps1`](Install-Profile.ps1) | Installs, updates (`-WhatIf` to preview), or removes (`-Uninstall`) the profile and the 5.1 loader, with backups; builds the completion cache |
 | [`profile.d/90-local.ps1.example`](profile.d/90-local.ps1.example) | Starting point for machine-only settings; copy to `90-local.ps1` |
-| [`tests/`](tests/) | Pester tests for the profile and the installer, PSScriptAnalyzer settings, and `run-on-vm.sh` to run both editions over SSH ([guide §16](powershell-profile-guide.md#16-test-the-profile)) |
+| [`tests/`](tests/) | Pester tests for the profile and the installer, PSScriptAnalyzer settings, and `run-on-vm.sh` to run both editions over SSH; the same suite runs on GitHub's Windows runners for every change ([guide §16](powershell-profile-guide.md#16-test-the-profile)) |
 | [`powershell-profile-guide-CHANGELOG.md`](powershell-profile-guide-CHANGELOG.md) | Changes and test evidence for the guide and `profile.ps1` |
 | [`powershell-profile-cheat-sheet-CHANGELOG.md`](powershell-profile-cheat-sheet-CHANGELOG.md) | Changes to the cheat sheet |
 | [`Powershell-Script-Guide.md`](Powershell-Script-Guide.md) | Scripting concepts: comment-based help, native-command arguments, Robocopy, console output, progress bars |

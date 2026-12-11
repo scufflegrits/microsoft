@@ -13,6 +13,8 @@ are collected in [References](#references).
 
 ## Unreleased
 
+- The test suite runs on GitHub-hosted Windows runners in PowerShell 7 and Windows PowerShell 5.1 for every push and pull request that changes `powershell\`. The profile records elevation once in `$ProfileIsAdmin`, so the prompt tests cover both the `>` and the `#` prompt on an elevated runner or VM. The first runs passed 130 tests with 3 skipped (WSL, starship, uv not installed) in PowerShell 7.6.10 and 5.1.26100.33822.
+
 - The prompt keeps a space before `>` after `~`, `-`, `=`, `+`, `$`, or `:` (and before an elevated `#` after `]`), so ligature fonts such as JetBrains Mono no longer draw the home folder's `~>` as an arrow.
 
 - Inside Windows Terminal, the fallback prompt reports the current folder (OSC 9;9), so Duplicate tab and Duplicate pane open there.

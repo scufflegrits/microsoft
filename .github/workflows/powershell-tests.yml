@@ -34,7 +34,7 @@ jobs:
           - edition: Windows PowerShell 5.1
             shell: powershell
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
 
       # Same versions as the reference VM (guide section 16), saved where both
       # editions find them. Windows PowerShell 5.1 ships Pester 3.4, too old.
@@ -61,7 +61,7 @@ jobs:
 
       - name: Keep the test report
         if: always()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: junit-${{ matrix.shell }}
           path: reports/${{ matrix.shell }}.xml

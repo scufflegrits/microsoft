@@ -801,6 +801,9 @@ in `#` instead of `>` when the session is elevated, much like bash's `\u@\h \w\$
 The prompt abbreviates the home directory and its children. For a user whose
 home is `C:\Users\sam`, the sibling `C:\Users\samuel` keeps its full path.
 
+The prompt checks elevation once, when the profile loads, and keeps the
+answer in `$ProfileIsAdmin`; a session's elevation can't change.
+
 Fonts with programming ligatures, such as JetBrains Mono, draw some character
 pairs as one symbol: `~>` becomes a squiggly arrow, so the home folder's
 prompt looked like part of the path. The prompt keeps a space in those
@@ -1052,6 +1055,24 @@ PROFILE_TEST_VM=user@win11 tests/run-on-vm.sh Detailed   # every test name
 
 `PROFILE_TEST_SSH_OPTS` passes extra `ssh`/`scp` options (key file, known
 hosts file). The script exits 0 only if both editions pass.
+
+### Continuous integration
+
+Every push and pull request that changes `powershell\` also runs the suite on
+a GitHub-hosted Windows runner, once in PowerShell 7 and once in Windows
+PowerShell 5.1
+([`.github/workflows/powershell-tests.yml`](../.github/workflows/powershell-tests.yml)).
+It installs the same Pester and PSScriptAnalyzer versions as the reference
+VM and keeps each edition's JUnit report (see Test reports below) as a run
+artifact. The runner's PowerShell 7 can be a different minor version from
+the VM's, which is useful extra coverage.
+
+The runner is elevated, and so are SSH sessions on the VM. The prompt tests
+therefore don't rely on the session: they set `$ProfileIsAdmin` (§12) to
+check both the `>` and the `#` prompt. Tools that aren't on the runner (WSL,
+and some completion tools) are skipped, not failed. Windows Terminal isn't
+available on the runner; the Duplicate tab behavior in §12 was checked by
+hand on the reference VM.
 
 ### Test reports
 
