@@ -927,16 +927,24 @@ means slow tabs. `profile.ps1` records its own load time:
 $ProfileLoadMs
 ```
 
-Before the completion script was split out, real terminal sessions on the
-reference VM recorded about **145 ms** in
-PowerShell 7 and **190–210 ms** in 5.1 with everything in r1.2.0. Before the
-Tab completion section (r1.1.0), it was 95–130 ms. Timing each section showed
-PSReadLine's own setup (section 2.2 of the file) as the largest single part,
-about 85 ms.
+For r1.3.0 on the reference VM, interactive sessions over `ssh -tt`
+recorded **191–232 ms** in PowerShell 7.7.1 and **248–269 ms** in Windows
+PowerShell 5.1 (three new sessions each, three cached completion tools).
 
-The later split-file benchmark timed the entire dot-source operation, including
-parsing, with PSReadLine already imported and three cached tools. The split
-added about 9 ms in each edition. [Measurements and method](powershell-profile-guide-CHANGELOG.md#unreleased).
+Numbers like these depend on the machine and on how the session starts, so
+compare versions in the same kind of session. Dot-sourcing each version into
+a fresh `-NoProfile` session, five runs each, gave these medians:
+
+| Profile version | PowerShell 7 | Windows PowerShell 5.1 |
+| -- | --: | --: |
+| r1.2.0 as first committed | 141 ms | 259 ms |
+| r1.3.0 | 150 ms | 277 ms |
+
+The prompt additions in r1.3.0 cost about 6 ms of that; runs vary by 10 to
+20 ms. In r1.2.0, timing each section showed PSReadLine's own setup
+(section 2.2 of the file) as the largest single part, about 85 ms. Earlier
+figures and their methods are in the
+[changelog](powershell-profile-guide-CHANGELOG.md), with each release.
 
 To compare whole-session startup with and without profiles:
 
@@ -946,9 +954,10 @@ Measure-Command { pwsh -NoExit -Command exit }   | Select-Object TotalMillisecon
 ```
 
 `-NoExit` is included because Part 2 runs only when PSReadLine loads (§3).
-On the reference VM, the first command took about 250 ms and the second about
-630 ms. The difference includes loading PSReadLine, both profiles, and the
-Starship init.
+The difference includes loading PSReadLine and both profile files. Run both
+a few times in the terminal you use: inside an SSH session on the reference
+VM the medians were 497 ms and 973 ms in PowerShell 7 (412 ms and 957 ms in
+5.1), while a local Windows Terminal tab is typically faster.
 Common reasons for a slow profile:
 
 - `Import-Module` of large modules (Az, Microsoft.Graph). Leave them out.

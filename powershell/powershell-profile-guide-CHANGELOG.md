@@ -106,6 +106,16 @@ CI. Guide §12 (the prompt) and §16 (tests, CI, reports) changed the most.
 - Path depth on a real network share (only `\\localhost\C$` was tried).
 - A `uv venv` environment's activate script (only `python -m venv`).
 
+- **Startup:** r1.3.0 recorded 191–232 ms (7.7.1) and 248–269 ms (5.1) in
+  `$ProfileLoadMs`, interactive sessions over `ssh -tt`, three each.
+  Dot-sourced into a fresh `-NoProfile` session over `ssh -tt`, five runs
+  each, the medians were 141, 144, and 150 ms in PowerShell 7 and 259, 271,
+  and 277 ms in 5.1 for `fecf449` (r1.2.0 as imported), `082a048` (before
+  the prompt work), and r1.3.0. Whole-session `Measure-Command` inside an SSH
+  session: 497 ms without profiles and 973 ms with them (7), 412 and 957 ms
+  (5.1), medians of five. The guide's earlier 250 and 630 ms came from a
+  setup that also loaded Starship and wasn't recorded in detail.
+
 ### Completion split timings
 
 Moved the interactive Tab completion section into `profile-completion.ps1`.
