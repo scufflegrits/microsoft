@@ -333,9 +333,13 @@ function path {                                        # echo $PATH | tr : '\n'
     }
 }
 function export {                                      # export NAME=value ...
+    # Validate the whole batch before changing the process environment.
+    foreach ($pair in $args) {
+        if ("$pair".IndexOf('=') -lt 1) { throw 'export expects NAME=value for every argument.' }
+    }
     foreach ($pair in $args) {
         $name, $value = "$pair" -split '=', 2
-        Set-Item -Path "Env:$name" -Value $value
+        Set-Item -LiteralPath "Env:$name" -Value $value
     }
 }
 function admin {                                       # elevated Windows Terminal here
@@ -372,7 +376,10 @@ function tn {                                          # nc -zv HOST [PORT]
     if (-not $Port) { $Port = if ($entry -and $entry.Port) { [int]$entry.Port } else { 22 } }
     Test-NetConnection -ComputerName $ComputerName -Port $Port
 }
-function flushdns { Clear-DnsClientCache; 'DNS client cache cleared.' }   # needs admin
+function flushdns {                                    # needs admin
+    Clear-DnsClientCache -ErrorAction Stop
+    'DNS client cache cleared.'
+}
 function hist {                                        # history | grep TEXT  (all sessions)
     # Searches PSReadLine's saved history file, not just this session's
     # Get-History. Plain text match; the last 30 hits, oldest first; hist

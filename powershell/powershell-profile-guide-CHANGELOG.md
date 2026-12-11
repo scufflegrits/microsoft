@@ -13,6 +13,8 @@ are collected in [References](#references).
 
 ## Unreleased
 
+- `export` checks every assignment before changing the environment. `flushdns` reports success only when the cache clear succeeds.
+
 - `open` treats filesystem paths literally, including brackets in filenames. After Tab completion, pip restores its protocol environment variables and winget restores the console input and output encodings.
 
 - The installer backs up the shared scripts and loader together for completion-only updates. Cache refresh preserves a working script if generation fails, and the installer identifies failed tools.

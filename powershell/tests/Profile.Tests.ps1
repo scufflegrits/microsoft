@@ -272,6 +272,16 @@ Describe 'System' {
     It 'uptime reports days and boot time' {
         uptime | Should -Match '^\d\d:\d\d:\d\d  up \d+ days, \d\d:\d\d  \(booted \d{4}-\d\d-\d\d \d\d:\d\d\)$'
     }
+    It 'export rejects <_> before changing any variable' -ForEach @('PFT_EXISTING', '=unnamed') {
+        $saved = $env:PFT_EXISTING
+        try {
+            $env:PFT_EXISTING = 'original'
+            $invalid = $_
+            { export PFT_EXISTING=changed $invalid } | Should -Throw '*NAME=value*'
+            $env:PFT_EXISTING | Should -Be 'original'
+        }
+        finally { $env:PFT_EXISTING = $saved }
+    }
     It 'env, path, and export' {
         (env).Count | Should -Be (Get-ChildItem Env:).Count
         (path)[0].PSObject.Properties.Name | Should -Be @('Exists', 'Path')
@@ -361,6 +371,12 @@ Describe 'Network' {
         $r = tn loop
         $r.TcpTestSucceeded | Should -BeTrue
         $r.RemotePort | Should -Be $ListenPort
+    }
+    It 'flushdns propagates a cache error without emitting success' {
+        Mock Clear-DnsClientCache { Write-Error 'cache clear failed' }
+        $messages = [System.Collections.Generic.List[string]]::new()
+        { flushdns | ForEach-Object { $messages.Add($_) } } | Should -Throw '*cache clear failed*'
+        $messages.Count | Should -Be 0
     }
     It 'flushdns clears the DNS cache (admin only)' {
         if (-not $IsAdmin) { Set-ItResult -Skipped -Because 'Clear-DnsClientCache needs an elevated session' }
