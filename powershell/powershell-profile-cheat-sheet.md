@@ -1,8 +1,8 @@
 ---
 Title: PowerShell Profile Cheat Sheet
-Version: r1.1.0
-Updated: 2026-12-10
-Reference build: PowerShell 7.7.0 and Windows PowerShell 5.1.26100, Windows 11 24H2 (build 26100)
+Version: r1.2.0
+Updated: 2026-12-11
+Reference build: PowerShell 7.7.1 and Windows PowerShell 5.1.26100, Windows 11 24H2 (build 26100)
 Scope: Install, commands, keys, and everyday tasks for the annotated profile.ps1 in this folder
 Companion: powershell-profile-guide
 Topics: PowerShell profile, Install-Profile.ps1, aliases, functions, grep, git shortcuts, tab completion, PSReadLine keys, history, tests, troubleshooting
@@ -23,6 +23,7 @@ Topics: PowerShell profile, Install-Profile.ps1, aliases, functions, grep, git s
 - [System](#system)
 - [Network and history](#network-and-history)
 - [Git](#git)
+- [Prompt](#prompt)
 - [Tab completion](#tab-completion)
 - [Basics](#basics)
 - [Keys (PSReadLine)](#keys-psreadline)
@@ -133,6 +134,33 @@ overridden with a function
 
 ______________________________________________________________________
 
+## Prompt
+
+```text
+(.venv) user@HOST ~\src\app (main) 12s 1 job [1]>
+```
+
+Each part after the path appears only when it applies
+([guide §12](powershell-profile-guide.md#12-the-prompt)).
+
+| Part | Shown when |
+| -- | -- |
+| `user@HOST` in red | The last command failed |
+| `(.venv)` | A Python virtual environment is active |
+| `(main)` | Inside a Git repository; `Get-PromptGitBranch` returns the same name |
+| `12s` | The last command took 2 seconds or more |
+| `1 job` | Background jobs are running |
+| `[1]` | A native program failed with that exit code |
+| `#` instead of `>` | The session is elevated (`$ProfileIsAdmin`) |
+| `~ >` | A space keeps ligature fonts from drawing `~>` as an arrow |
+
+| Task | Command |
+| -- | -- |
+| Shorten long paths to the last 3 folders | `$ProfilePromptPathDepth = 3` in `profile.d\90-local.ps1` |
+| New tab or pane in the current folder (Windows Terminal) | `Ctrl+Shift+D` or `Alt+Shift+D` |
+
+______________________________________________________________________
+
 ## Tab completion
 
 | Type, then `Tab` | Offers |
@@ -227,6 +255,7 @@ ______________________________________________________________________
 | `gl` lists the current folder | It's the built-in `Get-Location`. Use `glog` |
 | Red `NativeCommandError` from git in 5.1 | Only when output is redirected (`2>&1`). Harmless; PowerShell 7 doesn't do it |
 | Prompt isn't `user@HOST ~\path>` | Starship or another prompt tool in `Microsoft.PowerShell_profile.ps1` replaced it |
+| Duplicate tab opens in the home folder | The tab runs an older profile or another prompt; check `$ProfileVersion`, then open a new tab |
 | `ssh <Tab>` or `gh <Tab>` offers files | No hosts in `~/.ssh/config`; or run `Update-ProfileCompletion` for gh and friends |
 | `gh <Tab>` works in 7, not in 5.1 | Something set `$ErrorActionPreference = 'Stop'`; leave it at `Continue` |
 | `Install-Profile.ps1 ... is not digitally signed` | The folder came from a ZIP: `Get-ChildItem -Recurse \| Unblock-File` |

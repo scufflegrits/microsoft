@@ -1,6 +1,6 @@
 ---
 Title: Changelog — PowerShell Profile Cheat Sheet
-Updated: 2026-12-10
+Updated: 2026-12-11
 Companion: powershell-profile-cheat-sheet
 ---
 
@@ -11,8 +11,18 @@ collected in [References](#references).
 
 ## Unreleased
 
+## r1.2.0 — 2026-12-11
+
+For `profile.ps1` r1.3.0.
+
+- New Prompt section: each part of the prompt and when it appears,
+  `Get-PromptGitBranch`, `$ProfileIsAdmin`, `$ProfilePromptPathDepth`, and
+  duplicating a tab or pane in the current folder.
+- Quick fixes: a duplicate tab that opens in the home folder.
 - Clarified the shared profile and the 5.1 loader paths, linked the installed-file inventory, and documented cache refresh failures.
 - Updated the examples for live log matching, literal directory names, byte-based size ordering, and editor arguments.
+- Everything listed is covered by the r1.3.0 test suite, or was checked in
+  Windows Terminal on the reference VM (see the guide's changelog, r1.3.0).
 
 ## r1.1.0 — 2026-12-10
 

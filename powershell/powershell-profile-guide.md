@@ -1,9 +1,9 @@
 ---
 Title: PowerShell Profile Guide — .bashrc and .profile for Windows
-Version: r1.2.0
-Updated: 2026-12-10
+Version: r1.3.0
+Updated: 2026-12-11
 Scope: Windows 11, Windows PowerShell 5.1 and PowerShell 7
-Reference build: PowerShell 7.7.0 (Microsoft Store), Windows PowerShell 5.1.26100.10248, PSReadLine 2.4.5 and 2.0.0, Windows 11 24H2 (build 26100), Pester 6.3.0, PSScriptAnalyzer 1.25.0, gh 2.106.1, WSL 3.0.5
+Reference build: PowerShell 7.7.1 (Microsoft Store), Windows PowerShell 5.1.26100.10248, PSReadLine 2.4.5 and 2.0.0, Windows 11 24H2 (build 26100), Pester 6.3.0, PSScriptAnalyzer 1.25.0, gh 2.106.1, WSL 3.0.5
 Companion: powershell-profile-cheat-sheet, Powershell-Script-Guide, starship-powershell-guide, ms-terminal-json-settings
 Topics: $PROFILE, profile scopes, load order, execution policy, Mark of the Web, environment variables, PATH, PSReadLine, aliases, functions, $PSDefaultParameterValues, prompt, profile.d, startup time, non-interactive sessions, Linux-style commands, git shortcuts, tab completion, Install-Profile.ps1, Pester tests, PSScriptAnalyzer, code signing, AllSigned, symbolic links
 ---
@@ -294,7 +294,7 @@ It reports one line per step:
 Item              Action                        Path
 ----              ------                        ----
 completion script installed                     C:\Users\you\Documents\PowerShell\profile-completion.ps1
-profile           installed r1.2.0              C:\Users\you\Documents\PowerShell\profile.ps1
+profile           installed r1.3.0              C:\Users\you\Documents\PowerShell\profile.ps1
 profile.d example copied                        C:\Users\you\Documents\PowerShell\profile.d\90-local.ps1.example
 5.1 loader        written                       C:\Users\you\Documents\WindowsPowerShell\profile.ps1
 completion cache  cached: gh, starship, uv

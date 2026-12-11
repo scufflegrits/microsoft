@@ -1,6 +1,6 @@
 ---
 Title: Changelog — PowerShell Profile Guide
-Updated: 2026-12-10
+Updated: 2026-12-11
 Companion: powershell-profile-guide
 ---
 
@@ -13,31 +13,100 @@ are collected in [References](#references).
 
 ## Unreleased
 
-- The test suite runs on GitHub-hosted Windows runners in PowerShell 7 and Windows PowerShell 5.1 for every push and pull request that changes `powershell\`. The profile records elevation once in `$ProfileIsAdmin`, so the prompt tests cover both the `>` and the `#` prompt on an elevated runner or VM. The first runs passed 130 tests with 3 skipped (WSL, starship, uv not installed) in PowerShell 7.6.10 and 5.1.26100.33822.
+## r1.3.0 — 2026-12-11
 
-- The prompt keeps a space before `>` after `~`, `-`, `=`, `+`, `$`, or `:` (and before an elevated `#` after `]`), so ligature fonts such as JetBrains Mono no longer draw the home folder's `~>` as an arrow.
+A richer fallback prompt, safer installer updates, test reports, and Windows
+CI. Guide §12 (the prompt) and §16 (tests, CI, reports) changed the most.
 
-- Inside Windows Terminal, the fallback prompt reports the current folder (OSC 9;9), so Duplicate tab and Duplicate pane open there.
+### Added
 
-- The fallback prompt also shows an active Python virtual environment first, `(.venv) user@HOST ...`, and the number of running background jobs. The profile sets `VIRTUAL_ENV_DISABLE_PROMPT` so `Activate.ps1` doesn't add the name a second time. `$ProfilePromptPathDepth` (off by default; set it in `profile.d\90-local.ps1`) shows only the last folders of a long path.
+- **Prompt** (`profile.ps1` section 2.11), ideas borrowed from Starship's
+  modules, without starting a process on each prompt:
+  - The Git branch, from `.git\HEAD` (worktrees, submodules, and a detached
+    HEAD included), also available as `Get-PromptGitBranch`.
+  - How long the last command took, from 2 seconds.
+  - A failed native program's exit code.
+  - An active Python virtual environment, first; the profile sets
+    `VIRTUAL_ENV_DISABLE_PROMPT` so `Activate.ps1` doesn't add it again.
+  - The number of running background jobs.
+  - `$ProfilePromptPathDepth`, off by default, to show only the last folders
+    of a long path.
+  - Inside Windows Terminal, the current folder (OSC 9;9), so Duplicate tab
+    and Duplicate pane open there.
+  - `$ProfileIsAdmin`, elevation checked once at load.
+- **Tests:** `Invoke-Tests.ps1 -ReportPath` and `run-on-vm.sh`
+  `PROFILE_TEST_REPORT_DIR` write one JUnit XML report per edition.
+- **CI:** `.github/workflows/powershell-tests.yml` runs the suite in both
+  editions on GitHub's Windows runners for every change to `powershell\`.
+- **`profile-completion.ps1`:** the Tab completion section moved out of
+  `profile.ps1`; the installer places it beside the shared profile, and
+  generated completers still load on first Tab (timings below).
 
-- The fallback prompt shows the Git branch, how long the last command took (from 2 seconds), and a failed native program's exit code: `user@HOST ~\path (main) 12s [1]>`. `Get-PromptGitBranch` reads `.git\HEAD` directly, including worktrees and a detached HEAD, without starting `git`.
+### Fixed
 
-- If an update fails partway, the installer puts the previous profile, completion script, and loader back before reporting the error. Before, a retry backed up the half-updated files, and `-Uninstall` restored the old profile with the new completion script.
+- **Installer:** an update that failed partway left a half-updated set that
+  a retry backed up, so `-Uninstall` restored the old profile with the new
+  completion script. The installer now puts the previous files back before
+  reporting the error. It also backs up the shared scripts and loader
+  together for completion-only updates, a failed cache refresh keeps the
+  working script, and failed tools are named.
+- **Test runner:** a Pester run that returned no result (for example, an
+  unwritable report) exited 0; it now fails. The exit code is capped at 255
+  so 256 failures can't reach ssh as 0.
+- **Prompt:** in ligature fonts such as JetBrains Mono, the home folder's
+  `~>` showed as an arrow; a space now separates such pairs. Only the home
+  directory and its children are abbreviated to `~`.
+- **SSH host completion:** quoted include paths with spaces; repeated
+  aliases share one record, so `tn` can use a hostname and port from
+  separate files.
+- **Commands:** `export` checks every assignment before changing the
+  environment; `flushdns` reports success only when the cache clear
+  succeeds; `open` treats paths literally (brackets); pipeline `grep`
+  streams; `mkcd` handles bracketed names; `Edit-Profile` honors editor
+  arguments and quoted paths; `du` sorts by bytes before rounding.
+- **Completion:** pip restores its protocol environment variables and winget
+  the console encodings after Tab.
+- **Docs:** the README lists the installed paths, and the installed scripts
+  explain loading, cache refresh, and local overrides.
 
-- The test runner can write a JUnit XML report (`Invoke-Tests.ps1 -ReportPath`, or `PROFILE_TEST_REPORT_DIR` for `run-on-vm.sh`, one report per edition). A Pester run that returns no result now fails instead of passing, and the exit code is capped at 255 so a large failure count can't reach ssh as 0.
+### Verified
 
-- SSH host completion accepts quoted include paths with spaces. Repeated literal aliases share one record, so `tn` can use a hostname and port defined in separate files.
+- **win11lab** (PowerShell 7.7.1, Windows PowerShell 5.1.26100.10248,
+  Pester 6.3.0, PSScriptAnalyzer 1.25.0): all 133 tests passed in each
+  edition, with 0 analyzer findings, at this version.
+- **GitHub Actions** (windows-latest; PowerShell 7.6.10, Windows PowerShell
+  5.1.26100.33822): 130 tests passed and 3 skipped (no WSL distribution,
+  starship, or uv on the runner) in each edition, 0 analyzer findings, at
+  commit `9bbd394`.
+- **Prompt tests** cover both `>` and `#` by setting `$ProfileIsAdmin`. The
+  non-elevated prompt also passed in the VM's desktop session.
+- **Git branch** matched `git branch --show-current` and `git rev-parse
+  --short=7` on the VM for a repository, a worktree, and a detached HEAD.
+- **Prompt cost** on the VM: about 2.5 ms per render in PowerShell 7 and
+  5 ms in 5.1 three folders deep in a repository, 2 to 3 ms outside one.
+- **Windows Terminal** on the VM's desktop: Duplicate tab (`Ctrl+Shift+D`)
+  opened in the reported folder in both editions; Duplicate pane did too in
+  PowerShell 7; with JetBrains Mono the home prompt shows `~ >` without an
+  arrow.
+- **Virtual environment:** a real `python -m venv` `Activate.ps1` showed the
+  name once in both editions, and `deactivate` kept the profile's prompt.
+- **Installer rollback:** the failure, retry, and one `-Uninstall` restored
+  every file's original hash in both editions; before the fix, it restored
+  the new completion script.
+- **At commit `26e3c53`** (before this release's prompt work), win11lab
+  passed all 112 tests in each of PowerShell 7.7.0 and 5.1.26100.10248.
 
-- `export` checks every assignment before changing the environment. `flushdns` reports success only when the cache clear succeeds.
+### Not verified
 
-- `open` treats filesystem paths literally, including brackets in filenames. After Tab completion, pip restores its protocol environment variables and winget restores the console input and output encodings.
+- The installer being killed partway through an update (only a failed file
+  copy is tested).
+- Duplicate pane in Windows PowerShell 5.1, and any terminal other than
+  Windows Terminal for the folder report.
+- Ligature fonts other than JetBrains Mono.
+- Path depth on a real network share (only `\\localhost\C$` was tried).
+- A `uv venv` environment's activate script (only `python -m venv`).
 
-- The installer backs up the shared scripts and loader together for completion-only updates. Cache refresh preserves a working script if generation fails, and the installer identifies failed tools.
-- The prompt abbreviates only the home directory and its children. Pipeline `grep` streams matching text, and `mkcd` handles literal bracketed names.
-- `Edit-Profile` honors editor arguments and quoted paths. `du` orders entries by bytes before rounding for display.
-- The README lists installed paths, and the installed scripts explain loading, cache refresh, and local overrides.
-- At commit `26e3c53`, win11lab passed all 112 Pester tests in each of PowerShell 7.7.0 and Windows PowerShell 5.1.26100.10248. Both analyzer runs reported zero findings.
+### Completion split timings
 
 Moved the interactive Tab completion section into `profile-completion.ps1`.
 The installer places it beside the shared profile. Generated completers still
