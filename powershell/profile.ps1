@@ -1,0 +1,454 @@
+<#
+.SYNOPSIS
+    Annotated PowerShell profile: the Windows equivalent of ~/.profile + ~/.bashrc.
+
+.DESCRIPTION
+    Master copy for powershell-profile-guide.md. Deploy it as the
+    CurrentUserAllHosts profile, so it loads in every host (console,
+    Windows Terminal, VS Code) for the current user:
+
+        PowerShell 7    Documents\PowerShell\profile.ps1
+        PowerShell 5.1  Documents\WindowsPowerShell\profile.ps1  (small
+                        loader that dot-sources the PowerShell 7 file; see
+                        the guide, section "One profile for 5.1 and 7")
+
+    Run  $PROFILE.CurrentUserAllHosts  to see the exact path; OneDrive can
+    move the Documents folder.
+
+    Layout, mirroring the bash split:
+      Part 1  Every session (like ~/.profile): environment variables, PATH.
+              Runs for pwsh -Command and pwsh -File as well, so it must be
+              quick and silent.
+      Part 2  Interactive sessions only (like ~/.bashrc): PSReadLine,
+              aliases, functions, tab completion, prompt, profile.d
+              snippets. The completion definitions live in profile-completion.ps1
+              beside this file. For machine-specific settings, copy the
+              profile.d\90-local.ps1.example template to profile.d\90-local.ps1.
+
+    Works in Windows PowerShell 5.1 and PowerShell 7. Keep this file pure
+    ASCII: 5.1 reads a script without a byte order mark as the system ANSI
+    code page, so non-ASCII characters can be garbled.
+
+.NOTES
+    Version and history: see powershell-profile-guide-CHANGELOG.md.
+    Quick reference: powershell-profile-cheat-sheet.md. Credits: README.md.
+#>
+
+# The profile is dot-sourced into the global scope, exactly like
+# "source ~/.bashrc": every variable created here stays in the session.
+# Helper variables below use a $__profile prefix and are removed at the end.
+$__profileTimer = [System.Diagnostics.Stopwatch]::StartNew()
+
+# The file actually running. In 5.1 this is the PowerShell 7 file reached
+# through the loader, not $PROFILE.CurrentUserAllHosts. Kept for Edit-Profile.
+$global:ProfileSource = $PSCommandPath
+
+# This file's revision, the same as the guide's front matter. Install-Profile.ps1
+# compares it with the repository copy.
+$global:ProfileVersion = 'r1.2.0'
+
+# ===========================================================================
+# Part 1 - every session (the ~/.profile half)
+# ===========================================================================
+
+# --- 1.1 Environment variables ---------------------------------------------
+# $env:NAME changes the current process only, like "export NAME=value" in a
+# startup file. Child processes (git, ssh, code) inherit it.
+if (-not $env:EDITOR) {
+    if (Get-Command code -ErrorAction SilentlyContinue) {
+        $env:EDITOR = 'code --wait'
+    }
+    else {
+        $env:EDITOR = 'notepad'
+    }
+}
+
+# --- 1.2 PATH --------------------------------------------------------------
+# Prepend $HOME\bin (like PATH="$HOME/bin:$PATH") only if it exists and is
+# not already present, so reloading the profile does not grow PATH.
+$__profileBin = Join-Path $HOME 'bin'
+if ((Test-Path -LiteralPath $__profileBin) -and
+    (($env:PATH -split ';') -notcontains $__profileBin)) {
+    $env:PATH = $__profileBin + ';' + $env:PATH
+}
+
+# ===========================================================================
+# Interactive check
+# ===========================================================================
+# PowerShell runs profiles for "pwsh -Command ..." and "pwsh -File ..." too
+# (bash does not read ~/.bashrc for "bash -c"). The console host imports
+# PSReadLine before the profile runs only when it will show a prompt, so a
+# loaded PSReadLine means "interactive". Checked on PowerShell 7.7 and 5.1.
+if (-not (Get-Module -Name PSReadLine)) {
+    Remove-Variable -Name __profileTimer, __profileBin -ErrorAction SilentlyContinue
+    return   # ends this script only; later profiles still run
+}
+
+# ===========================================================================
+# Part 2 - interactive sessions (the ~/.bashrc half)
+# ===========================================================================
+
+# --- 2.1 Console encoding --------------------------------------------------
+# Native programs (git, ssh, python) write bytes; PowerShell decodes them
+# with [Console]::OutputEncoding, which defaults to the OEM code page (437).
+# UTF-8 keeps non-ASCII file names and git log output intact.
+[Console]::OutputEncoding = [System.Text.UTF8Encoding]::new()
+$OutputEncoding = [System.Text.UTF8Encoding]::new()
+
+# --- 2.2 PSReadLine (the ~/.inputrc of PowerShell) --------------------------
+$__profilePsrl = (Get-Module -Name PSReadLine).Version
+$__profilePsrlOptions = @{
+    EditMode                      = 'Emacs'   # bash keys: Ctrl+A/E/K/U/W, Ctrl+R
+    BellStyle                     = 'None'
+    HistoryNoDuplicates           = $true     # like HISTCONTROL=ignoredups
+    MaximumHistoryCount           = 10000     # like HISTSIZE
+    HistorySearchCursorMovesToEnd = $true
+}
+Set-PSReadLineOption @__profilePsrlOptions
+# PSReadLine 2.0.0 (shipped with 5.1) copies PowerShell's own
+# $MaximumHistoryCount (default 4096) over its option at the first prompt,
+# so set both.
+$MaximumHistoryCount = 10000
+
+# History-based prediction (grey inline suggestion) needs PSReadLine 2.1+;
+# 5.1's 2.0.0 has no such parameter. It also throws when the console has no
+# virtual terminal support, so failure is ignored.
+if ($__profilePsrl -ge [version]'2.1.0') {
+    try { Set-PSReadLineOption -PredictionSource History }
+    catch { Write-Verbose "History prediction not available: $_" }
+}
+
+# Up/Down search history for lines that start with what is already typed,
+# like "history-search-backward" in ~/.inputrc.
+Set-PSReadLineKeyHandler -Key UpArrow -Function HistorySearchBackward
+Set-PSReadLineKeyHandler -Key DownArrow -Function HistorySearchForward
+# Tab cycles through a menu of completions instead of completing in place.
+Set-PSReadLineKeyHandler -Key Tab -Function MenuComplete
+
+# A line typed with a leading space stays out of the history FILE, like
+# bash's HISTCONTROL=ignorespace: a quick way to keep a one-off secret off
+# disk. PSReadLine 2.2+ keeps it for Up-arrow in this session (MemoryOnly)
+# and still applies its built-in filter for lines that look like secrets.
+# 2.0.0 (5.1) only understands true/false, so there it is dropped entirely.
+if ($__profilePsrl -ge [version]'2.2.0') {
+    Set-PSReadLineOption -AddToHistoryHandler {
+        param([string]$line)
+        if ($line -match '^\s') { return [Microsoft.PowerShell.AddToHistoryOption]::MemoryOnly }
+        [Microsoft.PowerShell.PSConsoleReadLine]::GetDefaultAddToHistoryOption($line)
+    }
+}
+else {
+    Set-PSReadLineOption -AddToHistoryHandler { param([string]$line) $line -notmatch '^\s' }
+}
+
+# --- 2.3 Aliases -----------------------------------------------------------
+# A PowerShell alias is a name for ONE command, with no arguments, so
+# "alias ll='ls -la'" has no direct equivalent: use a function (2.4).
+Set-Alias -Name which -Value Get-Command
+Set-Alias -Name np -Value notepad.exe
+
+# Windows PowerShell 5.1 aliases curl and wget to Invoke-WebRequest, which
+# hides curl.exe (shipped with Windows). PowerShell 7 removed these aliases.
+if ($PSVersionTable.PSVersion.Major -lt 6) {
+    Remove-Item -Path Alias:curl, Alias:wget -ErrorAction SilentlyContinue
+}
+
+# --- 2.4 Functions (aliases that take arguments) -----------------------------
+# @args passes through whatever was typed after the function name.
+function ll { Get-ChildItem -Force @args }            # ls -la
+function .. { Set-Location .. }                        # cd ..
+function ... { Set-Location ..\.. }                    # cd ../..
+function mkcd {                                        # mkdir -p X && cd X
+    param([Parameter(Mandatory)][string]$Path)
+    # Enter only after creation succeeds. Brackets in a name such as build[1]
+    # are literal here, including when a sibling named build1 already exists.
+    New-Item -ItemType Directory -Force -Path $Path -ErrorAction Stop | Out-Null
+    Set-Location -LiteralPath $Path -ErrorAction Stop
+}
+function touch {                                       # touch FILE...
+    # ForEach-Object unrolls "touch a, b" (one array argument) as well as "touch a b".
+    foreach ($file in @($args | ForEach-Object { $_ })) {
+        if (Test-Path -LiteralPath $file) {
+            (Get-Item -LiteralPath $file).LastWriteTime = Get-Date
+        }
+        else {
+            New-Item -ItemType File -Path $file | Out-Null
+        }
+    }
+}
+function Edit-Profile {                                # $EDITOR ~/.bashrc
+    $editor = $env:EDITOR
+    if ([string]::IsNullOrWhiteSpace($editor)) { $editor = 'notepad' }
+    if ([IO.File]::Exists($editor)) {
+        # A full executable path alone can contain spaces even without quotes.
+        & $editor $ProfileSource
+        return
+    }
+    # Tokenize in argument position so quoted paths and options stay together.
+    # Pass the resulting words literally, with the profile path as the last argument.
+    $errorsFound = $null
+    $parts = @([System.Management.Automation.PSParser]::Tokenize("editor $editor", [ref]$errorsFound) |
+        Select-Object -Skip 1)
+    if ($errorsFound -or -not $parts -or
+        @($parts | Where-Object { $_.Type -notin 'CommandArgument', 'CommandParameter', 'String', 'Number' }).Count) {
+        throw 'Set EDITOR to an executable followed by optional literal arguments. Quote paths that contain spaces.'
+    }
+    $editorArgs = @($parts | Select-Object -Skip 1 -ExpandProperty Content)
+    & ($parts[0].Content) @editorArgs $ProfileSource
+}
+# No "reload" function: dot-sourcing inside a function loads into that
+# function's scope, which is discarded. Reload by typing:  . $PROFILE.CurrentUserAllHosts
+
+# Names in 2.5-2.8 were checked against the built-in aliases of 5.1 and 7.
+# gl, gp, gc, gm, and gcm are built-in READ-ONLY aliases (Get-Location,
+# Get-ItemProperty, Get-Content, Get-Member, Get-Command), and an alias wins
+# over a function of the same name, so the zsh-style git names gl/gp/gc are
+# not used. sudo is not defined: Windows 11 ships sudo.exe.
+# Where each idea came from: README.md, "Credits".
+
+# --- 2.5 Files and search ---------------------------------------------------
+function grep {                                        # grep [-v] [-r] [-s] PATTERN [FILE...]
+    # Files:     grep error *.log         grep -r TODO .   (recursive)
+    # Pipeline:  Get-Service | grep sql   (matches the lines as displayed)
+    # Regex, case-insensitive unless -s (-CaseSensitive); -v inverts.
+    [CmdletBinding()]
+    param(
+        [Parameter(Mandatory, Position = 0)][string]$Pattern,
+        [Parameter(Position = 1, ValueFromRemainingArguments)][string[]]$Path,
+        [Alias('v')][switch]$NotMatch,
+        [Alias('r')][switch]$Recurse,
+        [Alias('s')][switch]$CaseSensitive,
+        [Parameter(ValueFromPipeline)]$InputObject
+    )
+    begin {
+        $ss = @{ Pattern = $Pattern; NotMatch = $NotMatch; CaseSensitive = $CaseSensitive }
+        $matcher = $null
+    }
+    process {
+        if ($null -ne $InputObject) {
+            if ($null -eq $matcher) {
+                # Keep one formatting and matching pipeline for the whole input.
+                # Live log lines can reach the caller while the producer is running,
+                # and objects still share their usual table headers and formatting.
+                $matcher = {
+                    Out-String -Stream | ForEach-Object { $_.TrimEnd() } | Select-String @ss
+                }.GetSteppablePipeline()
+                $matcher.Begin($true)
+            }
+            $matcher.Process($InputObject)
+        }
+    }
+    end {
+        if ($null -ne $matcher) { $matcher.End() }
+        elseif ($Recurse) {
+            if (-not $Path) { $Path = @('.') }
+            Get-ChildItem -Path $Path -Recurse -File -ErrorAction SilentlyContinue | Select-String @ss
+        }
+        elseif ($Path) {
+            Select-String @ss -Path $Path
+        }
+    }
+}
+function ff {                                          # find . -iname '*NAME*'
+    param([Parameter(Mandatory)][string]$Name, [string]$Path = '.')
+    Get-ChildItem -Path $Path -Filter "*$Name*" -Recurse -Force -ErrorAction SilentlyContinue |
+        Select-Object -ExpandProperty FullName
+}
+function lt { Get-ChildItem @args | Sort-Object LastWriteTime -Descending }   # ls -lt
+function head {                                        # head [-n N] FILE  |  ... | head
+    param([string]$Path, [Alias('n')][int]$Lines = 10)
+    if ($Path) { Get-Content -LiteralPath $Path -TotalCount $Lines }
+    else { $input | Select-Object -First $Lines }
+}
+function tail {                                        # tail [-n N] [-f] FILE  |  ... | tail
+    param([string]$Path, [Alias('n')][int]$Lines = 10, [Alias('f')][switch]$Follow)
+    if ($Path) { Get-Content -LiteralPath $Path -Tail $Lines -Wait:$Follow }
+    else { $input | Select-Object -Last $Lines }
+}
+function wc {                                          # wc FILE...  |  ... | wc
+    if ($args) {
+        foreach ($file in $args) {
+            $m = Get-Content -LiteralPath $file | Measure-Object -Line -Word -Character
+            [pscustomobject]@{ Lines = $m.Lines; Words = $m.Words; Chars = $m.Characters; File = $file }
+        }
+    }
+    else {
+        $input | Out-String -Stream | Measure-Object -Line -Word -Character |
+            Select-Object Lines, Words, Characters
+    }
+}
+function du {                                          # du -sh *  (largest first)
+    param([string]$Path = '.')
+    Get-ChildItem -LiteralPath $Path -Force -ErrorAction SilentlyContinue | ForEach-Object {
+        if ($_.PSIsContainer) {
+            $bytes = (Get-ChildItem -LiteralPath $_.FullName -Recurse -Force -File -ErrorAction SilentlyContinue |
+                Measure-Object -Property Length -Sum).Sum
+        }
+        else { $bytes = $_.Length }
+        [pscustomobject]@{ Bytes = [long]$bytes; Name = $_.Name }
+    } | Sort-Object Bytes -Descending | ForEach-Object {
+        # Round only for display so files with the same displayed size stay in size order.
+        [pscustomobject]@{ SizeMB = [math]::Round(($_.Bytes / 1MB), 1); Name = $_.Name }
+    }
+}
+function open {                                        # xdg-open PATH|URL  (open . = Explorer)
+    param([string]$Target = '.')
+    if ($Target -match '^[a-z][a-z0-9+.-]*://') { Start-Process -FilePath $Target }
+    else { Invoke-Item -LiteralPath $Target }
+}
+
+# --- 2.6 System -------------------------------------------------------------
+function df {                                          # df -h  (display only)
+    Get-Volume | Where-Object { $_.DriveLetter -and $_.Size } | Sort-Object DriveLetter |
+        Format-Table -AutoSize @{ n = 'Drive'; e = { "$($_.DriveLetter):" } },
+            @{ n = 'Label'; e = { $_.FileSystemLabel } }, FileSystem,
+            @{ n = 'SizeGB'; e = { [math]::Round($_.Size / 1GB, 1) } },
+            @{ n = 'FreeGB'; e = { [math]::Round($_.SizeRemaining / 1GB, 1) } },
+            @{ n = 'Use%'; e = { [math]::Round(100 * ($_.Size - $_.SizeRemaining) / $_.Size) } }
+}
+function uptime {                                      # uptime
+    $boot = (Get-CimInstance -ClassName Win32_OperatingSystem).LastBootUpTime
+    $up = (Get-Date) - $boot
+    '{0}  up {1} days, {2:hh\:mm}  (booted {3:yyyy-MM-dd HH:mm})' -f (Get-Date -Format 'HH:mm:ss'), $up.Days, $up, $boot
+}
+function pgrep {                                       # pgrep NAME  (substring match)
+    param([Parameter(Mandatory)][string]$Name)
+    Get-Process -Name "*$Name*" -ErrorAction SilentlyContinue
+}
+function pkill {                                       # pkill NAME  (asks first)
+    # Exact process name (wildcards allowed). Asks before each process because
+    # ConfirmImpact is High; -Confirm:$false skips the question, -WhatIf previews.
+    [CmdletBinding(SupportsShouldProcess, ConfirmImpact = 'High')]
+    param([Parameter(Mandatory)][string]$Name)
+    foreach ($p in Get-Process -Name $Name -ErrorAction SilentlyContinue) {
+        if ($PSCmdlet.ShouldProcess("$($p.ProcessName) (PID $($p.Id))", 'Stop-Process')) {
+            Stop-Process -Id $p.Id -Force
+        }
+    }
+}
+function env { Get-ChildItem -Path Env: | Sort-Object Name }   # env
+function path {                                        # echo $PATH | tr : '\n'
+    $env:PATH -split ';' | Where-Object { $_ } | ForEach-Object {
+        [pscustomobject]@{ Exists = (Test-Path -LiteralPath $_); Path = $_ }
+    }
+}
+function export {                                      # export NAME=value ...
+    foreach ($pair in $args) {
+        $name, $value = "$pair" -split '=', 2
+        Set-Item -Path "Env:$name" -Value $value
+    }
+}
+function admin {                                       # elevated Windows Terminal here
+    $here = $PWD.ProviderPath
+    if ($here.EndsWith('\')) { $here += '.' }          # "C:\" would escape the quote
+    if (Get-Command wt.exe -ErrorAction SilentlyContinue) {
+        Start-Process -FilePath wt.exe -ArgumentList "-d `"$here`"" -Verb RunAs
+    }
+    else {
+        Start-Process -FilePath (Get-Process -Id $PID).Path -Verb RunAs
+    }
+}
+
+# --- 2.7 Network and history ------------------------------------------------
+function ports {                                       # ss -tlnp
+    $names = @{}
+    Get-Process | ForEach-Object { $names[$_.Id] = $_.ProcessName }
+    Get-NetTCPConnection -State Listen | Sort-Object LocalPort, LocalAddress |
+        Select-Object LocalAddress, LocalPort, OwningProcess,
+            @{ n = 'Process'; e = { $names[[int]$_.OwningProcess] } }
+}
+function ipa {                                         # ip -br addr
+    Get-NetIPAddress | Where-Object AddressState -eq 'Preferred' |
+        Sort-Object InterfaceAlias, AddressFamily |
+        Select-Object InterfaceAlias, AddressFamily,
+            @{ n = 'Address'; e = { "$($_.IPAddress)/$($_.PrefixLength)" } }
+}
+function tn {                                          # nc -zv HOST [PORT]
+    # HOST may be a Host alias from ~/.ssh/config (Tab completes them): its
+    # HostName and Port are used. PORT defaults to that Port, else 22.
+    param([Parameter(Mandatory)][string]$ComputerName, [int]$Port)
+    $entry = Get-SshConfigHost | Where-Object Host -eq $ComputerName | Select-Object -First 1
+    if ($entry -and $entry.HostName) { $ComputerName = $entry.HostName }
+    if (-not $Port) { $Port = if ($entry -and $entry.Port) { [int]$entry.Port } else { 22 } }
+    Test-NetConnection -ComputerName $ComputerName -Port $Port
+}
+function flushdns { Clear-DnsClientCache; 'DNS client cache cleared.' }   # needs admin
+function hist {                                        # history | grep TEXT  (all sessions)
+    # Searches PSReadLine's saved history file, not just this session's
+    # Get-History. Plain text match; the last 30 hits, oldest first; hist
+    # lines themselves are left out. 5.1 and 7 share the file
+    # (ConsoleHost_history.txt), so both editions' commands are found.
+    $file = (Get-PSReadLineOption).HistorySavePath
+    if (-not (Test-Path -LiteralPath $file)) { return }
+    $text = $args -join ' '
+    if ($text) {
+        Select-String -LiteralPath $file -SimpleMatch -Pattern $text |
+            ForEach-Object Line | Where-Object { $_ -notmatch '^\s*hist\b' } |
+            Select-Object -Last 30
+    }
+    else { Get-Content -LiteralPath $file -Tail 30 }
+}
+
+# --- 2.8 Git ----------------------------------------------------------------
+# Each passes extra arguments through: gd --staged, glog -50, gpu -u origin x.
+function gs { git status -sb @args }
+function ga { git add @args }
+function gd { git diff @args }
+function gb { git branch @args }
+function gsw { git switch @args }
+function glog { git log --oneline --graph --decorate -20 @args }
+function gpl { git pull @args }
+function gpu { git push @args }
+
+# --- 2.9 Tab completion -----------------------------------------------------
+. (Join-Path $PSScriptRoot 'profile-completion.ps1')
+
+# --- 2.10 Default parameter values -----------------------------------------
+# Like default flags baked into an alias, but for every call of the cmdlet.
+# Key: 'Cmdlet:Parameter'. 5.1 defaults differ from 7: Export-Csv writes a
+# #TYPE line and Out-File writes UTF-16 unless told otherwise.
+$PSDefaultParameterValues['Export-Csv:NoTypeInformation'] = $true
+if ($PSVersionTable.PSVersion.Major -lt 6) {
+    $PSDefaultParameterValues['Out-File:Encoding'] = 'utf8'
+}
+
+# --- 2.11 Prompt (PS1) -----------------------------------------------------
+# user@host ~\path>   with "#" when elevated and red text after a failure.
+# A prompt engine started later (Starship in Microsoft.PowerShell_profile.ps1)
+# replaces this function, which is fine: this is the fallback.
+function prompt {
+    $ok = $?
+    $principal = [Security.Principal.WindowsPrincipal][Security.Principal.WindowsIdentity]::GetCurrent()
+    $isAdmin = $principal.IsInRole([Security.Principal.WindowsBuiltInRole]::Administrator)
+    $path = $PWD.ProviderPath
+    $homePath = $HOME.TrimEnd('\')
+    if ($path -eq $HOME) {
+        $path = '~'
+    }
+    elseif ($path.StartsWith($homePath + '\', [StringComparison]::OrdinalIgnoreCase)) {
+        $path = '~' + $path.Substring($homePath.Length)
+    }
+    $color = if ($ok) { 'Green' } else { 'Red' }
+    Write-Host ("{0}@{1} " -f $env:USERNAME, $env:COMPUTERNAME) -NoNewline -ForegroundColor $color
+    Write-Host $path -NoNewline -ForegroundColor Cyan
+    if ($isAdmin) { '# ' } else { '> ' }
+}
+
+# --- 2.12 profile.d snippets (like ~/.bashrc.d/*.sh) ---------------------------
+# Every *.ps1 beside this file in profile.d\ is dot-sourced in name order.
+# Put machine-specific or private settings there (for example 90-local.ps1)
+# and keep them out of version control; see profile.d\90-local.ps1.example.
+# The Extension check matters: on Windows, -Filter *.ps1 also matches
+# *.ps1xml and similar longer extensions.
+# $PSScriptRoot is this file's folder, so 5.1 (through the loader) shares it.
+$__profileDir = Join-Path $PSScriptRoot 'profile.d'
+if (Test-Path -LiteralPath $__profileDir) {
+    foreach ($__profileSnippet in Get-ChildItem -LiteralPath $__profileDir -Filter *.ps1 | Where-Object Extension -eq '.ps1' | Sort-Object Name) {
+        . $__profileSnippet.FullName
+    }
+}
+
+# --- Cleanup ----------------------------------------------------------------
+# Keep the load time for "Startup time" checks; drop the helpers.
+$global:ProfileLoadMs = $__profileTimer.ElapsedMilliseconds
+Remove-Variable -Name __profileTimer, __profileBin, __profilePsrl, __profilePsrlOptions, __profileDir, __profileSnippet, __profileHostCompleter, __profileCache -ErrorAction SilentlyContinue

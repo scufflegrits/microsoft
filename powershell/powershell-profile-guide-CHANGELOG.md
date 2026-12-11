@@ -1,0 +1,345 @@
+---
+Title: Changelog — PowerShell Profile Guide
+Updated: 2026-12-10
+Companion: powershell-profile-guide
+---
+
+# Changelog — PowerShell Profile Guide
+
+Changes to `powershell-profile-guide.md`, `profile.ps1`, `Install-Profile.ps1`,
+`tests/`, and `README.md`, newest first.
+Each entry says what changed, the evidence, and what was not verified. Sources
+are collected in [References](#references).
+
+## Unreleased
+
+- `open` treats filesystem paths literally, including brackets in filenames. After Tab completion, pip restores its protocol environment variables and winget restores the console input and output encodings.
+
+- The installer backs up the shared scripts and loader together for completion-only updates. Cache refresh preserves a working script if generation fails, and the installer identifies failed tools.
+- The prompt abbreviates only the home directory and its children. Pipeline `grep` streams matching text, and `mkcd` handles literal bracketed names.
+- `Edit-Profile` honors editor arguments and quoted paths. `du` orders entries by bytes before rounding for display.
+- The README lists installed paths, and the installed scripts explain loading, cache refresh, and local overrides.
+- At commit `26e3c53`, win11lab passed all 112 Pester tests in each of PowerShell 7.7.0 and Windows PowerShell 5.1.26100.10248. Both analyzer runs reported zero findings.
+
+Moved the interactive Tab completion section into `profile-completion.ps1`.
+The installer places it beside the shared profile. Generated completers still
+load on first Tab.
+
+Median milliseconds on win11lab across nine fresh processes per edition and
+layout, with PSReadLine imported before timing and three cached tools:
+
+| Edition | Completion inline | Completion split | Whole profile inline | Whole profile split |
+| --- | ---: | ---: | ---: | ---: |
+| PowerShell 7.7.0 | 21.6 | 36.8 | 184.7 | 194.1 |
+| Windows PowerShell 5.1 | 33.9 | 46.9 | 255.7 | 264.4 |
+
+A stopwatch around the completion section includes opening the companion
+script in the split layout. The whole-profile timer surrounds dot-sourcing
+the profile, including parsing. Both timers exclude shell launch, PSReadLine
+import, prompt rendering, and first Tab.
+
+## r1.2.0 — 2026-12-10
+
+Five improvements, made at the user's request: a test suite, an installer,
+Tab completion, tests of the GUI-only commands' logic plus the symlink route,
+and smaller additions (version stamp, `profile.d` example, history
+ignore-space, signing, cross-links). Guide sections §10 (Tab completion) and
+§16 (Test the profile) are new; old §10–§16 are now §11–§15 and §17–§18.
+
+### Added
+
+- **`profile.ps1`:**
+  - `$ProfileVersion`.
+  - Leading-space history exclusion (section 2.2).
+  - Section 2.9, Tab completion: `Get-SshConfigHost`; host completion for
+    ssh/scp/sftp/tn/Test-NetConnection/PowerShell SSH remoting; a git
+    completer (also for gsw/gpu/gpl/gb/gd/glog); pkill/pgrep;
+    `Get-WslDistribution` and wsl; pip; winget; dotnet;
+    `Update-ProfileCompletion`, `Register-ProfileCachedCompletion`, and a
+    shared load-on-first-Tab stand-in.
+  - `tn` accepts ssh config aliases and defaults the port.
+  - `profile.d` loads only exact `.ps1` files.
+- **`Install-Profile.ps1`**: install/update/`-Uninstall` with dated backups,
+  Mark-of-the-Web removal, the `profile.d` example, the 5.1 loader (now
+  relative to its own folder: `Split-Path -Parent $PSScriptRoot`), and the
+  completion cache.
+- **`tests/`**: `Profile.Tests.ps1`, `Install-Profile.Tests.ps1`,
+  `Invoke-Tests.ps1`, `PSScriptAnalyzerSettings.psd1`, `run-on-vm.sh`.
+- **`profile.d/90-local.ps1.example`**.
+- **Guide:**
+  - §4: Signing the profile (AllSigned).
+  - §5: rewritten around the installer, with "Installing by hand".
+  - §6: the new loader.
+  - §8: Keeping a line out of history.
+  - §10: Tab completion.
+  - §13: the example file and the `.ps1` extension check.
+  - §14: new timings.
+  - §15: symlink results.
+  - §16: Test the profile.
+  - §1: two new mapping rows; new checks in §17; new rows in §18.
+  - Front matter: `Reference build`, `Topics`.
+
+### Fixed
+
+- **`touch a, b`** (one array argument) failed with "Cannot find path"; the
+  arguments are now unrolled. Found by the new tests.
+- **`grep` in pipeline mode** now trims trailing spaces. 5.1 pads formatted
+  lines to the window width, so an anchored pattern such as `'log$'` missed.
+- **Completers broke on an empty word.** With the cursor after a space
+  (`git switch <Tab>`), the cursor lies past the command's extent, and the
+  substring threw; PowerShell then offered file names.
+  `Get-ProfileCompletionLine` handles it for every completer.
+
+### Verified
+
+On the Windows 11 test VM (7.7.0 and 5.1.26100). This session installed
+on it: Pester 6.3.0 and PSScriptAnalyzer 1.25.0 (in
+`C:\Program Files\WindowsPowerShell\Modules`), GitHub CLI 2.106.1 (WinGet),
+WSL 3.0.5.0 (the GitHub-release MSI, after enabling the two Windows features
+and rebooting), and an Alpine 3.25.0 distribution imported as
+`alpine-test`.
+
+- **Test suite:** 103 tests in each edition. Final run: everything passes in
+  both, and PSScriptAnalyzer reports 0 findings. Getting there found the three
+  bugs above, plus the gh, `$ErrorActionPreference`, `ErrorAction`, and
+  `.Address` issues below.
+- **Tab in a real terminal** (`ssh -tt`, both editions): `gh rep`,
+  `starship comp`, and `git sw` completed to `gh repo`, `starship completions`, and `git switch`. gh's stderr status line didn't appear on
+  screen.
+- **gh's cached script in 5.1:** the second Tab failed (`__gh_debug`, then
+  `__gh_escapeStringWithSpecialChars` not recognized) until
+  `Update-ProfileCompletion` rewrote top-level `function`/`filter` as
+  `global:`. Under `$ErrorActionPreference = 'Stop'` (set script-wide in an
+  early `Invoke-Tests.ps1`), 5.1 returned no gh completions at all; with
+  `Continue` it works. Documented in §10.
+- **pip:** `pip completion --powershell` overrides `TabExpansion`, so it was
+  replaced by a `PIP_AUTO_COMPLETE` completer; `pip ins` offers `install inspect`. winget: `winget ins` offers `install`.
+- **WSL:** `wsl --install --no-distribution` and the WinGet `Microsoft.WSL`
+  package both failed over SSH (no interactive session: 0x80070002, then
+  0x80073d19). The MSI from the GitHub release installed. The imported
+  distro's registry entry has the layout `Get-WslDistribution` reads, and
+  `wsl -d al<Tab>` completes `alpine-test` (test suite).
+- **Startup time** (`ssh -tt`, three runs each): r1.1.0 was 95–130 ms. The
+  first completion section, which used `Get-ExecutionPolicy` plus one
+  `GetNewClosure()` per cached tool, took 210–218 ms (7) and 251–281 ms
+  (5.1). A section-by-section timing showed the cache block costing the
+  most. With the shared stand-in and no policy check: 142–145 ms (7) and
+  187–207 ms (5.1).
+- **Signing:** done with a self-signed code-signing certificate in
+  `Cert:\LocalMachine\My`, trusted in LocalMachine Root and TrustedPublisher,
+  and removed afterwards. Creating it in `CurrentUser\My` over SSH failed
+  with `NTE_PERM`.
+  - A signed profile loaded under `-ExecutionPolicy AllSigned` in both
+    editions, and the file stayed ASCII.
+  - After appending a line, the status was `NotSigned` and the file was
+    refused.
+  - In 5.1, a signed loader plus a signed profile loaded fully (369 ms). An
+    unsigned `profile.d` snippet was refused with the rest still loading,
+    and loaded once signed.
+  - With a signed profile and an unsigned cache, `gh <Tab>` returned
+    nothing, printed nothing, and the git completer still worked.
+  - PowerShell 7.7.0 from the Microsoft Store under `AllSigned` failed to
+    load its own `.ps1xml` files from `WindowsApps`, so PSReadLine format
+    data and `Get-ExecutionPolicy` were unavailable.
+- **Symlink** (elevated SSH session, both editions): `$ProfileSource` and
+  `$PSScriptRoot` are the link's path, and `profile.d` is read next to the
+  link. A Mark of the Web on the target still blocks the profile.
+- **Installer:** all `Install-Profile.Tests.ps1` cases. The real 5.1
+  `powershell.exe` loaded the profile through the new loader from a scratch
+  Documents folder.
+- **Cited pages:** winget and dotnet completion docs, pip command
+  completion, Pester, PSScriptAnalyzer, about_Signing,
+  Register-ArgumentCompleter, TabExpansion2, and ssh_config(5) all loaded on
+  2026-12-10. The winget and dotnet snippets match the published ones; the
+  winget one differs only in variable names. ssh_config(5) states the
+  first-value rule and documents `Include`. [R9]
+
+### Not verified
+
+- `open` and `admin` against a real GUI, and `tail -f` on a growing file.
+  Pester mocks check that they call the right command with the right
+  arguments.
+- `kubectl`, `helm`, `docker`, `rustup`, and `dotnet` completion (not
+  installed on the VM). Their commands come from each tool's documentation.
+- PowerShell 7 from the MSI under `AllSigned`.
+- OneDrive-redirected Documents with the new loader. It's relative to its
+  own folder by design.
+
+## r1.1.0 — 2026-12-10
+
+`profile.ps1` gains 29 commands in four new sections (2.5–2.8), chosen from
+community profiles at the user's request. The old sections 2.5–2.7 are now
+2.9–2.11. New companion files: `README.md` (credits) and
+`powershell-profile-cheat-sheet.md`.
+
+### Added
+
+- **`profile.ps1` 2.5 Files and search:** `grep`, `ff`, `lt`, `head`,
+  `tail`, `wc`, `du`, `open`. **2.6 System:** `df`, `uptime`, `pgrep`,
+  `pkill`, `env`, `path`, `export`, `admin`. **2.7 Network and history:**
+  `ports`, `ipa`, `tn`, `flushdns`, `hist`. **2.8 Git:** `gs`, `ga`, `gd`,
+  `gb`, `gsw`, `glog`, `gpl`, `gpu`.
+- **Guide §9:** a table of every command; "Choosing names that don't clash"
+  (command precedence, the built-in alias table, how to check a name); and
+  notes on `grep`, `pkill`, `df`, `admin`, `hist`, and 5.1's
+  `NativeCommandError` wrapping. [R7]
+- **Guide §8:** 5.1 and 7 share `ConsoleHost_history.txt`.
+- **Guide §15:** a check that the new functions resolve and `gl` is still
+  `Get-Location`.
+- **README.md:** credits for where each idea came from. The
+  mikemaccana/powershell-profile and CrazyWolf13/unix-pwsh credits are
+  checked against their READMEs, read on 2026-12-10. [R8]
+
+### Verified
+
+On the same VM, in PowerShell 7.7.0 and 5.1.26100, with the profile
+dot-sourced after `Import-Module PSReadLine`, in a scratch folder and a
+scratch git repository:
+
+- **Names are free.** `Get-Command` in `-NoProfile` sessions of both
+  editions: none of the 29 names existed. `gl`, `gp`, `gc`, `gm`, `gcm`, and
+  `gsv` are ReadOnly aliases (AllScope too in 5.1), `gcb`/`h`/`r` are plain
+  aliases, and `sudo` is `C:\WINDOWS\system32\sudo.exe`. After loading the
+  profile, all 29 resolve as `Function`.
+- **`grep`:** file mode, `-s`, `-v`, `-r` (found `sub\c.txt`), and pipeline
+  mode (`Get-ChildItem | grep log`, `Get-Process | grep 'pwsh|powershell'`)
+  gave the expected lines. `-v`, `-r`, and `-s` didn't conflict with
+  common parameters.
+- **`ff`, `lt`, `head`/`tail`** (file and pipeline, `-n`), **`wc`** (two
+  files: 25/75/316 and 3/5/20; pipeline), **`du`** (a 3 MB file in `big`
+  sorted first): all correct.
+- **`df`, `uptime`, `pgrep sshd`, `env` (44 variables), `path`, `ports`
+  (sshd on 22, System on 445), `ipa`, `tn 127.0.0.1 22` (`True`),
+  `flushdns`:** all correct.
+- **`pkill`:** with Notepad started, `pkill notepad -WhatIf` printed the
+  `What if:` line, and `pkill notepad -Confirm:$false` stopped it.
+- **`export FOO=bar BAZ="a b" X=1=2`** set `bar`, `a b`, and `1=2`.
+- **`hist`:** in real-terminal sessions (`ssh -tt`) of both editions,
+  `hist zzmarker` found the marker commands from both editions, and no
+  longer lists its own `hist` lines.
+- **Git:** `ga`, `gs`, `glog` after a commit, `gsw -c feature`, `gb`,
+  `gd --stat`, and `gpl`/`gpu` (git's own "no tracking information" /
+  "No configured push destination" errors, as expected without a remote).
+  In 5.1, with the test's `2>&1`, git's stderr came back as
+  `NativeCommandError` records. That's documented in §9.
+- Profile load time with the new sections: 84 ms (7) and 132 ms (5.1);
+  defining functions costs little. No `__profile*` variables leaked.
+  `profile.ps1` is still pure ASCII.
+
+### Not verified
+
+- `open` and `admin` (they start GUI processes and UAC, which a
+  non-interactive SSH session can't show), and `tail -f` (a plain
+  pass-through to `Get-Content -Wait`).
+- `grep` hiding Git for Windows' `grep.exe` (that `usr\bin` isn't on the
+  VM's PATH).
+
+## r1.0.0 — 2026-12-10
+
+First version: the guide, plus `profile.ps1`, an annotated
+CurrentUserAllHosts profile that works in Windows PowerShell 5.1 and
+PowerShell 7.
+
+Verified on the Windows 11 test VM: Windows 11 24H2 (build 26100), PowerShell
+7.7.0 (Microsoft Store), Windows PowerShell 5.1.26100.10248, PSReadLine 2.4.5
+(7) and 2.0.0 (5.1). Commands were run over SSH; interactive sessions used a
+real pseudo-terminal (`ssh -tt`), so PSReadLine loaded as it does in a Windows
+Terminal tab.
+
+### Verified
+
+- **§2 profile paths.** The `$PROFILE` output for both editions is copied
+  from the VM, including the Store-install `WindowsApps` path for the AllUsers
+  files. [R1]
+- **§2 load order.** Probe profiles that log as they load showed
+  CurrentUserAllHosts loading before CurrentUserCurrentHost in both editions.
+  Starship's `prompt` from `Microsoft.PowerShell_profile.ps1` replaced the
+  fallback prompt in 7. [R1]
+- **§3 profiles run for non-interactive sessions.** A probe profile logged
+  `pwsh -Command`, `pwsh -NonInteractive -Command`, `pwsh -File`,
+  `pwsh script.ps1`, `powershell -Command`, and `powershell -File`. [R1] [R3]
+- **§3 interactive check.** `Get-Module PSReadLine` during the profile:
+  loaded for `pwsh`, `powershell`, and `pwsh -NoExit -Command` with a
+  terminal; not loaded for every `-Command`/`-File` form above.
+  `[Environment]::UserInteractive` was `False` in every case under sshd.
+- **§3 `return`** ends only the current profile. The CurrentHost probe
+  still logged afterwards.
+- **§4 policies differ by edition.** `Get-ExecutionPolicy -List` showed 5.1
+  `CurrentUser = RemoteSigned` and 7 `LocalMachine = RemoteSigned`. [R2]
+- **§4 Mark of the Web.** With a `Zone.Identifier` stream (`ZoneId=3`) added
+  to `profile.ps1`, a fresh `pwsh -Command` printed the "is not digitally
+  signed" error quoted in the guide, still ran, and skipped the profile.
+  After `Unblock-File`, only `:$DATA` remained and the profile loaded. A first
+  attempt from a `-ExecutionPolicy Bypass` parent loaded the marked profile.
+  That led to the note about `PSExecutionPolicyPreference` inheritance. [R2]
+- **§5 and §6 install commands** were run as written (with `$source` pointing
+  to a copy in the home folder). They made the backup, copied and unblocked
+  the profile, and wrote the ASCII loader. `powershell -Command '$env:EDITOR'`
+  then returned `code --wait`.
+- **§8 PSReadLine differences.** In 5.1 (PSReadLine 2.0.0),
+  `-PredictionSource` fails with the quoted parameter error. In 7,
+  `-PredictionSource History` throws when output is redirected.
+  `-MaximumHistoryCount 10000` alone showed 4096 in a live 5.1 session, and
+  10000 once `$MaximumHistoryCount = 10000` was also set. [R4]
+- **§9** `Set-Alias ll 'Get-ChildItem -Force'` fails with the quoted error in
+  both editions. After the profile loads, `Get-Command curl` resolves to
+  `C:\WINDOWS\system32\curl.exe` in both.
+- **§13 timings.** `$ProfileLoadMs` was 92–115 ms. Three runs each of
+  `pwsh -NoProfile -Command exit` and `pwsh -NoExit -Command exit` averaged
+  about 250 ms and 630 ms.
+- **§15 checklist.** In real-terminal sessions of both editions: EditMode
+  `Emacs`, MaximumHistoryCount 10000, Up = `HistorySearchBackward`, Tab =
+  `MenuComplete`, all functions and aliases present, console encoding
+  `utf-8`, no `__profile*` variables left, `$ProfileSource` = the PowerShell 7
+  `profile.ps1`, and `mkcd` + `touch` working. `pwsh -Command` showed no `ll`
+  but did show `$env:EDITOR`.
+- `profile.ps1` contains only ASCII characters (`grep -P '[^\x00-\x7F]'` finds
+  nothing).
+
+### Not verified
+
+- §3: profiles not running in PowerShell remoting sessions (WinRM is not
+  enabled on the VM). Taken from [R1].
+- §7: `[Environment]::SetEnvironmentVariable(..., 'User')` and Windows
+  Terminal reloading the environment for new tabs. Taken from [R6] and the
+  Terminal documentation.
+- §2: OneDrive-redirected Documents (not set up on the VM), and the VS Code
+  and ISE host profile names. Taken from [R1].
+- §8: sensitive-history filtering and the Ctrl+Alt+? key list. Taken from
+  [R4].
+- §14: the symbolic-link route.
+- Up-arrow prefix search and the grey prediction were checked through
+  `Get-PSReadLineKeyHandler` and `Get-PSReadLineOption`, not by typing into a
+  Windows Terminal tab.
+
+## References
+
+- **[R1] about_Profiles.**
+  <https://learn.microsoft.com/powershell/module/microsoft.powershell.core/about/about_profiles>
+- **[R2] about_Execution_Policies.**
+  <https://learn.microsoft.com/powershell/module/microsoft.powershell.core/about/about_execution_policies>
+- **[R3] about_pwsh.**
+  <https://learn.microsoft.com/powershell/module/microsoft.powershell.core/about/about_pwsh>
+- **[R4] PSReadLine.**
+  <https://learn.microsoft.com/powershell/module/psreadline/set-psreadlineoption>,
+  <https://learn.microsoft.com/powershell/module/psreadline/about/about_psreadline>
+- **[R5] about_Parameters_Default_Values.**
+  <https://learn.microsoft.com/powershell/module/microsoft.powershell.core/about/about_parameters_default_values>
+- **[R6] Environment.SetEnvironmentVariable.**
+  <https://learn.microsoft.com/dotnet/api/system.environment.setenvironmentvariable>
+- **[R7] about_Command_Precedence.**
+  <https://learn.microsoft.com/powershell/module/microsoft.powershell.core/about/about_command_precedence>
+- **[R9] Completion, signing, and testing references.**
+  <https://learn.microsoft.com/windows/package-manager/winget/tab-completion>,
+  <https://learn.microsoft.com/dotnet/core/tools/enable-tab-autocomplete>,
+  <https://pip.pypa.io/en/stable/user_guide/#command-completion>,
+  <https://learn.microsoft.com/powershell/module/microsoft.powershell.core/register-argumentcompleter>,
+  <https://learn.microsoft.com/powershell/module/microsoft.powershell.core/tabexpansion2>,
+  <https://learn.microsoft.com/powershell/module/microsoft.powershell.core/about/about_signing>,
+  <https://pester.dev/docs/quick-start>,
+  <https://learn.microsoft.com/powershell/utility-modules/psscriptanalyzer/overview>,
+  <https://man.openbsd.org/ssh_config>
+- **[R8] Community profiles credited in README.md.**
+  <https://github.com/mikemaccana/powershell-profile>,
+  <https://github.com/CrazyWolf13/unix-pwsh>; the other credits are listed in
+  README.md with their links.

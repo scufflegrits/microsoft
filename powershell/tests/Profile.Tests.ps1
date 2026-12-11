@@ -1,0 +1,564 @@
+[Diagnostics.CodeAnalysis.SuppressMessageAttribute('PSAvoidUsingCmdletAliases', '',
+    Justification = 'uptime, df, ... are the profile functions under test, not aliases')]
+param()
+<#
+    Pester tests for profile.ps1. Run with Invoke-Tests.ps1 in both
+    Windows PowerShell 5.1 and PowerShell 7 (run-on-vm.sh does both).
+    Nothing here changes the real profile, history, or completion cache:
+    history goes to TestDrive, the cache to $env:PROFILE_COMPLETION_CACHE.
+#>
+
+BeforeDiscovery {
+    $script:FunctionNames = @(
+        'll', '..', '...', 'mkcd', 'touch', 'Edit-Profile',
+        'grep', 'ff', 'lt', 'head', 'tail', 'wc', 'du', 'open',
+        'df', 'uptime', 'pgrep', 'pkill', 'env', 'path', 'export', 'admin',
+        'ports', 'ipa', 'tn', 'flushdns', 'hist',
+        'gs', 'ga', 'gd', 'gb', 'gsw', 'glog', 'gpl', 'gpu',
+        'Get-SshConfigHost', 'Get-WslDistribution', 'Update-ProfileCompletion',
+        'Get-ProfileCompletionCache', 'Register-ProfileCachedCompletion')
+}
+
+BeforeAll {
+    $script:Root = Split-Path -Parent $PSScriptRoot
+    $script:ProfilePath = Join-Path $Root 'profile.ps1'
+    $script:Exe = (Get-Process -Id $PID).Path
+    $script:IsAdmin = ([Security.Principal.WindowsPrincipal][Security.Principal.WindowsIdentity]::GetCurrent()).IsInRole('Administrators')
+
+    function Invoke-Child {
+        # Runs a script in a fresh -NoProfile process of this edition and
+        # returns its output lines (EncodedCommand avoids quoting problems).
+        param([string]$Script)
+        $encoded = [Convert]::ToBase64String([Text.Encoding]::Unicode.GetBytes($Script))
+        & $Exe -NoProfile -NonInteractive -EncodedCommand $encoded 2>&1 | ForEach-Object { "$_" }
+    }
+    function Get-Completion {
+        param([string]$Line)
+        # TrimEnd: cobra-based tools (gh, kubectl) add a space after each word.
+        @((TabExpansion2 -inputScript $Line -cursorColumn $Line.Length).CompletionMatches | ForEach-Object { $_.CompletionText.TrimEnd() })
+    }
+
+    $env:PROFILE_COMPLETION_CACHE = Join-Path $TestDrive 'cache'
+    Import-Module PSReadLine
+    $script:HistoryFile = Join-Path $TestDrive 'history.txt'
+    Set-PSReadLineOption -HistorySavePath $HistoryFile
+    . $ProfilePath
+}
+
+AfterAll {
+    Remove-Item Env:PROFILE_COMPLETION_CACHE -ErrorAction SilentlyContinue
+}
+
+Describe 'Static checks' {
+    It '<_> is ASCII only and parses' -ForEach @('profile.ps1', 'profile-completion.ps1', 'Install-Profile.ps1', 'profile.d\90-local.ps1.example') {
+        $file = Join-Path (Split-Path -Parent $PSScriptRoot) $_
+        $bytes = [IO.File]::ReadAllBytes($file)
+        @($bytes | Where-Object { $_ -gt 127 }).Count | Should -Be 0
+        $errors = $null
+        $null = [System.Management.Automation.Language.Parser]::ParseFile($file, [ref]$null, [ref]$errors)
+        $errors.Count | Should -Be 0
+    }
+    It 'ProfileVersion matches the guide front matter and the changelog' {
+        $guide = Get-Content (Join-Path $Root 'powershell-profile-guide.md') -TotalCount 5
+        ($guide | Where-Object { $_ -match '^Version: ' }) | Should -Be "Version: $ProfileVersion"
+        $top = Select-String -Path (Join-Path $Root 'powershell-profile-guide-CHANGELOG.md') -Pattern '^## (r\d+\.\d+\.\d+)' | Select-Object -First 1
+        $top.Matches[0].Groups[1].Value | Should -Be $ProfileVersion
+    }
+}
+
+Describe 'Part 1 / Part 2 split' {
+    It 'runs only Part 1 in a non-interactive session' {
+        $out = Invoke-Child @"
+`$env:EDITOR = `$null
+. '$ProfilePath'
+[bool](Get-Command ll -ErrorAction SilentlyContinue)
+[bool]`$env:EDITOR
+`$ProfileVersion
+@(Get-Variable __profile* -ErrorAction SilentlyContinue).Count
+"@
+        $out | Should -Be @('False', 'True', $ProfileVersion, '0')
+    }
+    It 'records the load time and leaks no helper variables' {
+        $ProfileLoadMs | Should -BeGreaterThan 0
+        $ProfileLoadMs | Should -BeLessThan 3000
+        @(Get-Variable __profile* -ErrorAction SilentlyContinue).Count | Should -Be 0
+        $ProfileSource | Should -Be $ProfilePath
+    }
+}
+
+Describe 'PSReadLine and history' {
+    It 'sets Emacs mode, history size, and key handlers' {
+        $o = Get-PSReadLineOption
+        "$($o.EditMode)" | Should -Be 'Emacs'
+        $o.MaximumHistoryCount | Should -Be 10000
+        $MaximumHistoryCount | Should -Be 10000
+        $bound = Get-PSReadLineKeyHandler -Bound
+        ($bound | Where-Object Key -eq 'UpArrow').Function | Should -Be 'HistorySearchBackward'
+        ($bound | Where-Object Key -eq 'Tab').Function | Should -Be 'MenuComplete'
+    }
+    It 'keeps lines that start with a space out of the history file' {
+        $handler = (Get-PSReadLineOption).AddToHistoryHandler
+        $space = $handler.Invoke(' echo secret')[0]
+        $plain = $handler.Invoke('Get-Date')[0]
+        if ((Get-Module PSReadLine).Version -ge [version]'2.2.0') {
+            "$space" | Should -Be 'MemoryOnly'
+            "$plain" | Should -Be 'MemoryAndFile'
+            "$($handler.Invoke('$password = 123')[0])" | Should -Be 'MemoryOnly'
+        }
+        else {
+            $space | Should -BeFalse
+            $plain | Should -BeTrue
+        }
+    }
+    It 'hist searches the saved history and leaves out hist lines' {
+        Set-Content -LiteralPath $HistoryFile -Value @('git status', 'echo zzmark one', 'hist zzmark', 'echo zzmark two', 'Get-Date')
+        hist zzmark | Should -Be @('echo zzmark one', 'echo zzmark two')
+        @(hist).Count | Should -Be 5
+    }
+}
+
+Describe 'Prompt path' {
+    It 'abbreviates home and its children and preserves a sibling with the same prefix' {
+        $homeDir = Join-Path $TestDrive 'sam'
+        $child = Join-Path $homeDir 'work'
+        $sibling = Join-Path $TestDrive 'samuel'
+        $null = New-Item -ItemType Directory -Path $child, $sibling -Force
+        $out = Invoke-Child @"
+Import-Module PSReadLine
+. '$ProfilePath'
+Set-Variable -Name HOME -Value '$homeDir' -Force
+foreach (`$dir in '$homeDir', '$child', '$sibling') {
+    Set-Location -LiteralPath `$dir
+    [string](@(prompt 6>&1)[1])
+}
+"@
+        $out | Should -Be @('~', '~\work', $sibling)
+    }
+}
+
+Describe 'Names' {
+    It '<_> resolves to the profile function' -ForEach $FunctionNames {
+        (Get-Command -Name $_).CommandType | Should -Be 'Function'
+    }
+    It 'no profile function shares a name with a built-in alias' {
+        $aliases = Invoke-Child 'Get-Alias | ForEach-Object Name'
+        $FunctionNames | Where-Object { $aliases -contains $_ } | Should -BeNullOrEmpty
+    }
+    It 'leaves gl as Get-Location and makes curl the real curl.exe' {
+        (Get-Command gl).Definition | Should -Be 'Get-Location'
+        # 5.1's curl alias is AllScope, so this test scope keeps its own copy:
+        # check in a child process where the profile runs at the top level.
+        Invoke-Child "Import-Module PSReadLine; . '$ProfilePath'; (Get-Command curl).CommandType" |
+            Select-Object -Last 1 | Should -Be 'Application'
+        (Get-Command which).Definition | Should -Be 'Get-Command'
+    }
+}
+
+Describe 'Files and search' {
+    BeforeAll {
+        $script:Dir = Join-Path $TestDrive 'files'
+        New-Item -ItemType Directory -Path $Dir, "$Dir\sub", "$Dir\big" | Out-Null
+        1..25 | ForEach-Object { "line $_ alpha" } | Set-Content "$Dir\a.log"
+        @('Error one', 'ok', 'ERROR two') | Set-Content "$Dir\b.log"
+        'deep TODO here' | Set-Content "$Dir\sub\c.txt"
+        [IO.File]::WriteAllBytes("$Dir\big\blob.bin", (New-Object byte[] (2MB)))
+        (Get-Item "$Dir\a.log").LastWriteTime = (Get-Date).AddDays(-2)
+        (Get-Item "$Dir\b.log").LastWriteTime = (Get-Date).AddDays(-1)
+        Push-Location $Dir
+    }
+    AfterAll { Pop-Location }
+
+    It 'grep matches files, case-insensitively by default' {
+        (grep error *.log).Line | Should -Be @('Error one', 'ERROR two')
+    }
+    It 'grep -s is case-sensitive and -v inverts' {
+        (grep -s ERROR b.log).Line | Should -Be 'ERROR two'
+        (grep -v error b.log).Line | Should -Be 'ok'
+    }
+    It 'grep -r searches subfolders' {
+        (grep -r TODO).Line | Should -Be 'deep TODO here'
+    }
+    It 'delivers matching log lines before the producer finishes' {
+        $seen = [System.Collections.Generic.List[string]]::new()
+        & {
+            'starting'
+            'ERROR one'
+            if ($seen.Count -ne 1) { throw 'First match was buffered' }
+            'ERROR two'
+        } | grep ERROR | ForEach-Object { $seen.Add($_.Line) }
+        $seen.ToArray() | Should -Be @('ERROR one', 'ERROR two')
+    }
+    It 'grep matches the displayed lines of piped objects' {
+        $lines = (Get-ChildItem | grep 'log$').Line
+        $lines.Count | Should -Be 2
+        $lines[0] | Should -Match 'a\.log$'
+    }
+    It 'ff finds files by part of the name' {
+        ff c.tx | Should -Be (Join-Path $Dir 'sub\c.txt')
+    }
+    It 'lt lists newest first' {
+        (lt *.log).Name | Should -Be @('b.log', 'a.log')
+    }
+    It 'head and tail read files and pipelines' {
+        head -n 2 a.log | Should -Be @('line 1 alpha', 'line 2 alpha')
+        @(head a.log).Count | Should -Be 10
+        tail -n 1 a.log | Should -Be 'line 25 alpha'
+        1..100 | head -n 3 | Should -Be @(1, 2, 3)
+        1..100 | tail -n 2 | Should -Be @(99, 100)
+    }
+    It 'tail -f follows with Get-Content -Wait' {
+        Mock Get-Content { 'followed' } -ParameterFilter { $Wait }
+        tail -f a.log | Should -Be 'followed'
+        Should -Invoke Get-Content -Times 1 -Exactly -ParameterFilter { $Wait -and $Tail -eq 10 }
+    }
+    It 'wc counts lines, words, and characters' {
+        $r = wc a.log b.log
+        $r[0].Lines | Should -Be 25
+        $r[0].Words | Should -Be 75
+        $r[1].Lines | Should -Be 3
+        (Get-Content a.log | wc).Lines | Should -Be 25
+    }
+    It 'du sorts folders by size' {
+        $r = du
+        $r[0].Name | Should -Be 'big'
+        $r[0].SizeMB | Should -Be 2
+    }
+    It 'du orders small files by bytes when their displayed sizes tie' {
+        $folder = New-Item -ItemType Directory -Path (Join-Path $TestDrive 'small files')
+        [IO.File]::WriteAllBytes((Join-Path $folder.FullName 'a-small'), (New-Object byte[] 2048))
+        [IO.File]::WriteAllBytes((Join-Path $folder.FullName 'z-larger'), (New-Object byte[] 40960))
+        $rows = du $folder.FullName
+        $rows.Name | Should -Be @('z-larger', 'a-small')
+        $rows.SizeMB | Should -Be @(0, 0)
+    }
+    It 'open sends paths to Invoke-Item and URLs to Start-Process' {
+        Mock Invoke-Item { }
+        Mock Start-Process { }
+        open .
+        open 'report[1].txt'
+        open 'https://example.com'
+        Should -Invoke Invoke-Item -Times 1 -Exactly -ParameterFilter { $LiteralPath -eq '.' }
+        Should -Invoke Invoke-Item -Times 1 -Exactly -ParameterFilter { $LiteralPath -eq 'report[1].txt' }
+        Should -Invoke Start-Process -Times 1 -Exactly -ParameterFilter { $FilePath -eq 'https://example.com' }
+    }
+    It 'mkcd enters a literal bracketed name even when a wildcard sibling exists' {
+        $null = New-Item -ItemType Directory -Path 'build1'
+        try {
+            mkcd 'build[1]'
+            (Get-Location).Path | Should -Be (Join-Path $Dir 'build[1]')
+        }
+        finally { Set-Location -LiteralPath $Dir }
+    }
+    It 'mkcd stops before changing location when directory creation fails' {
+        Mock Set-Location {}
+        { mkcd 'MissingProfileTestDrive:\subdir' } | Should -Throw
+        Should -Invoke Set-Location -Times 0 -Exactly
+        (Get-Location).Path | Should -Be $Dir
+    }
+    It 'mkcd, touch, .., and ll work together' {
+        mkcd new\deeper
+        (Get-Location).Path | Should -Be (Join-Path $Dir 'new\deeper')
+        touch x.txt, y.txt
+        (ll).Name | Should -Be @('x.txt', 'y.txt')
+        ...
+        (Get-Location).Path | Should -Be $Dir
+    }
+}
+
+Describe 'System' {
+    It 'df shows drive C:' {
+        (df | Out-String) | Should -Match 'C:'
+    }
+    It 'uptime reports days and boot time' {
+        uptime | Should -Match '^\d\d:\d\d:\d\d  up \d+ days, \d\d:\d\d  \(booted \d{4}-\d\d-\d\d \d\d:\d\d\)$'
+    }
+    It 'env, path, and export' {
+        (env).Count | Should -Be (Get-ChildItem Env:).Count
+        (path)[0].PSObject.Properties.Name | Should -Be @('Exists', 'Path')
+        export PFT_A=one PFT_B="two words" PFT_C=x=y
+        $env:PFT_A | Should -Be 'one'
+        $env:PFT_B | Should -Be 'two words'
+        $env:PFT_C | Should -Be 'x=y'
+        Remove-Item Env:PFT_A, Env:PFT_B, Env:PFT_C
+    }
+    Context 'pgrep and pkill' {
+        BeforeAll {
+            $script:ProcExe = Join-Path $TestDrive 'pftestproc.exe'
+            Copy-Item "$env:SystemRoot\System32\PING.EXE" $ProcExe
+            $script:Proc = Start-Process -FilePath $ProcExe -ArgumentList '-n 120 127.0.0.1' -WindowStyle Hidden -PassThru
+            Start-Sleep -Milliseconds 500
+        }
+        AfterAll { Stop-Process -Id $Proc.Id -ErrorAction SilentlyContinue }
+        It 'pgrep finds it by part of the name' {
+            (pgrep ftestpr).Id | Should -Be $Proc.Id
+        }
+        It 'pkill and pgrep complete process names' {
+            Get-Completion 'pkill pftest' | Should -Contain 'pftestproc'
+        }
+        It 'pkill -WhatIf leaves it running; -Confirm:$false stops it' {
+            pkill pftestproc -WhatIf
+            Get-Process -Id $Proc.Id -ErrorAction SilentlyContinue | Should -Not -BeNullOrEmpty
+            pkill pftestproc -Confirm:$false
+            Start-Sleep -Milliseconds 500
+            Get-Process -Id $Proc.Id -ErrorAction SilentlyContinue | Should -BeNullOrEmpty
+        }
+    }
+    It 'admin starts an elevated Terminal in the current folder' {
+        Mock Start-Process { }
+        Mock Get-Command { [pscustomobject]@{ Name = 'wt.exe' } } -ParameterFilter { $Name -eq 'wt.exe' }
+        Push-Location C:\
+        try { admin } finally { Pop-Location }
+        Push-Location $TestDrive
+        try { admin } finally { Pop-Location }
+        Should -Invoke Start-Process -Times 1 -Exactly -ParameterFilter {
+            $FilePath -eq 'wt.exe' -and $Verb -eq 'RunAs' -and $ArgumentList -eq '-d "C:\."' }
+        Should -Invoke Start-Process -Times 1 -Exactly -ParameterFilter {
+            $ArgumentList -eq ('-d "{0}"' -f (Get-Item $TestDrive).FullName.TrimEnd('\')) }
+    }
+    It 'Edit-Profile passes editor options and a spaced profile path as separate arguments' {
+        $fixture = Join-Path $TestDrive 'fixture editor.ps1'
+        Set-Content -LiteralPath $fixture -Value '$args'
+        $saved = $env:EDITOR
+        $ProfileSource = Join-Path $TestDrive 'profile with spaces.ps1'
+        try {
+            $env:EDITOR = '"{0}" --wait --label "two words"' -f $fixture
+            @(Edit-Profile) | Should -Be @('--wait', '--label', 'two words', $ProfileSource)
+            $env:EDITOR = $fixture
+            @(Edit-Profile) | Should -Be @($ProfileSource)
+        }
+        finally { $env:EDITOR = $saved }
+    }
+    It 'Edit-Profile opens the file that is running' {
+        Mock notepad { }
+        $saved = $env:EDITOR
+        $env:EDITOR = 'notepad'
+        try { Edit-Profile } finally { $env:EDITOR = $saved }
+        Should -Invoke notepad -Times 1 -Exactly -ParameterFilter { "$args" -eq $ProfilePath }
+    }
+}
+
+Describe 'Network' {
+    BeforeAll {
+        $script:Listener = [System.Net.Sockets.TcpListener]::new([System.Net.IPAddress]::Loopback, 0)
+        $Listener.Start()
+        $script:ListenPort = $Listener.LocalEndpoint.Port
+    }
+    AfterAll { $Listener.Stop() }
+
+    It 'ports lists a listening port with its process' {
+        $row = ports | Where-Object { $_.LocalPort -eq $ListenPort }
+        $row.Process | Should -Be (Get-Process -Id $PID).ProcessName
+    }
+    It 'ipa shows the loopback address with its prefix' {
+        # ForEach-Object: on an array, .Address would be Array.Address().
+        ipa | ForEach-Object Address | Should -Contain '127.0.0.1/8'
+    }
+    It 'tn connects to a listening port' {
+        (tn 127.0.0.1 $ListenPort).TcpTestSucceeded | Should -BeTrue
+    }
+    It 'tn resolves an ssh config alias to its HostName and Port' {
+        Mock Get-SshConfigHost { [pscustomobject]@{ Host = 'loop'; HostName = '127.0.0.1'; Port = "$ListenPort"; User = $null } }
+        $r = tn loop
+        $r.TcpTestSucceeded | Should -BeTrue
+        $r.RemotePort | Should -Be $ListenPort
+    }
+    It 'flushdns clears the DNS cache (admin only)' {
+        if (-not $IsAdmin) { Set-ItResult -Skipped -Because 'Clear-DnsClientCache needs an elevated session' }
+        flushdns | Should -Be 'DNS client cache cleared.'
+    }
+}
+
+Describe 'Git shortcuts and completion' {
+    BeforeAll {
+        $script:Repo = Join-Path $TestDrive 'repo'
+        $remote = Join-Path $TestDrive 'remote.git'
+        git init -q --bare -b main $remote 2>&1 | Out-Null
+        git init -q -b main $Repo 2>&1 | Out-Null
+        Push-Location $Repo
+        git config user.name t
+        git config user.email t@example.com
+        git config alias.co checkout
+        'x' | Set-Content f.txt
+        git add f.txt
+        git commit -qm first 2>&1 | Out-Null
+        git remote add origin $remote
+        git push -q origin main 2>&1 | Out-Null
+        git push -q origin main:remote-only 2>&1 | Out-Null
+        git fetch -q origin 2>&1 | Out-Null
+        git branch feature 2>&1 | Out-Null
+    }
+    AfterAll { Pop-Location }
+
+    It 'gs, glog, gb, gd pass arguments to git' {
+        gs | Select-Object -First 1 | Should -Match '^## main'
+        glog | Should -Match 'first'
+        gb | Should -Contain '  feature'
+        'y' | Add-Content f.txt
+        (gd --stat) -join ' ' | Should -Match 'f\.txt'
+        git checkout -q -- f.txt
+    }
+    It 'completes git subcommands and your git aliases' {
+        Get-Completion 'git sw' | Should -Be 'switch'
+        Get-Completion 'git c' | Should -Contain 'co'
+    }
+    It 'completes branches for switch, with remote ones shortened' {
+        $c = Get-Completion 'git switch '
+        $c | Should -Contain 'feature'
+        $c | Should -Contain 'remote-only'
+        $c | Should -Not -Contain 'origin/remote-only'
+        Get-Completion 'gsw fea' | Should -Be 'feature'
+    }
+    It 'completes full remote branch names for checkout and log' {
+        Get-Completion 'git checkout origin/rem' | Should -Be 'origin/remote-only'
+        Get-Completion 'glog fe' | Should -Be 'feature'
+    }
+    It 'completes remotes, then branches, for push' {
+        Get-Completion 'gpu ' | Should -Be 'origin'
+        Get-Completion 'git push origin fe' | Should -Be 'feature'
+    }
+}
+
+Describe 'SSH host completion' {
+    BeforeAll {
+        $script:Config = Join-Path $TestDrive 'ssh_config'
+        $included = Join-Path $TestDrive 'conf.d'
+        New-Item -ItemType Directory $included | Out-Null
+        @(
+            "Include $included\*.conf"
+            'Host web1 web2'
+            '    HostName 10.0.0.11'
+            '    Port 2222'
+            'Host *.example.com !bad'
+            '    User admin'
+            'Host=db1'
+            '  HostName = db1.internal'
+            'Match host foo'
+            '    Port 1'
+        ) | Set-Content $Config
+        @('Host jump', '    HostName bastion.example.com') | Set-Content (Join-Path $included 'a.conf')
+    }
+
+    It 'reads hosts, Include files, and per-host values; skips patterns' {
+        $h = Get-SshConfigHost -Path $Config
+        $h.Host | Should -Be @('jump', 'web1', 'web2', 'db1')
+        ($h | Where-Object Host -eq 'web2').HostName | Should -Be '10.0.0.11'
+        ($h | Where-Object Host -eq 'web2').Port | Should -Be '2222'
+        ($h | Where-Object Host -eq 'db1').HostName | Should -Be 'db1.internal'
+        ($h | Where-Object Host -eq 'jump').HostName | Should -Be 'bastion.example.com'
+    }
+    Context 'completers' {
+        BeforeAll {
+            $script:Hosts = Get-SshConfigHost -Path $Config
+            Mock Get-SshConfigHost { $Hosts }
+        }
+        It 'ssh completes host names and keeps user@' {
+            Get-Completion 'ssh we' | Should -Be @('web1', 'web2')
+            Get-Completion 'ssh admin@db' | Should -Be 'admin@db1'
+        }
+        It 'scp adds a colon; -J completes; -i does not' {
+            Get-Completion 'scp file.txt ju' | Should -Be 'jump:'
+            Get-Completion 'ssh -J ju' | Should -Be 'jump'
+            Get-Completion 'ssh -i ju' | Should -Not -Contain 'jump'
+        }
+        It 'tn, Test-NetConnection, and Enter-PSSession -HostName complete hosts' {
+            Get-Completion 'tn db' | Should -Be 'db1'
+            Get-Completion 'Test-NetConnection -ComputerName ju' | Should -Be 'jump'
+            if ((Get-Command Enter-PSSession).Parameters.ContainsKey('HostName')) {
+                Get-Completion 'Enter-PSSession -HostName web' | Should -Be @('web1', 'web2')
+            }
+        }
+    }
+}
+
+Describe 'Other completers' {
+    It 'Get-WslDistribution reads names from the registry' {
+        $key = 'HKCU:\Software\PowerShellProfileTests\Lxss'
+        New-Item -Path "$key\{11111111-1111-1111-1111-111111111111}" -Force | Out-Null
+        New-ItemProperty -Path "$key\{11111111-1111-1111-1111-111111111111}" -Name DistributionName -Value 'TestDistro' | Out-Null
+        try { Get-WslDistribution -RegistryPath $key | Should -Be 'TestDistro' }
+        finally { Remove-Item 'HKCU:\Software\PowerShellProfileTests' -Recurse -Force }
+    }
+    It 'wsl -d completes installed distributions' {
+        $first = Get-WslDistribution | Select-Object -First 1
+        if (-not $first) { Set-ItResult -Skipped -Because 'no WSL distribution is registered' }
+        Get-Completion ('wsl -d ' + $first.Substring(0, 2)) | Should -Contain $first
+        Get-Completion ('wsl --list ' + $first.Substring(0, 2)) | Should -Not -Contain $first
+    }
+    It 'restores pip environment and winget console encodings after native commands exit with <_>' -ForEach @(0, 1) {
+        $bin = New-Item -ItemType Directory -Path (Join-Path $TestDrive "native-$_")
+        $marker = Join-Path $bin.FullName 'calls.txt'
+        foreach ($tool in 'pip', 'winget') {
+            Set-Content (Join-Path $bin.FullName "$tool.cmd") @("@echo $tool>>""$marker""", '@echo install', "@exit /b $_")
+        }
+        $savedPath = $env:PATH
+        $savedWords = $env:COMP_WORDS
+        $savedIndex = $env:COMP_CWORD
+        $savedMode = $env:PIP_AUTO_COMPLETE
+        $savedInput = [Console]::InputEncoding
+        $savedOutput = [Console]::OutputEncoding
+        try {
+            $env:PATH = "$($bin.FullName);$savedPath"
+            $env:COMP_WORDS = 'previous words'
+            $env:COMP_CWORD = $null
+            $env:PIP_AUTO_COMPLETE = 'previous mode'
+            [Console]::InputEncoding = [Text.Encoding]::GetEncoding(437)
+            [Console]::OutputEncoding = [Text.Encoding]::GetEncoding(850)
+            $null = Get-Completion 'pip ins'
+            $null = Get-Completion 'winget ins'
+            Get-Content $marker | Should -Be @('pip', 'winget')
+            $env:COMP_WORDS | Should -Be 'previous words'
+            (Test-Path Env:COMP_CWORD) | Should -BeFalse
+            $env:PIP_AUTO_COMPLETE | Should -Be 'previous mode'
+            [Console]::InputEncoding.CodePage | Should -Be 437
+            [Console]::OutputEncoding.CodePage | Should -Be 850
+        }
+        finally {
+            $env:PATH = $savedPath
+            $env:COMP_WORDS = $savedWords
+            $env:COMP_CWORD = $savedIndex
+            $env:PIP_AUTO_COMPLETE = $savedMode
+            [Console]::InputEncoding = $savedInput
+            [Console]::OutputEncoding = $savedOutput
+        }
+    }
+    It 'winget completes its own subcommands' {
+        if (-not (Get-Command winget -ErrorAction SilentlyContinue)) { Set-ItResult -Skipped -Because 'winget not installed' }
+        Get-Completion 'winget ins' | Should -Contain 'install'
+    }
+    It 'pip completes its own subcommands' {
+        if (-not (Get-Command pip -CommandType Application -ErrorAction SilentlyContinue)) { Set-ItResult -Skipped -Because 'pip not installed' }
+        Get-Completion 'pip ins' | Should -Contain 'install'
+    }
+}
+
+Describe 'Cached completion scripts' {
+    BeforeAll {
+        $script:Results = Update-ProfileCompletion
+        $script:Cached = @($Results | Where-Object Status -eq 'cached' | ForEach-Object Tool)
+    }
+    It 'caches every installed tool and reports the rest' {
+        foreach ($r in $Results) {
+            $installed = [bool](Get-Command $r.Tool -CommandType Application -ErrorAction SilentlyContinue)
+            if ($installed) { $r.Status | Should -Be 'cached' } else { $r.Status | Should -Be 'not installed' }
+        }
+        foreach ($tool in $Cached) { Join-Path $env:PROFILE_COMPLETION_CACHE "$tool.ps1" | Should -Exist }
+    }
+    It 'the stand-in completer loads <Tool> on first Tab and completes "<Line>"' -ForEach @(
+        @{ Tool = 'gh'; Line = 'gh rep'; Expect = 'repo' }
+        @{ Tool = 'starship'; Line = 'starship comp'; Expect = 'completions' }
+        @{ Tool = 'uv'; Line = 'uv sel'; Expect = 'self' }
+    ) {
+        if ($Cached -notcontains $Tool) { Set-ItResult -Skipped -Because "$Tool not installed" }
+        Register-ProfileCachedCompletion -Path (Join-Path $env:PROFILE_COMPLETION_CACHE "$Tool.ps1")
+        Get-Completion $Line | Should -Contain $Expect
+        Get-Completion $Line | Should -Contain $Expect   # second Tab: the real completer
+    }
+    It '-WhatIf writes nothing' {
+        $env:PROFILE_COMPLETION_CACHE = Join-Path $TestDrive 'cache-whatif'
+        try {
+            $null = Update-ProfileCompletion -WhatIf
+            @(Get-ChildItem $env:PROFILE_COMPLETION_CACHE -Filter *.ps1 -ErrorAction SilentlyContinue).Count | Should -Be 0
+        }
+        finally { $env:PROFILE_COMPLETION_CACHE = Join-Path $TestDrive 'cache' }
+    }
+}

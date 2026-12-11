@@ -1,0 +1,26 @@
+# profile.d\90-local.ps1.example -- copy to 90-local.ps1 and edit.
+#
+# profile.ps1 dot-sources every *.ps1 in this folder, in name order, at the
+# end of Part 2 (interactive sessions only). The .example extension keeps
+# this file from loading. Use 90-local.ps1 for settings that belong to one
+# machine or are private; it is not tracked in git (only *.example is).
+# Uncomment the settings you want in your copy, then open a new shell.
+# Keep it ASCII-only if Windows PowerShell 5.1 also loads the profile.
+
+# --- Proxy, for tools that read the environment (git, curl.exe, pip, winget) --
+# $env:HTTPS_PROXY = 'http://proxy.example.com:8080'
+# $env:HTTP_PROXY  = $env:HTTPS_PROXY
+# $env:NO_PROXY    = 'localhost,127.0.0.1,.example.com'
+
+# --- A work-only module, imported on first use instead of at startup ------------
+# PowerShell auto-loads a module the first time one of its commands runs, so
+# there is usually no need to Import-Module here. If a module has no
+# auto-loadable commands, import it here, but time it with $ProfileLoadMs.
+# Import-Module MyCompany.Tools
+
+# --- One more cached completion (run Update-ProfileCompletion afterwards) -------
+# $ProfileCompletionTools['terraform-docs'] = @('completion', 'powershell')
+
+# --- Machine-specific shortcuts ---------------------------------------------------
+# function jump { ssh -J bastion.example.com @args }
+# Set-Location D:\work      # start new tabs in a work folder
