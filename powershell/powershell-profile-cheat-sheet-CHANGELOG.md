@@ -11,6 +11,8 @@ collected in [References](#references).
 
 ## Unreleased
 
+- Basics: `cd` lists the folder it enters, and `mcd` is short for `mkcd`.
+
 - Quick fixes: the prompt row no longer treats Starship as the expected
   prompt; it names any prompt tool in the console-only profile.
 

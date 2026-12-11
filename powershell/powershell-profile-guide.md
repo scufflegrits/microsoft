@@ -558,6 +558,7 @@ function mkcd {
     New-Item -ItemType Directory -Force -Path $Path -ErrorAction Stop | Out-Null
     Set-Location -LiteralPath $Path -ErrorAction Stop
 }
+Set-Alias -Name mcd -Value mkcd
 ```
 
 `profile.ps1` defines these, grouped as in the file. The
@@ -565,7 +566,7 @@ function mkcd {
 
 | Group (profile section) | Commands |
 | -- | -- |
-| Basics (2.3, 2.4) | `which`, `np`, `ll`, `..`, `...`, `mkcd`, `touch`, `Edit-Profile` |
+| Basics (2.3, 2.4) | `which`, `np`, `ll`, `..`, `...`, `mkcd` (and `mcd`), `cd` (lists the folder), `touch`, `Edit-Profile` |
 | Files and search (2.5) | `grep`, `ff`, `lt`, `head`, `tail`, `wc`, `du`, `open` |
 | System (2.6) | `df`, `uptime`, `pgrep`, `pkill`, `env`, `path`, `export`, `admin` |
 | Network and history (2.7) | `ports`, `ipa`, `tn`, `flushdns`, `hist` |
@@ -597,6 +598,32 @@ Before adding a name, check it with `Get-Command <name>` in
 ReadOnly alias (`Remove-Item Alias:gl -Force`), but scripts and habits that
 expect `gl` to mean `Get-Location` will break. `profile.ps1` uses
 `glog`, `gpl`, and `gpu` instead.
+
+### cd that lists the folder
+
+In bash, `cd() { builtin cd "$@" && ls; }` lists each folder you enter.
+`profile.ps1` does the same: `cd` runs `Enter-Location`, which calls
+`Set-Location` and then lists the new folder. `cd` is a built-in alias with
+the AllScope option but not ReadOnly, so on both editions it can be pointed
+at a function (`Set-Alias cd Enter-Location -Option AllScope -Force`).
+`Set-Location` and its other alias, `sl`, are unchanged.
+
+- It lists only when you type `cd` at the prompt. PowerShell marks such a
+  call with `$MyInvocation.CommandOrigin` `Runspace`; a call from a script,
+  a function, or a script block is `Internal`, so scripts that use `cd`
+  change folders without printing.
+- It lists only after a successful change into a file-system folder, and it
+  writes the listing to the screen, so `cd .. -PassThru` still outputs just
+  the location.
+- `cd -LiteralPath`, `cd -PassThru`, and `Get-Item folder | cd` work as with
+  `Set-Location`. `cd` with no argument does what `Set-Location` does: home
+  in PowerShell 7, nothing in 5.1.
+- In a folder with thousands of files the listing scrolls the screen. Set
+  `$ProfileCdList = $false` (for example, in `profile.d\90-local.ps1`) to
+  turn it off.
+
+`mcd` is an alias for `mkcd`: it creates the folder, with any missing parent
+folders, and changes to it. A new folder is empty, so it lists nothing.
 
 ### Notes on the new commands
 
@@ -1025,7 +1052,7 @@ powershell -NoProfile -File .\tests\Invoke-Tests.ps1
 
 | File | What it checks |
 | -- | -- |
-| `tests\Profile.Tests.ps1` | ASCII-only and parse checks; prompt path abbreviation and depth, the space that stops `~>` and similar ligatures, virtual environment, Git branch (repository, worktree, detached HEAD), duration, running jobs, exit code, and the Windows Terminal folder report; `$ProfileVersion` equals the guide's `Version` and the changelog's top entry; the Part 1/Part 2 split in a fresh `-NoProfile` process; PSReadLine options and the history handler; every function name resolves and clashes with no built-in alias; each command's behavior in a scratch folder and git repository; every completer through `TabExpansion2`; `Update-ProfileCompletion` and the stand-in, for each installed tool |
+| `tests\Profile.Tests.ps1` | ASCII-only and parse checks; prompt path abbreviation and depth, the space that stops `~>` and similar ligatures, virtual environment, Git branch (repository, worktree, detached HEAD), duration, running jobs, exit code, and the Windows Terminal folder report; `$ProfileVersion` equals the guide's `Version` and the changelog's top entry; the Part 1/Part 2 split in a fresh `-NoProfile` process; PSReadLine options and the history handler; every function name resolves and clashes with no built-in alias; each command's behavior in a scratch folder and git repository; `cd` listing only when typed at the prompt, in a child process; every completer through `TabExpansion2`; `Update-ProfileCompletion` and the stand-in, for each installed tool |
 | `tests\Install-Profile.Tests.ps1` | `-WhatIf` changes nothing; install, re-run (idempotent), backup and `-Uninstall` restore, a foreign loader, Mark of the Web removal, `-SkipLoader`, the loader working in real 5.1, building the completion cache, rollback after a completion-only update, rollback after a failed update and a retry, and preservation of working completions after a failed refresh |
 | `tests\Invoke-Tests.ps1` | Runs both with Pester, then PSScriptAnalyzer over the scripts. The exit code is the number of failures plus findings, capped at 255. A Pester run that returns no result counts as a failure. `-ReportPath` also writes a JUnit XML report |
 | `tests\PSScriptAnalyzerSettings.psd1` | The analyzer rules that are excluded, each with its reason |
@@ -1144,7 +1171,7 @@ In a new Windows Terminal tab (PowerShell 7), and again in Windows PowerShell
 - [ ] `$ProfileSource` names the PowerShell 7 `profile.ps1`, in both
   editions.
 - [ ] `$ProfileLoadMs` is set (Part 2 ran) and is a reasonable number.
-- [ ] `Get-Command ll, mkcd, touch, which, Edit-Profile` lists all five.
+- [ ] `Get-Command ll, mkcd, mcd, cd, touch, which, Edit-Profile` lists all seven, with `cd` pointing to `Enter-Location`.
 - [ ] `Get-Command grep, df, ports, hist, glog` shows all five as
   `Function`, and `Get-Command gl` still shows the built-in `Get-Location`
   alias.

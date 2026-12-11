@@ -165,6 +165,34 @@ function mkcd {                                        # mkdir -p X && cd X
     New-Item -ItemType Directory -Force -Path $Path -ErrorAction Stop | Out-Null
     Set-Location -LiteralPath $Path -ErrorAction Stop
 }
+Set-Alias -Name mcd -Value mkcd
+
+# cd lists the folder it enters, like bash's 'cd() { builtin cd "$@" && ls; }'.
+# It lists only when typed at the prompt (CommandOrigin Runspace): a script or
+# function that runs cd changes folders without printing. The listing goes to
+# the screen, not the pipeline. $ProfileCdList = $false turns it off.
+$global:ProfileCdList = $true
+function Enter-Location {                              # cd DIR && ls
+    [CmdletBinding(DefaultParameterSetName = 'Path')]
+    param(
+        [Parameter(ParameterSetName = 'Path', Position = 0, ValueFromPipeline, ValueFromPipelineByPropertyName)]
+        [string]$Path,
+        [Parameter(ParameterSetName = 'LiteralPath', Mandatory, ValueFromPipelineByPropertyName)]
+        [Alias('PSPath', 'LP')]
+        [string]$LiteralPath,
+        [switch]$PassThru
+    )
+    process {
+        Set-Location @PSBoundParameters
+        if ($? -and $global:ProfileCdList -and $MyInvocation.CommandOrigin -eq 'Runspace' -and
+            (Get-Location).Provider.Name -eq 'FileSystem') {
+            Get-ChildItem | Out-Host
+        }
+    }
+}
+# cd is a built-in AllScope alias for Set-Location, but not ReadOnly, so it can
+# be pointed at the function. Set-Location itself is unchanged.
+Set-Alias -Name cd -Value Enter-Location -Option AllScope -Force
 function touch {                                       # touch FILE...
     # ForEach-Object unrolls "touch a, b" (one array argument) as well as "touch a b".
     foreach ($file in @($args | ForEach-Object { $_ })) {

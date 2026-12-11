@@ -24,6 +24,9 @@
 # --- Prompt: show only the last 3 folders of a long path -------------------------
 # $ProfilePromptPathDepth = 3
 
+# --- cd: don't list the folder after changing to it -------------------------------
+# $ProfileCdList = $false
+
 # --- Machine-specific shortcuts ---------------------------------------------------
 # function jump { ssh -J bastion.example.com @args }
 # Set-Location D:\work      # start new tabs in a work folder

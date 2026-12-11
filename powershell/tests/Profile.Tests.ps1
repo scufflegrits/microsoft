@@ -15,7 +15,7 @@ BeforeDiscovery {
         'df', 'uptime', 'pgrep', 'pkill', 'env', 'path', 'export', 'admin',
         'ports', 'ipa', 'tn', 'flushdns', 'hist',
         'gs', 'ga', 'gd', 'gb', 'gsw', 'glog', 'gpl', 'gpu',
-        'Get-PromptGitBranch',
+        'Get-PromptGitBranch', 'Enter-Location',
         'Get-SshConfigHost', 'Get-WslDistribution', 'Update-ProfileCompletion',
         'Get-ProfileCompletionCache', 'Register-ProfileCachedCompletion')
 }
@@ -454,6 +454,57 @@ Describe 'Files and search' {
         { mkcd 'MissingProfileTestDrive:\subdir' } | Should -Throw
         Should -Invoke Set-Location -Times 0 -Exactly
         (Get-Location).Path | Should -Be $Dir
+    }
+    It 'mcd is mkcd and cd is Enter-Location' {
+        (Get-Alias mcd).Definition | Should -Be 'mkcd'
+        (Get-Alias cd).Definition | Should -Be 'Enter-Location'
+    }
+    It 'cd lists the folder only when typed at the prompt, and only when it succeeds' {
+        # A top-level command in -EncodedCommand has CommandOrigin Runspace,
+        # as a typed command does; inside Pester every call is Internal.
+        $null = New-Item -ItemType Directory -Path 'cdtest\sub', 'cdtest\b[1]' -Force
+        $null = New-Item -ItemType File -Path 'cdtest\sub\cd-marker.txt', 'cdtest\b[1]\lit-marker.txt' -Force
+        $out = Invoke-Child @"
+Import-Module PSReadLine
+. '$ProfilePath'
+Set-Location -LiteralPath '$Dir\cdtest'
+cd sub
+'== script block'
+& { cd ..; cd sub }
+(Get-Location).Path
+'== missing'
+cd ..
+cd missing-folder -ErrorAction SilentlyContinue
+(Get-Location).Path
+'== literal and pipeline'
+cd -LiteralPath 'b[1]'
+cd ..
+Get-Item sub | cd
+(Get-Location).Path
+'== passthru'
+# Piping a folder to Set-Location leaves a provider-qualified location; so does cd.
+Set-Location -LiteralPath '$Dir\cdtest\sub'
+cd .. -PassThru | ForEach-Object { 'passthru ' + `$_.Path }
+'== off'
+`$ProfileCdList = `$false
+cd sub
+'== end'
+"@
+        $text = $out -join "`n"
+        $part = { param($from, $to) ($text -split [regex]::Escape($from))[1] -split [regex]::Escape($to) | Select-Object -First 1 }
+        ($text -split '== script block')[0] | Should -Match 'cd-marker\.txt'
+        $block = & $part '== script block' '== missing'
+        $block | Should -Not -Match 'marker'
+        $block | Should -Match ([regex]::Escape("$Dir\cdtest\sub"))
+        $missing = & $part '== missing' '== literal and pipeline'
+        $missing | Should -Not -Match 'cd-marker'
+        $missing | Should -Match ([regex]::Escape("$Dir\cdtest") + '\s*$')
+        $literal = & $part '== literal and pipeline' '== passthru'
+        $literal | Should -Match 'lit-marker\.txt'
+        $literal | Should -Match 'cd-marker\.txt'
+        $literal | Should -Match ([regex]::Escape("$Dir\cdtest\sub"))
+        & $part '== passthru' '== off' | Should -Match ([regex]::Escape("passthru $Dir\cdtest"))
+        & $part '== off' '== end' | Should -Not -Match 'marker'
     }
     It 'mkcd, touch, .., and ll work together' {
         mkcd new\deeper
