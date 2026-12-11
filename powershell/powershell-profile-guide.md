@@ -940,7 +940,7 @@ powershell -NoProfile -File .\tests\Invoke-Tests.ps1
 | -- | -- |
 | `tests\Profile.Tests.ps1` | ASCII-only and parse checks; `$ProfileVersion` equals the guide's `Version` and the changelog's top entry; the Part 1/Part 2 split in a fresh `-NoProfile` process; PSReadLine options and the history handler; every function name resolves and clashes with no built-in alias; each command's behavior in a scratch folder and git repository; every completer through `TabExpansion2`; `Update-ProfileCompletion` and the stand-in, for each installed tool |
 | `tests\Install-Profile.Tests.ps1` | `-WhatIf` changes nothing; install, re-run (idempotent), backup and `-Uninstall` restore, a foreign loader, Mark of the Web removal, `-SkipLoader`, the loader working in real 5.1, building the completion cache, rollback after a completion-only update, and preservation of working completions after a failed refresh |
-| `tests\Invoke-Tests.ps1` | Runs both with Pester, then PSScriptAnalyzer over the scripts. The exit code is the number of failures plus findings |
+| `tests\Invoke-Tests.ps1` | Runs both with Pester, then PSScriptAnalyzer over the scripts. The exit code is the number of failures plus findings, capped at 255. A Pester run that returns no result counts as a failure. `-ReportPath` also writes a JUnit XML report |
 | `tests\PSScriptAnalyzerSettings.psd1` | The analyzer rules that are excluded, each with its reason |
 | `tests\run-on-vm.sh` | From Linux: copies this folder to a Windows machine over SSH, runs `Invoke-Tests.ps1` in both editions, cleans up |
 
@@ -974,6 +974,49 @@ PROFILE_TEST_VM=user@win11 tests/run-on-vm.sh Detailed   # every test name
 
 `PROFILE_TEST_SSH_OPTS` passes extra `ssh`/`scp` options (key file, known
 hosts file). The script exits 0 only if both editions pass.
+
+### Test reports
+
+To keep a machine-readable record of a run, ask for a JUnit XML report. On
+Windows, give `Invoke-Tests.ps1` a file path, relative to the current
+directory:
+
+```powershell
+pwsh -NoProfile -File .\tests\Invoke-Tests.ps1 -ReportPath '.\reports\pwsh.xml'
+```
+
+From Linux, give the harness a local folder. It receives `pwsh.xml` for
+PowerShell 7 and `powershell.xml` for Windows PowerShell 5.1:
+
+```bash
+PROFILE_TEST_VM=user@win11 PROFILE_TEST_REPORT_DIR='./private/test reports/run-01' tests/run-on-vm.sh Detailed
+```
+
+Reports are optional; without the option nothing changes. The harness
+deletes earlier `pwsh.xml` and `powershell.xml` in the folder first, and
+downloads each report to a temporary file before renaming it, so a file
+under the final name always comes from this run. A report that can't be
+written or downloaded counts as a failure, and the harness names the
+edition. Pester returns no result at all when it can't write the report,
+so that run fails even if every test passed.
+
+The report holds only Pester's results. PSScriptAnalyzer findings appear in
+the console (`PSScriptAnalyzer: N finding(s)`) and in the exit code, never
+in the XML. A run that failed while its report shows no failures failed on
+an analyzer finding.
+
+The XML totals don't match the console summary one for one (Pester 6.3.0):
+
+- Tests under a failed `BeforeAll` are failed test cases with the message
+  "This test should run but it did not".
+- A test file that fails to load gets its own `<testsuite>` with
+  `errors="1"` and one failed test case named after the file, with no
+  message; the cause is only in the console. Pester 5 leaves such a file
+  out and only counts it in the root `errors`.
+- Skipped tests are `skipped` on each `<testsuite>` and `disabled` on the
+  root `<testsuites>`.
+- Each `<testsuite>` is named after the full path of its test file; under
+  the harness that includes the remote scratch folder.
 
 Two lessons from writing the suite:
 

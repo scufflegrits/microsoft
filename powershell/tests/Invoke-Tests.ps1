@@ -1,10 +1,20 @@
 <#
 .SYNOPSIS
     Runs the profile tests (Pester 5+) and PSScriptAnalyzer in the current
-    edition. Exit code: number of failed tests plus analyzer findings.
+    edition. Exit code: number of failed tests, blocks, and test files plus
+    analyzer findings, capped at 255 (ssh passes only 8 bits, so 256 would
+    read as 0). A Pester run that returns no result counts as one failure.
+.PARAMETER ReportPath
+    Optional. Writes Pester's results as JUnit XML to this file, relative to
+    the current directory. Creates the parent folder and replaces an existing
+    file. Analyzer findings are not in the report: they appear only in the
+    console. If the report cannot be written, Pester returns no result and
+    the run fails.
 .EXAMPLE
     pwsh -NoProfile -File .\tests\Invoke-Tests.ps1
     powershell -NoProfile -File .\tests\Invoke-Tests.ps1
+.EXAMPLE
+    pwsh -NoProfile -File .\tests\Invoke-Tests.ps1 -ReportPath '.\reports\pwsh.xml'
 .NOTES
     Needs Pester 5 or later and (for linting) PSScriptAnalyzer, installed
     where both editions can see them, for example (elevated):
@@ -13,7 +23,8 @@
 param(
     [ValidateSet('None', 'Normal', 'Detailed', 'Diagnostic')]
     [string]$Output = 'Normal',
-    [switch]$SkipAnalyzer
+    [switch]$SkipAnalyzer,
+    [string]$ReportPath
 )
 # No script-wide $ErrorActionPreference = 'Stop': the completers under test
 # must run with the console's default, Continue (gh's completion script fails
@@ -25,8 +36,34 @@ $config = New-PesterConfiguration
 $config.Run.Path = $PSScriptRoot
 $config.Run.PassThru = $true
 $config.Output.Verbosity = $Output
+if ($ReportPath) {
+    # Resolve now: Pester 5 resolves a relative path only when it writes the
+    # report, after the tests may have changed the current location.
+    try {
+        $ReportPath = $ExecutionContext.SessionState.Path.GetUnresolvedProviderPathFromPSPath($ReportPath)
+        [void][System.IO.Directory]::CreateDirectory((Split-Path -Parent $ReportPath))
+        # A failed run must not leave an earlier report behind.
+        if (Test-Path -LiteralPath $ReportPath -PathType Leaf) { Remove-Item -LiteralPath $ReportPath -ErrorAction Stop }
+    }
+    catch {
+        Write-Host ("Report path '{0}' is not usable: {1}" -f $ReportPath, $_.Exception.GetBaseException().Message)
+        exit 1
+    }
+    $config.TestResult.Enabled = $true
+    $config.TestResult.OutputFormat = 'JUnitXml'
+    $config.TestResult.OutputPath = $ReportPath
+}
 $result = Invoke-Pester -Configuration $config
-$failures = $result.FailedCount + $result.FailedBlocksCount + $result.FailedContainersCount
+if ($null -eq $result) {
+    # Pester reports some failures, such as an unwritable report, by
+    # writing an error and returning nothing rather than throwing.
+    Write-Host 'Pester returned no result: the test run or the report failed (see the error above).'
+    $failures = 1
+}
+else {
+    $failures = $result.FailedCount + $result.FailedBlocksCount + $result.FailedContainersCount
+}
+if ($ReportPath -and (Test-Path -LiteralPath $ReportPath -PathType Leaf)) { Write-Host "Test report: $ReportPath" }
 
 if (-not $SkipAnalyzer) {
     if (Get-Module -ListAvailable -Name PSScriptAnalyzer) {
@@ -43,4 +80,4 @@ if (-not $SkipAnalyzer) {
 }
 
 Write-Host ("PowerShell {0}: {1} failure(s)" -f $PSVersionTable.PSVersion, $failures)
-exit $failures
+exit [Math]::Min($failures, 255)

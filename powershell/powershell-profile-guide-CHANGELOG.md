@@ -13,6 +13,8 @@ are collected in [References](#references).
 
 ## Unreleased
 
+- The test runner can write a JUnit XML report (`Invoke-Tests.ps1 -ReportPath`, or `PROFILE_TEST_REPORT_DIR` for `run-on-vm.sh`, one report per edition). A Pester run that returns no result now fails instead of passing, and the exit code is capped at 255 so a large failure count can't reach ssh as 0.
+
 - SSH host completion accepts quoted include paths with spaces. Repeated literal aliases share one record, so `tn` can use a hostname and port defined in separate files.
 
 - `export` checks every assignment before changing the environment. `flushdns` reports success only when the cache clear succeeds.
