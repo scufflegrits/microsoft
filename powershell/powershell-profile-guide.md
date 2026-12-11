@@ -118,12 +118,10 @@ file can override an earlier one. On the reference VM,
 in both versions.
 
 **This guide's choice:** put everything in **CurrentUserAllHosts**
-(`profile.ps1`), so the console, Windows Terminal, and VS Code all get it. Use
-the CurrentHost file only for things that belong to one host, such as the
-Starship line from the
-[Starship guide](../terminal/starship-powershell-guide.md#4-initialize-starship-in-powershell-7).
-That line stays where it is, and because CurrentHost loads last, its prompt
-replaces the fallback prompt from §12.
+(`profile.ps1`), so the console, Windows Terminal, and VS Code all get it,
+prompt included (§12). Use the CurrentHost file only for things that belong
+to one host. It loads last, so anything there that sets a prompt replaces
+the profile's.
 
 ______________________________________________________________________
 
@@ -794,7 +792,7 @@ ______________________________________________________________________
 ## 12. The prompt
 
 The prompt is a function named `prompt`, and PowerShell prints whatever string
-it returns. The fallback in `profile.ps1` shows `user@HOST ~\path> `. The
+it returns. The one in `profile.ps1` shows `user@HOST ~\path> `. The
 `user@HOST` part turns red after a failed command (`$?`), and the prompt ends
 in `#` instead of `>` when the session is elevated, much like bash's `\u@\h \w\$`.
 
@@ -879,11 +877,10 @@ Two traps:
 - Anything printed with `Write-Host` doesn't count as the prompt. Only the
   returned string does, so the function must return something (here `'> '`).
 
-If the Starship line from the
-[Starship guide](../terminal/starship-powershell-guide.md) is in
-`Microsoft.PowerShell_profile.ps1`, it loads after `profile.ps1` and replaces
-this prompt. That's intended: the fallback covers 5.1, VS Code, and any
-machine without Starship.
+This is the profile's own prompt and doesn't need Starship or any other
+tool: it works the same in 5.1, 7, and VS Code. A prompt engine set up in a
+later file, such as Starship in `Microsoft.PowerShell_profile.ps1`, replaces
+the whole function, including the folder report to Windows Terminal above.
 
 ______________________________________________________________________
 
@@ -1187,7 +1184,7 @@ ______________________________________________________________________
 | Garbled characters or parse errors only in 5.1 | Non-ASCII text in a BOM-less file | Remove the non-ASCII characters, or save the file as UTF-8 with BOM (§6). |
 | A script or scheduled task behaves differently from the console | It runs your profile | Add `-NoProfile` to the command line; keep output out of Part 1 (§3). |
 | `ll -Recurse` errors with "not recognized" | `ll` was defined with `Set-Alias` and arguments | Make it a function with `@args` (§9). |
-| Prompt is Starship, not the profile's | Starship's line in `Microsoft.PowerShell_profile.ps1` loads last | Intended. Remove the Starship line to see the fallback (§12). |
+| Prompt isn't `user@HOST ~\path>` | A prompt engine (Starship, Oh My Posh) set up in `Microsoft.PowerShell_profile.ps1`, which loads last | Remove its line from that file and open a new tab (§12). |
 | `$env:` change not seen by another program | `$env:` is process-only | Use `[Environment]::SetEnvironmentVariable(..., 'User')` and open a new window (§7). |
 | New tabs open slowly | Something heavy in the profile | Compare `$ProfileLoadMs` and the §14 timings; remove imports and external calls. |
 | Removed something from the profile but it's still there | It's still defined in the open session | Open a new tab. Reloading doesn't remove definitions (§9). |

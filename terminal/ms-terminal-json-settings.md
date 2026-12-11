@@ -1893,7 +1893,7 @@ Check this table before you bind a chord yourself.
 
 A duplicate tab or pane starts in the folder you are in only if the shell
 reports its folder to Terminal (OSC 9;9). Otherwise it starts in the
-profile's `startingDirectory`. The fallback prompt in the
+profile's `startingDirectory`. The prompt in the
 [PowerShell Profile Guide](../powershell/powershell-profile-guide.md#12-the-prompt)
 reports it.
 

@@ -13,6 +13,11 @@ are collected in [References](#references).
 
 ## Unreleased
 
+- The profile's prompt is described as the main prompt rather than a
+  fallback for Starship (§2, §12, §18, the cheat sheet's Quick fixes, and a
+  comment in `profile.ps1`). Starship stays in the repository only as a
+  source of ideas.
+
 ## r1.3.0 — 2026-12-11
 
 A richer fallback prompt, safer installer updates, test reports, and Windows

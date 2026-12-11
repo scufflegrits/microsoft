@@ -11,6 +11,9 @@ collected in [References](#references).
 
 ## Unreleased
 
+- Quick fixes: the prompt row no longer treats Starship as the expected
+  prompt; it names any prompt tool in the console-only profile.
+
 ## r1.2.0 — 2026-12-11
 
 For `profile.ps1` r1.3.0.

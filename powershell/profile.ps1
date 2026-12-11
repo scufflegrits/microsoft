@@ -434,8 +434,8 @@ $env:VIRTUAL_ENV_DISABLE_PROMPT = '1'
 # every prompt. The tests set it to check both the > and the # prompt.
 $global:ProfileIsAdmin = ([Security.Principal.WindowsPrincipal][Security.Principal.WindowsIdentity]::GetCurrent()).IsInRole(
     [Security.Principal.WindowsBuiltInRole]::Administrator)
-# A prompt engine started later (Starship in Microsoft.PowerShell_profile.ps1)
-# replaces this function, which is fine: this is the fallback.
+# This is the profile's own prompt. A prompt engine set up in a later file,
+# such as Microsoft.PowerShell_profile.ps1, would replace the whole function.
 function Get-PromptGitBranch {                         # git branch --show-current, no git process
     # Reads .git\HEAD from this folder or the nearest parent. A .git file
     # (worktree or submodule) points to the real folder with "gitdir:".
