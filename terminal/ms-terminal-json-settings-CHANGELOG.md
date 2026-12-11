@@ -1,6 +1,6 @@
 ---
 Title: Changelog — Windows Terminal settings.json guide
-Updated: 2026-11-22
+Updated: 2026-12-11
 Companion: ms-terminal-json-settings
 ---
 
@@ -12,6 +12,14 @@ checked. Sources are collected in [References](#references); `[Rn]` tags in
 the entries point to them.
 
 ## Unreleased
+
+- §12 quake window note: the profile's load time now points to the
+  PowerShell Profile Guide's §14 rather than repeating a figure that changes
+  with each profile release.
+- Key bindings: duplicate tabs and panes start in the current folder only
+  when the shell reports it (OSC 9;9). Checked on the Windows 11 test VM
+  with Windows Terminal and the profile r1.3.0 prompt: Duplicate tab opened
+  in the reported folder in PowerShell 7 and 5.1, and Duplicate pane in 7.
 
 - §12, "A dedicated profile in the quake window": a note on what
   `-NoProfile` gives up, with a link to the PowerShell Profile Guide and its

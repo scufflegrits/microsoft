@@ -1,7 +1,7 @@
 ---
 Title: Windows Terminal settings.json — Sysadmin Configuration Guide
 Version: r1.0.7
-Updated: 2026-11-22
+Updated: 2026-12-11
 Reference build: Windows Terminal 1.25 (stable, October 2026; verified on 1.25.3131.0); minimum 1.24
 Companion: SSH-Sysadmin-Guide_r1.0.9, vscode-json-settings, starship-powershell-guide
 Topics: Windows Terminal, settings.json, JetBrains Mono, Nerd Fonts, ligatures, SSH profiles, ssh_config, built-in SSH profile generator, JSON fragments, new tab menu folders, quake mode, global summon, actions, keybindings, color schemes, themes, production color coding, paste safety, panes, broadcast input, session logging, wt.exe, startupActions, serial console, plink, backup
@@ -1245,8 +1245,9 @@ After that, the hotkey summons and hides that window, which keeps its tabs.
 
 `-NoProfile` skips your PowerShell profile entirely, so that window has none
 of its functions, aliases, or Tab completers. If you use the profile from the
-[PowerShell Profile Guide](../powershell/powershell-profile-guide.md), it
-adds about 150 ms (PowerShell 7) to each new tab. Drop `-NoProfile` from
+[PowerShell Profile Guide](../powershell/powershell-profile-guide.md), its
+load time for each new tab is measured in that guide's
+[§14](../powershell/powershell-profile-guide.md#14-startup-time). Drop `-NoProfile` from
 `PowerShell (quick)` if you want the same commands in the quake window.
 
 Reference: <https://learn.microsoft.com/windows/terminal/tips-and-tricks>
@@ -1889,6 +1890,13 @@ Check this table before you bind a chord yourself.
 | `Ctrl+Alt+1` … `8` / `Ctrl+Alt+9` | Switch to tab 1–8 / to the last tab |
 | `Alt+Shift+D` | Duplicate pane, auto direction (in the generated user defaults) |
 | `Alt+Shift+plus` / `Alt+Shift+minus` | Duplicate pane to the right / below |
+
+A duplicate tab or pane starts in the folder you are in only if the shell
+reports its folder to Terminal (OSC 9;9). Otherwise it starts in the
+profile's `startingDirectory`. The fallback prompt in the
+[PowerShell Profile Guide](../powershell/powershell-profile-guide.md#12-the-prompt)
+reports it.
+
 | `Alt+Arrow` | Move focus between panes |
 | `Alt+Shift+Arrow` | Resize pane |
 | `Ctrl+Shift+P` | Command Palette |
