@@ -13,6 +13,8 @@ are collected in [References](#references).
 
 ## Unreleased
 
+- The fallback prompt shows the Git branch, how long the last command took (from 2 seconds), and a failed native program's exit code: `user@HOST ~\path (main) 12s [1]>`. `Get-PromptGitBranch` reads `.git\HEAD` directly, including worktrees and a detached HEAD, without starting `git`.
+
 - If an update fails partway, the installer puts the previous profile, completion script, and loader back before reporting the error. Before, a retry backed up the half-updated files, and `-Uninstall` restored the old profile with the new completion script.
 
 - The test runner can write a JUnit XML report (`Invoke-Tests.ps1 -ReportPath`, or `PROFILE_TEST_REPORT_DIR` for `run-on-vm.sh`, one report per edition). A Pester run that returns no result now fails instead of passing, and the exit code is capped at 255 so a large failure count can't reach ssh as 0.

@@ -420,11 +420,44 @@ if ($PSVersionTable.PSVersion.Major -lt 6) {
 }
 
 # --- 2.11 Prompt (PS1) -----------------------------------------------------
-# user@host ~\path>   with "#" when elevated and red text after a failure.
+# user@host ~\path (branch) 12s [1]>   with "#" when elevated and red text
+# after a failure. Ideas borrowed from Starship's git_branch, cmd_duration,
+# and status modules, without starting a process on each prompt.
 # A prompt engine started later (Starship in Microsoft.PowerShell_profile.ps1)
 # replaces this function, which is fine: this is the fallback.
+function Get-PromptGitBranch {                         # git branch --show-current, no git process
+    # Reads .git\HEAD from this folder or the nearest parent. A .git file
+    # (worktree or submodule) points to the real folder with "gitdir:".
+    # A detached HEAD shows as its first 7 hex digits.
+    param([string]$Path = $PWD.ProviderPath)
+    if ($PWD.Provider.Name -ne 'FileSystem' -and -not $PSBoundParameters.ContainsKey('Path')) { return }
+    try {
+        $dir = $Path
+        $gitDir = $null
+        while ($dir) {
+            $dotGit = [IO.Path]::Combine($dir, '.git')
+            if ([IO.Directory]::Exists($dotGit)) { $gitDir = $dotGit; break }
+            if ([IO.File]::Exists($dotGit)) {
+                if ([IO.File]::ReadAllText($dotGit) -match '(?m)^gitdir:\s*(.+?)\s*$') {
+                    $gitDir = $Matches[1]
+                    if (-not [IO.Path]::IsPathRooted($gitDir)) { $gitDir = [IO.Path]::Combine($dir, $gitDir) }
+                }
+                break
+            }
+            $dir = [IO.Path]::GetDirectoryName($dir)
+        }
+        if (-not $gitDir) { return }
+        $headFile = [IO.Path]::Combine($gitDir, 'HEAD')
+        if (-not [IO.File]::Exists($headFile)) { return }
+        $head = [IO.File]::ReadAllText($headFile).Trim()
+        if ($head -match '^ref:\s*refs/heads/(.+)$') { $Matches[1] }
+        elseif ($head -match '^[0-9a-f]{7}') { $Matches[0] }
+    }
+    catch { return }                                   # an unreadable folder must not break the prompt
+}
 function prompt {
-    $ok = $?
+    $ok = $?                                           # first line: any command overwrites $?
+    $code = $global:LASTEXITCODE
     $principal = [Security.Principal.WindowsPrincipal][Security.Principal.WindowsIdentity]::GetCurrent()
     $isAdmin = $principal.IsInRole([Security.Principal.WindowsBuiltInRole]::Administrator)
     $path = $PWD.ProviderPath
@@ -438,6 +471,23 @@ function prompt {
     $color = if ($ok) { 'Green' } else { 'Red' }
     Write-Host ("{0}@{1} " -f $env:USERNAME, $env:COMPUTERNAME) -NoNewline -ForegroundColor $color
     Write-Host $path -NoNewline -ForegroundColor Cyan
+    $branch = Get-PromptGitBranch
+    if ($branch) { Write-Host " ($branch)" -NoNewline -ForegroundColor Magenta }
+    # How long the last command took, shown from 2 seconds up.
+    $last = Get-History -Count 1
+    if ($last) {
+        $took = $last.EndExecutionTime - $last.StartExecutionTime
+        if ($took.TotalSeconds -ge 2) {
+            $text = if ($took.TotalHours -ge 1) { '{0}h{1}m' -f [int][Math]::Floor($took.TotalHours), $took.Minutes }
+                    elseif ($took.TotalMinutes -ge 1) { '{0}m{1}s' -f $took.Minutes, $took.Seconds }
+                    else { '{0}s' -f $took.Seconds }
+            Write-Host " $text" -NoNewline -ForegroundColor Yellow
+        }
+    }
+    # A failed native program's exit code. As in Starship, a failed cmdlet
+    # after a failed program also shows the program's code: PowerShell keeps
+    # $LASTEXITCODE until the next program runs.
+    if (-not $ok -and $code) { Write-Host " [$code]" -NoNewline -ForegroundColor Red }
     if ($isAdmin) { '# ' } else { '> ' }
 }
 

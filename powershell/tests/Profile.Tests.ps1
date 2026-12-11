@@ -15,6 +15,7 @@ BeforeDiscovery {
         'df', 'uptime', 'pgrep', 'pkill', 'env', 'path', 'export', 'admin',
         'ports', 'ipa', 'tn', 'flushdns', 'hist',
         'gs', 'ga', 'gd', 'gb', 'gsw', 'glog', 'gpl', 'gpu',
+        'Get-PromptGitBranch',
         'Get-SshConfigHost', 'Get-WslDistribution', 'Update-ProfileCompletion',
         'Get-ProfileCompletionCache', 'Register-ProfileCachedCompletion')
 }
@@ -133,6 +134,88 @@ foreach (`$dir in '$homeDir', '$child', '$sibling') {
 }
 "@
         $out | Should -Be @('~', '~\work', $sibling)
+    }
+}
+
+Describe 'Prompt segments' {
+    BeforeAll {
+        $script:Repo = Join-Path $TestDrive 'promptrepo'
+        New-Item -ItemType Directory -Path "$Repo\.git", "$Repo\src\deep" -Force | Out-Null
+        Set-Content -LiteralPath "$Repo\.git\HEAD" -Value 'ref: refs/heads/feature/prompt'
+    }
+    It 'Get-PromptGitBranch reads the branch from the nearest .git folder' {
+        Get-PromptGitBranch -Path $Repo | Should -Be 'feature/prompt'
+        Get-PromptGitBranch -Path "$Repo\src\deep" | Should -Be 'feature/prompt'
+    }
+    It 'Get-PromptGitBranch shows a detached HEAD as 7 hex digits' {
+        $dir = Join-Path $TestDrive 'detached'
+        New-Item -ItemType Directory -Path "$dir\.git" -Force | Out-Null
+        Set-Content -LiteralPath "$dir\.git\HEAD" -Value '0123456789abcdef0123456789abcdef01234567'
+        Get-PromptGitBranch -Path $dir | Should -Be '0123456'
+    }
+    It 'Get-PromptGitBranch follows a .git file with an absolute or relative gitdir' {
+        $main = Join-Path $TestDrive 'wtmain'
+        New-Item -ItemType Directory -Path "$main\.git\worktrees\wt" -Force | Out-Null
+        Set-Content -LiteralPath "$main\.git\worktrees\wt\HEAD" -Value 'ref: refs/heads/wt-branch'
+        $wt = Join-Path $TestDrive 'wt'
+        New-Item -ItemType Directory -Path "$wt\sub" -Force | Out-Null
+        Set-Content -LiteralPath "$wt\.git" -Value "gitdir: $main\.git\worktrees\wt"
+        Get-PromptGitBranch -Path "$wt\sub" | Should -Be 'wt-branch'
+        Set-Content -LiteralPath "$wt\.git" -Value 'gitdir: ../wtmain/.git/worktrees/wt'
+        Get-PromptGitBranch -Path $wt | Should -Be 'wt-branch'
+    }
+    It 'Get-PromptGitBranch returns nothing outside a repository and off the file system' {
+        $plain = Join-Path $TestDrive 'plain'
+        New-Item -ItemType Directory -Path $plain -Force | Out-Null
+        # Only meaningful when no folder above TestDrive is itself a repository.
+        $dir = $plain
+        $inRepo = $false
+        while ($dir) { if (Test-Path -LiteralPath (Join-Path $dir '.git')) { $inRepo = $true }; $dir = Split-Path -Parent $dir }
+        if (-not $inRepo) { Get-PromptGitBranch -Path $plain | Should -BeNullOrEmpty }
+        $broken = Join-Path $TestDrive 'broken'
+        New-Item -ItemType Directory -Path $broken -Force | Out-Null
+        Set-Content -LiteralPath "$broken\.git" -Value 'gitdir: missing-folder'
+        Get-PromptGitBranch -Path $broken | Should -BeNullOrEmpty
+        Push-Location Env:
+        try { Get-PromptGitBranch | Should -BeNullOrEmpty }
+        finally { Pop-Location }
+    }
+    It 'shows the branch, the last command duration from 2 s, and a failed program exit code' {
+        $out = Invoke-Child @"
+Import-Module PSReadLine
+. '$ProfilePath'
+Set-Location -LiteralPath '$Repo'
+function Show { (@(prompt 6>&1) | ForEach-Object { "`$_" }) -join '' }
+function Add-Took([double]`$Seconds) {
+    `$start = [datetime]'2026-01-01T00:00:00'
+    Add-History -InputObject ([pscustomobject]@{ CommandLine = 'x'; ExecutionStatus = 'Completed'; StartExecutionTime = `$start; EndExecutionTime = `$start.AddSeconds(`$Seconds) })
+}
+Show
+Add-Took 1.9; Show
+Add-Took 12.4; Show
+Add-Took 65; Show
+Add-Took 3720; Show
+cmd /c exit 3
+Show
+Get-Item -LiteralPath '$Repo\missing' -ErrorAction SilentlyContinue
+Show
+cmd /c exit 0
+Get-Item -LiteralPath '$Repo\missing' -ErrorAction SilentlyContinue
+Show
+"@
+        $shown = if ($Repo.StartsWith($HOME.TrimEnd('\') + '\', [StringComparison]::OrdinalIgnoreCase)) { '~' + $Repo.Substring($HOME.TrimEnd('\').Length) } else { $Repo }
+        $start = '{0}@{1} {2} (feature/prompt)' -f $env:USERNAME, $env:COMPUTERNAME, $shown
+        $end = if ($IsAdmin) { '# ' } else { '> ' }
+        $out | Should -Be @(
+            "$start$end"
+            "$start$end"
+            "$start 12s$end"
+            "$start 1m5s$end"
+            "$start 1h2m$end"
+            "$start 1h2m [3]$end"
+            "$start 1h2m [3]$end"
+            "$start 1h2m$end"
+        )
     }
 }
 
