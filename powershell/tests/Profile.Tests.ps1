@@ -208,14 +208,16 @@ Show
         $shown = if ($Repo.StartsWith($HOME.TrimEnd('\') + '\', [StringComparison]::OrdinalIgnoreCase)) { '~' + $Repo.Substring($HOME.TrimEnd('\').Length) } else { $Repo }
         $start = '{0}@{1} {2} (feature/prompt)' -f $env:USERNAME, $env:COMPUTERNAME, $shown
         $end = if ($IsAdmin) { '# ' } else { '> ' }
+        # An elevated prompt keeps "]#" apart, a ligature in some fonts.
+        $endAfterBracket = if ($IsAdmin) { ' # ' } else { '> ' }
         $out | Should -Be @(
             "$start$end"
             "$start$end"
             "$start 12s$end"
             "$start 1m5s$end"
             "$start 1h2m$end"
-            "$start 1h2m [3]$end"
-            "$start 1h2m [3]$end"
+            "$start 1h2m [3]$endAfterBracket"
+            "$start 1h2m [3]$endAfterBracket"
             "$start 1h2m$end"
         )
     }
@@ -275,6 +277,25 @@ Last
 "@
         $end = if ($IsAdmin) { '# ' } else { '> ' }
         $out | Should -Be @($end, "<ESC>]9;9;`"$TestDrive`"<ESC>\$end", $end)
+    }
+    It 'keeps a space before > after ~ and other characters that form ligatures with it' {
+        $homeDir = Join-Path $TestDrive 'ligahome'
+        New-Item -ItemType Directory -Path "$homeDir\build-", "$homeDir\x=", "$homeDir\c++", "$homeDir\plain" -Force | Out-Null
+        $out = Invoke-Child @"
+Import-Module PSReadLine
+. '$ProfilePath'
+Remove-Item Env:VIRTUAL_ENV, Env:WT_SESSION -ErrorAction SilentlyContinue
+Set-Variable -Name HOME -Value '$homeDir' -Force
+function Show { (@(prompt 6>&1) | ForEach-Object { "`$_" }) -join '' }
+foreach (`$dir in '$homeDir', '$homeDir\build-', '$homeDir\x=', '$homeDir\c++', '$homeDir\plain') { Set-Location -LiteralPath `$dir; Show }
+"@
+        $start = '{0}@{1} ' -f $env:USERNAME, $env:COMPUTERNAME
+        if ($IsAdmin) {
+            $out | Should -Be @("$start~# ", "$start~\build-# ", "$start~\x=# ", "$start~\c++# ", "$start~\plain# ")
+        }
+        else {
+            $out | Should -Be @("$start~ > ", "$start~\build- > ", "$start~\x= > ", "$start~\c++ > ", "$start~\plain> ")
+        }
     }
     It 'keeps only the last folders when $ProfilePromptPathDepth is set' {
         $homeDir = Join-Path $TestDrive 'depthhome'

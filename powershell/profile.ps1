@@ -490,8 +490,9 @@ function prompt {
     }
     Write-Host ("{0}@{1} " -f $env:USERNAME, $env:COMPUTERNAME) -NoNewline -ForegroundColor $color
     Write-Host $path -NoNewline -ForegroundColor Cyan
+    $tail = $path                                      # the last text shown, checked before the final > or #
     $branch = Get-PromptGitBranch
-    if ($branch) { Write-Host " ($branch)" -NoNewline -ForegroundColor Magenta }
+    if ($branch) { Write-Host " ($branch)" -NoNewline -ForegroundColor Magenta; $tail = ')' }
     # How long the last command took, shown from 2 seconds up.
     $last = Get-History -Count 1
     if ($last) {
@@ -501,19 +502,29 @@ function prompt {
                     elseif ($took.TotalMinutes -ge 1) { '{0}m{1}s' -f $took.Minutes, $took.Seconds }
                     else { '{0}s' -f $took.Seconds }
             Write-Host " $text" -NoNewline -ForegroundColor Yellow
+            $tail = $text
         }
     }
     # Background jobs still running (Start-Job, Start-ThreadJob, or "&").
     $running = @(Get-Job -State Running).Count
-    if ($running) { Write-Host (" {0} job{1}" -f $running, $(if ($running -gt 1) { 's' })) -NoNewline -ForegroundColor Blue }
+    if ($running) {
+        $tail = ' {0} job{1}' -f $running, $(if ($running -gt 1) { 's' })
+        Write-Host $tail -NoNewline -ForegroundColor Blue
+    }
     # A failed native program's exit code. As in Starship, a failed cmdlet
     # after a failed program also shows the program's code: PowerShell keeps
     # $LASTEXITCODE until the next program runs.
-    if (-not $ok -and $code) { Write-Host " [$code]" -NoNewline -ForegroundColor Red }
+    if (-not $ok -and $code) { Write-Host " [$code]" -NoNewline -ForegroundColor Red; $tail = ']' }
     # Windows Terminal: report the folder (OSC 9;9) so Duplicate Tab and new
     # panes open here. Part of the returned string, as Terminal's docs show.
     $cwd = if ($env:WT_SESSION -and $PWD.Provider.Name -eq 'FileSystem') { "$([char]27)]9;9;`"$($PWD.ProviderPath)`"$([char]27)\" } else { '' }
-    $cwd + $(if ($isAdmin) { '# ' } else { '> ' })
+    # Fonts with programming ligatures, such as JetBrains Mono, draw pairs
+    # like ~> -> => as one arrow, so "~>" in the home folder looks like part
+    # of the path. Keep a space inside those pairs; other prompts look the
+    # same. In Windows Terminal a color change doesn't stop a ligature.
+    $end = if ($isAdmin) { '#' } else { '>' }
+    $gap = if (($end -eq '>' -and $tail -match '[~=+$:-]$') -or ($end -eq '#' -and $tail -match '\]$')) { ' ' } else { '' }
+    $cwd + $gap + $end + ' '
 }
 
 # --- 2.12 profile.d snippets (like ~/.bashrc.d/*.sh) ---------------------------

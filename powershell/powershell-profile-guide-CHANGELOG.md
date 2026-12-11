@@ -13,6 +13,8 @@ are collected in [References](#references).
 
 ## Unreleased
 
+- The prompt keeps a space before `>` after `~`, `-`, `=`, `+`, `$`, or `:` (and before an elevated `#` after `]`), so ligature fonts such as JetBrains Mono no longer draw the home folder's `~>` as an arrow.
+
 - Inside Windows Terminal, the fallback prompt reports the current folder (OSC 9;9), so Duplicate tab and Duplicate pane open there.
 
 - The fallback prompt also shows an active Python virtual environment first, `(.venv) user@HOST ...`, and the number of running background jobs. The profile sets `VIRTUAL_ENV_DISABLE_PROMPT` so `Activate.ps1` doesn't add the name a second time. `$ProfilePromptPathDepth` (off by default; set it in `profile.d\90-local.ps1`) shows only the last folders of a long path.
