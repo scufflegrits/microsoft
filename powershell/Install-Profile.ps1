@@ -7,7 +7,9 @@
       1. Warns if the execution policy would block the profile.
       2. Places profile-completion.ps1 and profile.ps1 under Documents\PowerShell
          and unblocks the installed scripts. On update, dated backups preserve
-         the previous shared scripts and managed loader for rollback.
+         the previous shared scripts and managed loader for rollback. If steps
+         2 to 4 fail, the files are put back as they were and the error is
+         rethrown, so a retry starts from the previous installation.
       3. Copies the profile.d\*.example files next to it.
       4. Writes the Windows PowerShell 5.1 loader,
          Documents\WindowsPowerShell\profile.ps1, which dot-sources the
@@ -170,73 +172,100 @@ $loaderMatches = (Test-Path -LiteralPath $loader) -and ((Get-Content -LiteralPat
 
 # Keep the shared scripts and existing loader from the same installation
 # together, even when just one file changes.
+$backups = @{}
 if (-not $profileMatches -or ($usesCompletion -and -not $completionMatches) -or (-not $SkipLoader -and -not $loaderMatches)) {
-    if (Test-Path -LiteralPath $target) { $null = Backup-File -Path $target }
-    if ($usesCompletion -and (Test-Path -LiteralPath $completionTarget)) { $null = Backup-File -Path $completionTarget }
-    if ((Test-Path -LiteralPath $loader) -and (-not $SkipLoader -or $loaderMatches)) { $null = Backup-File -Path $loader }
+    if (Test-Path -LiteralPath $target) { $backups[$target] = Backup-File -Path $target }
+    if ($usesCompletion -and (Test-Path -LiteralPath $completionTarget)) { $backups[$completionTarget] = Backup-File -Path $completionTarget }
+    if ((Test-Path -LiteralPath $loader) -and (-not $SkipLoader -or $loaderMatches)) { $backups[$loader] = Backup-File -Path $loader }
 }
+# Files this run may write, and whether each was there before, so a failed
+# run can leave the previous installation intact. Otherwise a retry would
+# back up a half-updated set, and -Uninstall would restore that mix.
+$written = @($target) + @(if ($usesCompletion) { $completionTarget }) + @(if (-not $SkipLoader) { $loader })
+$existed = @{}
+foreach ($path in $written) { $existed[$path] = Test-Path -LiteralPath $path }
 
-# Deploy the dependency first so a fresh profile can load immediately.
-if ($usesCompletion) {
-    if ($completionMatches) {
-        Write-Step 'completion script' 'up to date' $completionTarget
+try {
+    # Deploy the dependency first so a fresh profile can load immediately.
+    if ($usesCompletion) {
+        if ($completionMatches) {
+            Write-Step 'completion script' 'up to date' $completionTarget
+        }
+        else {
+            if ($PSCmdlet.ShouldProcess($completionTarget, 'Install completion script')) {
+                New-Item -ItemType Directory -Force -Path (Split-Path -Parent $target) | Out-Null
+                Copy-Item -LiteralPath $completionSource -Destination $completionTarget -Force
+                Unblock-File -LiteralPath $completionTarget
+            }
+            Write-Step 'completion script' 'installed' $completionTarget
+        }
+    }
+
+    # 2. The profile.
+    $oldVersion = Get-ProfileFileVersion -Path $target
+    if ($profileMatches) {
+        Write-Step 'profile' "up to date ($newVersion)" $target
     }
     else {
-        if ($PSCmdlet.ShouldProcess($completionTarget, 'Install completion script')) {
+        if ($PSCmdlet.ShouldProcess($target, "Install profile $newVersion")) {
             New-Item -ItemType Directory -Force -Path (Split-Path -Parent $target) | Out-Null
-            Copy-Item -LiteralPath $completionSource -Destination $completionTarget -Force
-            Unblock-File -LiteralPath $completionTarget
+            Copy-Item -LiteralPath $Source -Destination $target -Force
+            Unblock-File -LiteralPath $target
         }
-        Write-Step 'completion script' 'installed' $completionTarget
+        $action = if ($oldVersion -eq $newVersion) { "updated (edited copy of $newVersion replaced)" }
+                  elseif ($oldVersion) { "updated $oldVersion -> $newVersion" }
+                  else { "installed $newVersion" }
+        Write-Step 'profile' $action $target
     }
-}
 
-# 2. The profile.
-$oldVersion = Get-ProfileFileVersion -Path $target
-if ($profileMatches) {
-    Write-Step 'profile' "up to date ($newVersion)" $target
-}
-else {
-    if ($PSCmdlet.ShouldProcess($target, "Install profile $newVersion")) {
-        New-Item -ItemType Directory -Force -Path (Split-Path -Parent $target) | Out-Null
-        Copy-Item -LiteralPath $Source -Destination $target -Force
-        Unblock-File -LiteralPath $target
+    # 3. profile.d examples (never a real *.ps1: those are the user's).
+    $exampleDir = Join-Path (Split-Path -Parent $Source) 'profile.d'
+    $targetDir = Join-Path (Split-Path -Parent $target) 'profile.d'
+    foreach ($example in Get-ChildItem -LiteralPath $exampleDir -Filter '*.example' -ErrorAction SilentlyContinue) {
+        $dest = Join-Path $targetDir $example.Name
+        if ((Test-Path -LiteralPath $dest) -and (Get-FileHash -LiteralPath $dest).Hash -eq (Get-FileHash -LiteralPath $example.FullName).Hash) {
+            Write-Step 'profile.d example' 'up to date' $dest
+            continue
+        }
+        if ($PSCmdlet.ShouldProcess($dest, 'Copy example')) {
+            New-Item -ItemType Directory -Force -Path $targetDir | Out-Null
+            Copy-Item -LiteralPath $example.FullName -Destination $dest -Force
+        }
+        Write-Step 'profile.d example' 'copied' $dest
     }
-    $action = if ($oldVersion -eq $newVersion) { "updated (edited copy of $newVersion replaced)" }
-              elseif ($oldVersion) { "updated $oldVersion -> $newVersion" }
-              else { "installed $newVersion" }
-    Write-Step 'profile' $action $target
-}
 
-# 3. profile.d examples (never a real *.ps1: those are the user's).
-$exampleDir = Join-Path (Split-Path -Parent $Source) 'profile.d'
-$targetDir = Join-Path (Split-Path -Parent $target) 'profile.d'
-foreach ($example in Get-ChildItem -LiteralPath $exampleDir -Filter '*.example' -ErrorAction SilentlyContinue) {
-    $dest = Join-Path $targetDir $example.Name
-    if ((Test-Path -LiteralPath $dest) -and (Get-FileHash -LiteralPath $dest).Hash -eq (Get-FileHash -LiteralPath $example.FullName).Hash) {
-        Write-Step 'profile.d example' 'up to date' $dest
-        continue
+    # 4. The Windows PowerShell 5.1 loader.
+    if ($SkipLoader) {
+        Write-Step '5.1 loader' 'skipped' $loader
     }
-    if ($PSCmdlet.ShouldProcess($dest, 'Copy example')) {
-        New-Item -ItemType Directory -Force -Path $targetDir | Out-Null
-        Copy-Item -LiteralPath $example.FullName -Destination $dest -Force
+    elseif ($loaderMatches) {
+        Write-Step '5.1 loader' 'up to date' $loader
     }
-    Write-Step 'profile.d example' 'copied' $dest
-}
-
-# 4. The Windows PowerShell 5.1 loader.
-if ($SkipLoader) {
-    Write-Step '5.1 loader' 'skipped' $loader
-}
-elseif ($loaderMatches) {
-    Write-Step '5.1 loader' 'up to date' $loader
-}
-else {
-    if ($PSCmdlet.ShouldProcess($loader, 'Write the 5.1 loader')) {
-        New-Item -ItemType Directory -Force -Path (Split-Path -Parent $loader) | Out-Null
-        Set-Content -LiteralPath $loader -Value $loaderText -Encoding ascii
+    else {
+        if ($PSCmdlet.ShouldProcess($loader, 'Write the 5.1 loader')) {
+            New-Item -ItemType Directory -Force -Path (Split-Path -Parent $loader) | Out-Null
+            Set-Content -LiteralPath $loader -Value $loaderText -Encoding ascii
+        }
+        Write-Step '5.1 loader' 'written' $loader
     }
-    Write-Step '5.1 loader' 'written' $loader
+}
+catch {
+    # Put back this run's backups and remove files it created, then fail.
+    $failure = $_
+    foreach ($path in $backups.Keys) {
+        try {
+            if (Test-Path -LiteralPath $backups[$path]) { Move-Item -LiteralPath $backups[$path] -Destination $path -Force }
+        }
+        catch { Write-Warning "Could not restore $path from $($backups[$path]): $($_.Exception.Message)" }
+    }
+    foreach ($path in $written) {
+        try {
+            if (-not $existed[$path] -and (Test-Path -LiteralPath $path)) { Remove-Item -LiteralPath $path }
+        }
+        catch { Write-Warning "Could not remove $($path): $($_.Exception.Message)" }
+    }
+    Write-Warning 'Install failed. The previous profile, completion script, and loader were put back.'
+    throw $failure
 }
 
 # 5. Completion cache, built by the installed profile in a clean child process.

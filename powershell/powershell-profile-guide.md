@@ -319,6 +319,16 @@ What it does, in order:
 When only completion changes, the installer also backs up the shared profile
 and its existing managed loader so that rollback restores a working set.
 
+If copying the files fails partway, for example after the new completion
+script is in place but before the new profile is, the installer moves that
+run's backups back, removes any file the run created, and reports the
+error. The previous installation stays intact, so a retry backs up that
+installation rather than a mix of old and new files, and one `-Uninstall`
+after a successful retry restores it. Steps 2 to 5 (the scripts, the
+examples, and the loader) are covered; examples already copied stay. A
+failure while building the completion cache comes after the files are in
+place and doesn't undo them.
+
 To undo: `.\Install-Profile.ps1 -Uninstall`. It restores the newest backup
 of each file, or removes the file if there was none. It removes the loader
 only if the installer wrote it. `profile.d\` and the completion cache stay.
@@ -939,7 +949,7 @@ powershell -NoProfile -File .\tests\Invoke-Tests.ps1
 | File | What it checks |
 | -- | -- |
 | `tests\Profile.Tests.ps1` | ASCII-only and parse checks; `$ProfileVersion` equals the guide's `Version` and the changelog's top entry; the Part 1/Part 2 split in a fresh `-NoProfile` process; PSReadLine options and the history handler; every function name resolves and clashes with no built-in alias; each command's behavior in a scratch folder and git repository; every completer through `TabExpansion2`; `Update-ProfileCompletion` and the stand-in, for each installed tool |
-| `tests\Install-Profile.Tests.ps1` | `-WhatIf` changes nothing; install, re-run (idempotent), backup and `-Uninstall` restore, a foreign loader, Mark of the Web removal, `-SkipLoader`, the loader working in real 5.1, building the completion cache, rollback after a completion-only update, and preservation of working completions after a failed refresh |
+| `tests\Install-Profile.Tests.ps1` | `-WhatIf` changes nothing; install, re-run (idempotent), backup and `-Uninstall` restore, a foreign loader, Mark of the Web removal, `-SkipLoader`, the loader working in real 5.1, building the completion cache, rollback after a completion-only update, rollback after a failed update and a retry, and preservation of working completions after a failed refresh |
 | `tests\Invoke-Tests.ps1` | Runs both with Pester, then PSScriptAnalyzer over the scripts. The exit code is the number of failures plus findings, capped at 255. A Pester run that returns no result counts as a failure. `-ReportPath` also writes a JUnit XML report |
 | `tests\PSScriptAnalyzerSettings.psd1` | The analyzer rules that are excluded, each with its reason |
 | `tests\run-on-vm.sh` | From Linux: copies this folder to a Windows machine over SSH, runs `Invoke-Tests.ps1` in both editions, cleans up |

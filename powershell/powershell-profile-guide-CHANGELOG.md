@@ -13,6 +13,8 @@ are collected in [References](#references).
 
 ## Unreleased
 
+- If an update fails partway, the installer puts the previous profile, completion script, and loader back before reporting the error. Before, a retry backed up the half-updated files, and `-Uninstall` restored the old profile with the new completion script.
+
 - The test runner can write a JUnit XML report (`Invoke-Tests.ps1 -ReportPath`, or `PROFILE_TEST_REPORT_DIR` for `run-on-vm.sh`, one report per edition). A Pester run that returns no result now fails instead of passing, and the exit code is capped at 255 so a large failure count can't reach ssh as 0.
 
 - SSH host completion accepts quoted include paths with spaces. Repeated literal aliases share one record, so `tn` can use a hostname and port defined in separate files.

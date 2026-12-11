@@ -70,6 +70,105 @@ Describe 'Install-Profile.ps1' {
         $out | Should -Be 'Update-ProfileCompletion'
     }
 
+    It 'restores the original installation after a failed update, a retry, and one -Uninstall' {
+        # Packages A and B differ only by a comment in each script.
+        $packages = @{}
+        foreach ($name in 'A', 'B') {
+            $dir = New-Docs
+            Copy-Item $Source (Join-Path $dir 'profile.ps1')
+            Copy-Item (Join-Path $Root 'profile-completion.ps1') (Join-Path $dir 'profile-completion.ps1')
+            Add-Content (Join-Path $dir 'profile.ps1') "# package $name"
+            Add-Content (Join-Path $dir 'profile-completion.ps1') "# package $name"
+            $packages[$name] = $dir
+        }
+        $docs = New-Docs
+        $files = [ordered]@{
+            profile    = Join-Path $docs 'PowerShell\profile.ps1'
+            completion = Join-Path $docs 'PowerShell\profile-completion.ps1'
+            loader     = Join-Path $docs 'WindowsPowerShell\profile.ps1'
+        }
+        $known = @{}
+        foreach ($name in 'A', 'B') {
+            $known[(Get-FileHash (Join-Path $packages[$name] 'profile.ps1')).Hash] = "profile $name"
+            $known[(Get-FileHash (Join-Path $packages[$name] 'profile-completion.ps1')).Hash] = "completion $name"
+        }
+        function Get-Label {
+            param([string]$Hash)
+            if (-not $Hash) { 'absent' } elseif ($known.ContainsKey($Hash)) { $known[$Hash] } elseif ($Hash -eq $loaderHash) { 'loader' } else { "unknown $Hash" }
+        }
+        function Get-InstalledHash {
+            $h = [ordered]@{}
+            foreach ($key in $files.Keys) { $h[$key] = if (Test-Path -LiteralPath $files[$key]) { (Get-FileHash -LiteralPath $files[$key]).Hash } }
+            $h
+        }
+        function Show-Checkpoint {
+            param([string]$Label)
+            Write-Host "--- checkpoint: $Label"
+            foreach ($path in @($files.Values) + @(Get-ChildItem -Path (Join-Path $docs '*\*.bak') | Sort-Object FullName | ForEach-Object FullName)) {
+                if (-not (Test-Path -LiteralPath $path)) { Write-Host "    (absent) $($path.Substring($docs.Length + 1))"; continue }
+                $hash = (Get-FileHash -LiteralPath $path).Hash
+                Write-Host ("    {0} {1,-12} {2}" -f $hash.Substring(0, 12), (Get-Label $hash), $path.Substring($docs.Length + 1))
+            }
+        }
+
+        # 1-2. Install A.
+        $null = Install $docs @{ Source = (Join-Path $packages.A 'profile.ps1') }
+        $original = Get-InstalledHash
+        $loaderHash = $original.loader
+        Get-Label $original.profile | Should -Be 'profile A'
+        Get-Label $original.completion | Should -Be 'completion A'
+        $loaderHash | Should -Not -BeNullOrEmpty
+        Show-Checkpoint 'A installed'
+
+        # 3. Update to B; only the copy of B's profile onto the installed profile fails.
+        # Mock bodies and filters do not see this test's variables or the test
+        # file's script scope, so the fault settings live in a global variable.
+        # The mock records the installed hashes at the moment of the fault.
+        try {
+            $profileB = Join-Path $packages.B 'profile.ps1'
+            $global:InstallProfileFault = @{ Armed = $true; Source = $profileB; Target = $files.profile; Watch = $files; Seen = $null }
+            Mock Copy-Item {
+                $global:InstallProfileFault.Seen = @{}
+                foreach ($key in $global:InstallProfileFault.Watch.Keys) { $global:InstallProfileFault.Seen[$key] = (Get-FileHash -LiteralPath $global:InstallProfileFault.Watch[$key]).Hash }
+                throw 'injected profile copy failure'
+            } -ParameterFilter { $global:InstallProfileFault.Armed -and "$LiteralPath" -eq $global:InstallProfileFault.Source -and "$Destination" -eq $global:InstallProfileFault.Target }
+            # Pester 6 rejects calls that no filter matches; send the rest to the real cmdlet.
+            Mock Copy-Item { Microsoft.PowerShell.Management\Copy-Item @PesterBoundParameters }
+            { Install $docs @{ Source = $profileB } } | Should -Throw '*injected profile copy failure*'
+            $global:InstallProfileFault.Seen | Should -Not -BeNullOrEmpty
+            Get-Label $global:InstallProfileFault.Seen.completion | Should -Be 'completion B'
+            Get-Label $global:InstallProfileFault.Seen.profile | Should -Be 'profile A'
+            Show-Checkpoint 'after the failed update'
+            # The installer puts A back and keeps no backups of the half-updated set.
+            $afterFailure = Get-InstalledHash
+            foreach ($key in $files.Keys) {
+                "$key = $(Get-Label $afterFailure[$key])" | Should -Be "$key = $(Get-Label $original[$key])"
+            }
+            @(Get-ChildItem -Path (Join-Path $docs '*\*.bak')).Count | Should -Be 0
+
+            # 4. Retry B against the same Documents folder, keeping every backup.
+            $global:InstallProfileFault.Armed = $false
+            $null = Install $docs @{ Source = $profileB }
+            $retried = Get-InstalledHash
+            Get-Label $retried.profile | Should -Be 'profile B'
+            Get-Label $retried.completion | Should -Be 'completion B'
+            $out = & $Exe -NoProfile -NonInteractive -Command "Import-Module PSReadLine; . '$($files.loader)'; (Get-Command Update-ProfileCompletion).Name"
+            $out | Should -Be 'Update-ProfileCompletion'
+            Show-Checkpoint 'after the retry'
+
+            # 5. One -Uninstall returns the complete A installation.
+            $null = & $Installer -DocumentsPath $docs -Uninstall
+            Show-Checkpoint 'after -Uninstall'
+            $restored = Get-InstalledHash
+            foreach ($key in $files.Keys) {
+                "$key = $(Get-Label $restored[$key])" | Should -Be "$key = $(Get-Label $original[$key])"
+            }
+            $out = & $Exe -NoProfile -NonInteractive -Command "Import-Module PSReadLine; . '$($files.loader)'; (Get-Command Update-ProfileCompletion).Name"
+            $out | Should -Be 'Update-ProfileCompletion'
+        }
+        finally { Remove-Variable -Name InstallProfileFault -Scope Global -ErrorAction SilentlyContinue }
+    }
+
     It 'backs up a different profile before replacing it, and -Uninstall restores it' {
         $docs = New-Docs
         $target = Join-Path $docs 'PowerShell\profile.ps1'
