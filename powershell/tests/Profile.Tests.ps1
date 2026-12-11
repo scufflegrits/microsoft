@@ -462,6 +462,24 @@ Describe 'SSH host completion' {
         ($h | Where-Object Host -eq 'db1').HostName | Should -Be 'db1.internal'
         ($h | Where-Object Host -eq 'jump').HostName | Should -Be 'bastion.example.com'
     }
+    It 'merges repeated aliases in quoted includes and uses the first values for tn' {
+        $dir = New-Item -ItemType Directory -Path (Join-Path $TestDrive 'SSH Configs')
+        $extra = Join-Path $TestDrive 'extra config'
+        $main = Join-Path $TestDrive 'include-test'
+        @('Host db', 'HostName first.example') | Set-Content (Join-Path $dir.FullName 'a.conf')
+        @('Host DB', 'HostName ignored.example', 'Port 2222') | Set-Content (Join-Path $dir.FullName 'b.conf')
+        @('Host db', 'Port 3333', 'User ops') | Set-Content $extra
+        ('Include "{0}\*.conf" "{1}"' -f $dir.FullName, $extra), 'Host db', 'User ignored' | Set-Content $main
+
+        $records = @(Get-SshConfigHost -Path $main)
+        $records.Count | Should -Be 1
+        $records[0].Host | Should -BeExactly 'db'
+        $records[0].User | Should -Be 'ops'
+        Mock Get-SshConfigHost { $records }
+        Mock Test-NetConnection {}
+        tn db
+        Should -Invoke Test-NetConnection -Times 1 -Exactly -ParameterFilter { $ComputerName -eq 'first.example' -and $Port -eq 2222 }
+    }
     Context 'completers' {
         BeforeAll {
             $script:Hosts = Get-SshConfigHost -Path $Config

@@ -23,9 +23,33 @@ function Get-SshConfigHost {
     param([string]$Path = (Join-Path $HOME '.ssh\config'), [int]$Depth = 0)
     if ($Depth -gt 5 -or -not (Test-Path -LiteralPath $Path)) { return }
     $sshDir = Join-Path $HOME '.ssh'
-    $found = [System.Collections.Generic.List[object]]::new()
+    # Expand includes in place so a repeated Host sees fields in file order.
+    function Read-ConfigLines {
+        param([string]$File, [int]$Level)
+        foreach ($line in Get-Content -LiteralPath $File) {
+            if ($line -notmatch '^\s*Include(?:\s*=\s*|\s+)(.+?)\s*$') {
+                $line
+                continue
+            }
+            if ($Level -ge 5) { continue }
+            # Separate unquoted words while keeping spaces and backslashes in quoted paths.
+            $patterns = [regex]::Matches($Matches[1], '(?:"[^"]*"|''[^'']*''|[^\s"'']+)+')
+            foreach ($token in $patterns) {
+                if ($token.Value.StartsWith('#')) { break }
+                $pattern = $token.Value -replace '"([^"]*)"|''([^'']*)''', '$1$2'
+                if (-not $pattern) { continue }
+                if ($pattern.StartsWith('~')) { $pattern = $HOME + $pattern.Substring(1) }
+                elseif (-not [IO.Path]::IsPathRooted($pattern)) { $pattern = Join-Path $sshDir $pattern }
+                foreach ($part in Get-ChildItem -Path $pattern -File -ErrorAction SilentlyContinue | Sort-Object Name) {
+                    Read-ConfigLines $part.FullName ($Level + 1)
+                }
+            }
+        }
+    }
+
+    $hostsByName = [ordered]@{}
     $block = @()
-    foreach ($line in Get-Content -LiteralPath $Path) {
+    foreach ($line in Read-ConfigLines $Path $Depth) {
         if ($line -notmatch '^\s*(\w+)(?:\s*=\s*|\s+)(.+?)\s*$') { continue }
         $key = $Matches[1]
         $value = $Matches[2]
@@ -33,29 +57,22 @@ function Get-SshConfigHost {
             'Host' {
                 $block = @(foreach ($h in $value -split '\s+') {
                         $h = $h.Trim('"')
+                        if ($h.StartsWith('#')) { break }
                         if ($h -and $h -notmatch '[*?!]') {
-                            [pscustomobject]@{ Host = $h; HostName = $null; Port = $null; User = $null }
+                            if (-not $hostsByName.Contains($h)) {
+                                $hostsByName[$h] = [pscustomobject]@{ Host = $h; HostName = $null; Port = $null; User = $null }
+                            }
+                            $hostsByName[$h]
                         }
                     })
-                foreach ($b in $block) { $found.Add($b) }
             }
             'Match' { $block = @() }
-            'Include' {
-                foreach ($pattern in $value -split '\s+') {
-                    $pattern = $pattern.Trim('"')
-                    if ($pattern.StartsWith('~')) { $pattern = $HOME + $pattern.Substring(1) }
-                    elseif (-not [System.IO.Path]::IsPathRooted($pattern)) { $pattern = Join-Path $sshDir $pattern }
-                    foreach ($file in Get-ChildItem -Path $pattern -File -ErrorAction SilentlyContinue) {
-                        foreach ($h in Get-SshConfigHost -Path $file.FullName -Depth ($Depth + 1)) { $found.Add($h) }
-                    }
-                }
-            }
             { $_ -in 'HostName', 'Port', 'User' } {
                 foreach ($b in $block) { if (-not $b.$key) { $b.$key = $value } }
             }
         }
     }
-    $found
+    $hostsByName.Values
 }
 
 function Get-ProfileCompletionLine {

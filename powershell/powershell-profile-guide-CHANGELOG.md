@@ -13,6 +13,8 @@ are collected in [References](#references).
 
 ## Unreleased
 
+- SSH host completion accepts quoted include paths with spaces. Repeated literal aliases share one record, so `tn` can use a hostname and port defined in separate files.
+
 - `export` checks every assignment before changing the environment. `flushdns` reports success only when the cache clear succeeds.
 
 - `open` treats filesystem paths literally, including brackets in filenames. After Tab completion, pip restores its protocol environment variables and winget restores the console input and output encodings.

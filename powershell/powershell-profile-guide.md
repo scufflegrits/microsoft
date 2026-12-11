@@ -674,7 +674,8 @@ falls back to completing file names, as bash does.
 On Windows, put host aliases in `%USERPROFILE%\.ssh\config`.
 `Get-SshConfigHost` reads `~/.ssh/config` the way ssh does: case-insensitive
 keywords, `Key value` or `Key=value`, `Include` with wildcards (relative to
-`~/.ssh`), and the first value seen for each host wins. Patterns such as
+`~/.ssh`), and quoted include paths containing spaces. Repeated literal host aliases
+share one record. The first value for each of `HostName`, `Port`, and `User` wins. Patterns such as
 `Host *.example.com` or `!bad` aren't hosts and aren't offered. It returns
 objects, so you can use it on its own:
 
