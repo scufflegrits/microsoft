@@ -566,7 +566,7 @@ Set-Alias -Name mcd -Value mkcd
 
 | Group (profile section) | Commands |
 | -- | -- |
-| Basics (2.3, 2.4) | `which`, `np`, `ll`, `..`, `...`, `mkcd` (and `mcd`), `cd` (`..`, `...`, and `cd` list the folder), `touch`, `Edit-Profile` |
+| Basics (2.3, 2.4) | `which`, `np`, `ll`, `..`, `...`, `mkcd` (and `mcd`), `cd` (`..`, `...`, and `cd` list the folder), `touch`, `rm` (takes `-rf`), `Edit-Profile` |
 | Files and search (2.5) | `grep`, `ff`, `lt`, `head`, `tail`, `wc`, `du`, `open` |
 | System (2.6) | `df`, `uptime`, `pgrep`, `pkill`, `env`, `path`, `export`, `admin` |
 | Network and history (2.7) | `ports`, `ipa`, `tn`, `flushdns`, `hist` |
@@ -659,9 +659,19 @@ folders, and changes to it. A new folder is empty, so it lists nothing.
 
 Built-in aliases that surprise people coming from bash:
 
-- `ls`, `cat`, `rm`, `cp`, `mv`, `ps`, `kill` are aliases for cmdlets on
-  Windows. They take PowerShell parameters (`rm -Recurse -Force`), not GNU
-  flags (`rm -rf` fails).
+- `ls`, `cat`, `cp`, `mv`, `ps`, `kill` are aliases for cmdlets on
+  Windows. They take PowerShell parameters, not GNU flags.
+- `rm` is an alias for `Remove-Item` too, and on its own `rm -rf` fails
+  (no `-rf` parameter) and `rm -r -f` is ambiguous (`-Filter` or `-Force`).
+  `profile.ps1` removes the alias and defines an `rm` function that also
+  takes `-r`, `-f`, `-rf`, and `-fr`, mapped to `-Recurse` and `-Force`.
+  Without those flags it is plain `Remove-Item`: it asks before deleting a
+  folder that isn't empty, refuses hidden and read-only files, and reports
+  a missing path. Its other parameters (`-Recurse`, `-Force`, `-r -fo`,
+  `-LiteralPath`, `-WhatIf`, `-Confirm`, `-Filter`, `-Include`, `-Exclude`)
+  and pipeline input work as with `Remove-Item`. `del`, `ri`, `erase`, `rd`,
+  and `rmdir` are unchanged. A script run in the session that uses `rm` with
+  another `Remove-Item` parameter, such as `-Stream`, needs `Remove-Item`.
 - In **5.1**, `curl` and `wget` are aliases for `Invoke-WebRequest`. They hide
   `curl.exe`, which ships with Windows. `profile.ps1` removes those two
   aliases in 5.1. PowerShell 7 has no such aliases, and `Get-Command curl`
@@ -1054,7 +1064,7 @@ powershell -NoProfile -File .\tests\Invoke-Tests.ps1
 
 | File | What it checks |
 | -- | -- |
-| `tests\Profile.Tests.ps1` | ASCII-only and parse checks; prompt path abbreviation and depth, the space that stops `~>` and similar ligatures, virtual environment, Git branch (repository, worktree, detached HEAD), duration, running jobs, exit code, and the Windows Terminal folder report; `$ProfileVersion` equals the guide's `Version` and the changelog's top entry; the Part 1/Part 2 split in a fresh `-NoProfile` process; PSReadLine options and the history handler; every function name resolves and clashes with no built-in alias; each command's behavior in a scratch folder and git repository; `cd`, `..`, and `...` listing only when typed at the prompt, in a child process; every completer through `TabExpansion2`; `Update-ProfileCompletion` and the stand-in, for each installed tool |
+| `tests\Profile.Tests.ps1` | ASCII-only and parse checks; prompt path abbreviation and depth, the space that stops `~>` and similar ligatures, virtual environment, Git branch (repository, worktree, detached HEAD), duration, running jobs, exit code, and the Windows Terminal folder report; `$ProfileVersion` equals the guide's `Version` and the changelog's top entry; the Part 1/Part 2 split in a fresh `-NoProfile` process; PSReadLine options and the history handler; every function name resolves and clashes with no built-in alias; each command's behavior in a scratch folder and git repository; `cd`, `..`, and `...` listing only when typed at the prompt, in a child process; `rm` with `-rf`, `-fr`, `-r -f`, `-r -fo`, `-WhatIf`, pipeline input, and plain `Remove-Item` behavior without flags, in a child process; every completer through `TabExpansion2`; `Update-ProfileCompletion` and the stand-in, for each installed tool |
 | `tests\Install-Profile.Tests.ps1` | `-WhatIf` changes nothing; install, re-run (idempotent), backup and `-Uninstall` restore, a foreign loader, Mark of the Web removal, `-SkipLoader`, the loader working in real 5.1, building the completion cache, rollback after a completion-only update, rollback after a failed update and a retry, and preservation of working completions after a failed refresh |
 | `tests\Invoke-Tests.ps1` | Runs both with Pester, then PSScriptAnalyzer over the scripts. The exit code is the number of failures plus findings, capped at 255. A Pester run that returns no result counts as a failure. `-ReportPath` also writes a JUnit XML report |
 | `tests\PSScriptAnalyzerSettings.psd1` | The analyzer rules that are excluded, each with its reason |

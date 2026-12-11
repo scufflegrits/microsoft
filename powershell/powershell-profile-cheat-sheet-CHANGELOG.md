@@ -11,6 +11,9 @@ collected in [References](#references).
 
 ## Unreleased
 
+- Basics: `rm` accepts `-rf`, `-fr`, `-r -f`, and `-r -fo`; plain `rm` still
+  asks before deleting a non-empty folder.
+
 - Basics: `cd`, `..`, and `...` list the folder they enter, and `mcd` is short for `mkcd`.
 
 - Quick fixes: the prompt row no longer treats Starship as the expected

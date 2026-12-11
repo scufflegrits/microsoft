@@ -13,6 +13,12 @@ are collected in [References](#references).
 
 ## Unreleased
 
+- `rm` takes GNU-style `-r`, `-f`, `-rf`, and `-fr` as well as
+  `Remove-Item`'s parameters. Without those flags it behaves as plain
+  `Remove-Item`, asking before deleting a non-empty folder. The built-in
+  `rm` alias is removed for that; `del`, `ri`, `erase`, `rd`, and `rmdir`
+  are unchanged.
+
 - `cd`, `..`, and `...` list the folder they enter when typed at the prompt
   (`Enter-Location` and `Show-ProfileLocation`; scripts and functions that
   use them stay quiet; `$ProfileCdList = $false` turns it off). `mcd` is an

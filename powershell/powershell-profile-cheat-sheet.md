@@ -197,13 +197,17 @@ ______________________________________________________________________
 | `cd DIR` | `cd DIR && ls` | Lists the folder after changing to it, only when typed at the prompt; `$ProfileCdList = $false` turns it off |
 | `mkcd DIR` / `mcd DIR` | `mkdir -p DIR && cd DIR` | `mkcd 'build[1]'` treats brackets literally |
 | `touch FILE...` | `touch` | Creates the file, or updates its timestamp |
+| `rm [-r] [-f] PATH...` | `rm` | `-r` folders and their contents, `-f` hidden and read-only files, `-rf` both; plain `rm` asks before deleting a non-empty folder |
 | `which NAME` | `which` / `type` | Alias for `Get-Command`; shows aliases, functions, and programs |
 | `np FILE` | n/a | Notepad |
 | `curl` | `curl` | The real `curl.exe` (the profile removes 5.1's `Invoke-WebRequest` alias) |
 
-Built-in aliases still behave the PowerShell way: `rm -Recurse -Force`, not
-`rm -rf`; `ls`, `cat`, `cp`, `mv`, `ps`, and `kill` take PowerShell
-parameters.
+`rm` takes GNU flags as well as PowerShell's: `rm -rf DIR`, `rm -fr DIR`,
+`rm -r -f DIR`, and `rm -r -fo DIR` all delete a folder and everything in it,
+hidden and read-only files included. Plain `rm DIR` still asks first when the
+folder isn't empty. Add `-WhatIf` to see what would go.
+The other built-in aliases (`ls`, `cat`, `cp`, `mv`, `ps`, `kill`) take
+PowerShell parameters only.
 
 ______________________________________________________________________
 

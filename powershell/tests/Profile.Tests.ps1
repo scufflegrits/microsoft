@@ -521,6 +521,48 @@ cd sub
         $quiet | Should -Match ([regex]::Escape("$Dir\cdtest") + '\s*$')
         & $part '== off' '== end' | Should -Not -Match 'Directory:'
     }
+    It 'rm takes -r, -f, -rf, and -fr, and without them is plain Remove-Item' {
+        # A child process: in 5.1 the built-in rm alias is AllScope, so this
+        # test scope would keep its own copy (as with curl).
+        $out = Invoke-Child @"
+Import-Module PSReadLine
+. '$ProfilePath'
+Set-Location -LiteralPath '$Dir'
+function New-RmTree([string]`$name) {
+    New-Item -ItemType Directory -Path "`$name\deep" -Force | Out-Null
+    `$file = New-Item -ItemType File -Path "`$name\deep\locked.txt" -Force
+    `$file.Attributes = 'ReadOnly, Hidden'
+}
+"type `$((Get-Command rm).CommandType) del=`$((Get-Command del).Definition)"
+New-RmTree rf1; rm -rf rf1; "rf `$(Test-Path rf1)"
+New-RmTree rf2; rm -fr rf2; "fr `$(Test-Path rf2)"
+New-RmTree rf3; rm -Rf rf3; "Rf `$(Test-Path rf3)"
+New-RmTree rf4; rm -r -f rf4; "r-f `$(Test-Path rf4)"
+New-RmTree rf5; rm -r -fo rf5; "r-fo `$(Test-Path rf5)"
+New-RmTree rf6; rm -Recurse -Force rf6; "Recurse-Force `$(Test-Path rf6)"
+New-RmTree rf7; rm -rf rf7 -WhatIf 6>`$null; "whatif `$(Test-Path rf7)"
+New-RmTree rf8; rm -r rf8 -ErrorAction SilentlyContinue; "r-without-f `$(Test-Path rf8\deep\locked.txt)"
+New-Item -ItemType File -Path 'plain.txt', 'q[1].tmp', 'q2.tmp' -Force | Out-Null
+rm plain.txt; "plain `$(Test-Path plain.txt)"
+Get-ChildItem -Filter *.tmp | rm; "pipeline `$(@(Get-ChildItem -Filter *.tmp).Count)"
+New-Item -ItemType Directory -Path 'full\sub' -Force | Out-Null
+try { rm full -ErrorAction Stop } catch { 'full-error' }
+"full `$(Test-Path full)"
+try { rm missing-rm-target -rf -ErrorAction Stop } catch { 'missing-error' }
+Remove-Item rf7, rf8, full -Recurse -Force -ErrorAction SilentlyContinue
+"@
+        $out | Should -Contain 'type Function del=Remove-Item'
+        foreach ($form in 'rf', 'fr', 'Rf', 'r-f', 'r-fo', 'Recurse-Force') { $out | Should -Contain "$form False" }
+        $out | Should -Contain 'whatif True'
+        # -r without -f can't delete a hidden, read-only file.
+        $out | Should -Contain 'r-without-f True'
+        $out | Should -Contain 'plain False'
+        $out | Should -Contain 'pipeline 0'
+        # Plain rm on a non-empty folder asks first; -NonInteractive can't ask, so it fails and keeps it.
+        $out | Should -Contain 'full-error'
+        $out | Should -Contain 'full True'
+        $out | Should -Contain 'missing-error'
+    }
     It 'mkcd, touch, .., and ll work together' {
         mkcd new\deeper
         (Get-Location).Path | Should -Be (Join-Path $Dir 'new\deeper')

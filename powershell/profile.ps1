@@ -215,6 +215,44 @@ function touch {                                       # touch FILE...
         }
     }
 }
+
+# rm accepts GNU-style -r, -f, -rf, and -fr as well as Remove-Item's own
+# parameters (-Recurse, -Force, -r -fo, -WhatIf). Without flags it is plain
+# Remove-Item, which asks before deleting a folder that isn't empty. -r maps to
+# -Recurse, -f to -Force (hidden and read-only items), -rf to both. A missing
+# path is still an error. The built-in rm alias would win over a function, so
+# it is removed first; del, ri, erase, rd, and rmdir stay Remove-Item.
+Remove-Item -Path Alias:rm -Force -ErrorAction SilentlyContinue
+function rm {                                          # rm [-r] [-f] [-rf] PATH...
+    [Diagnostics.CodeAnalysis.SuppressMessageAttribute('PSShouldProcess', '',
+        Justification = '-WhatIf and -Confirm are passed on to Remove-Item, which calls ShouldProcess')]
+    [CmdletBinding(DefaultParameterSetName = 'Path', SupportsShouldProcess)]
+    param(
+        [Parameter(ParameterSetName = 'Path', Mandatory, Position = 0, ValueFromPipeline, ValueFromPipelineByPropertyName)]
+        [string[]]$Path,
+        [Parameter(ParameterSetName = 'LiteralPath', Mandatory, ValueFromPipelineByPropertyName)]
+        [Alias('PSPath', 'LP')]
+        [string[]]$LiteralPath,
+        [Alias('r')]
+        [switch]$Recurse,
+        [Alias('f')]
+        [switch]$Force,
+        [Alias('fr')]
+        [switch]$rf,
+        [string]$Filter,
+        [string[]]$Include,
+        [string[]]$Exclude
+    )
+    process {
+        $splat = @{}
+        foreach ($key in $PSBoundParameters.Keys) { $splat[$key] = $PSBoundParameters[$key] }
+        if ($splat.ContainsKey('rf')) {
+            if ($rf) { $splat['Recurse'] = $true; $splat['Force'] = $true }
+            $splat.Remove('rf')
+        }
+        Remove-Item @splat
+    }
+}
 function Edit-Profile {                                # $EDITOR ~/.bashrc
     $editor = $env:EDITOR
     if ([string]::IsNullOrWhiteSpace($editor)) { $editor = 'notepad' }
