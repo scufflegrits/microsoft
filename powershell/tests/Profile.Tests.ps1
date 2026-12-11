@@ -144,6 +144,9 @@ Describe 'Prompt segments' {
         New-Item -ItemType Directory -Path "$Repo\.git", "$Repo\src\deep" -Force | Out-Null
         Set-Content -LiteralPath "$Repo\.git\HEAD" -Value 'ref: refs/heads/feature/prompt'
     }
+    It 'records whether the session is elevated in $ProfileIsAdmin' {
+        $ProfileIsAdmin | Should -Be $IsAdmin
+    }
     It 'Get-PromptGitBranch reads the branch from the nearest .git folder' {
         Get-PromptGitBranch -Path $Repo | Should -Be 'feature/prompt'
         Get-PromptGitBranch -Path "$Repo\src\deep" | Should -Be 'feature/prompt'
@@ -181,11 +184,13 @@ Describe 'Prompt segments' {
         try { Get-PromptGitBranch | Should -BeNullOrEmpty }
         finally { Pop-Location }
     }
-    It 'shows the branch, the last command duration from 2 s, and a failed program exit code' {
+    It 'shows the branch, the last command duration from 2 s, and a failed program exit code (elevated: <_>)' -ForEach $false, $true {
+        $admin = $_
         $out = Invoke-Child @"
 Import-Module PSReadLine
 . '$ProfilePath'
 Remove-Item Env:VIRTUAL_ENV, Env:WT_SESSION -ErrorAction SilentlyContinue
+`$ProfileIsAdmin = `$$admin
 Set-Location -LiteralPath '$Repo'
 function Show { (@(prompt 6>&1) | ForEach-Object { "`$_" }) -join '' }
 function Add-Took([double]`$Seconds) {
@@ -207,9 +212,9 @@ Show
 "@
         $shown = if ($Repo.StartsWith($HOME.TrimEnd('\') + '\', [StringComparison]::OrdinalIgnoreCase)) { '~' + $Repo.Substring($HOME.TrimEnd('\').Length) } else { $Repo }
         $start = '{0}@{1} {2} (feature/prompt)' -f $env:USERNAME, $env:COMPUTERNAME, $shown
-        $end = if ($IsAdmin) { '# ' } else { '> ' }
+        $end = if ($admin) { '# ' } else { '> ' }
         # An elevated prompt keeps "]#" apart, a ligature in some fonts.
-        $endAfterBracket = if ($IsAdmin) { ' # ' } else { '> ' }
+        $endAfterBracket = if ($admin) { ' # ' } else { '> ' }
         $out | Should -Be @(
             "$start$end"
             "$start$end"
@@ -245,6 +250,7 @@ First
 Import-Module PSReadLine
 . '$ProfilePath'
 Remove-Item Env:VIRTUAL_ENV, Env:WT_SESSION -ErrorAction SilentlyContinue
+`$ProfileIsAdmin = `$false
 Set-Location -LiteralPath '$TestDrive'
 function Show { (@(prompt 6>&1) | ForEach-Object { "`$_" }) -join '' }
 Show
@@ -259,7 +265,7 @@ Show
 "@
         $shown = if ($TestDrive.StartsWith($HOME.TrimEnd('\') + '\', [StringComparison]::OrdinalIgnoreCase)) { '~' + $TestDrive.Substring($HOME.TrimEnd('\').Length) } else { "$TestDrive" }
         $start = '{0}@{1} {2}' -f $env:USERNAME, $env:COMPUTERNAME, $shown
-        $end = if ($IsAdmin) { '# ' } else { '> ' }
+        $end = '> '
         $out | Should -Be @("$start$end", "$start 2 jobs$end", "$start 1 job$end", "$start$end")
     }
     It 'reports the folder to Windows Terminal only inside it and only on the file system' {
@@ -267,6 +273,7 @@ Show
 Import-Module PSReadLine
 . '$ProfilePath'
 Remove-Item Env:VIRTUAL_ENV, Env:WT_SESSION -ErrorAction SilentlyContinue
+`$ProfileIsAdmin = `$false
 function Last { ([string](@(prompt 6>&1)[-1])).Replace([string][char]27, '<ESC>') }
 Set-Location -LiteralPath '$TestDrive'
 Last
@@ -275,10 +282,11 @@ Last
 Set-Location Env:
 Last
 "@
-        $end = if ($IsAdmin) { '# ' } else { '> ' }
+        $end = '> '
         $out | Should -Be @($end, "<ESC>]9;9;`"$TestDrive`"<ESC>\$end", $end)
     }
-    It 'keeps a space before > after ~ and other characters that form ligatures with it' {
+    It 'keeps a space before > after ~ and other characters that form ligatures with it (elevated: <_>)' -ForEach $false, $true {
+        $admin = $_
         $homeDir = Join-Path $TestDrive 'ligahome'
         New-Item -ItemType Directory -Path "$homeDir\build-", "$homeDir\x=", "$homeDir\c++", "$homeDir\plain" -Force | Out-Null
         $out = Invoke-Child @"
@@ -286,11 +294,12 @@ Import-Module PSReadLine
 . '$ProfilePath'
 Remove-Item Env:VIRTUAL_ENV, Env:WT_SESSION -ErrorAction SilentlyContinue
 Set-Variable -Name HOME -Value '$homeDir' -Force
+`$ProfileIsAdmin = `$$admin
 function Show { (@(prompt 6>&1) | ForEach-Object { "`$_" }) -join '' }
 foreach (`$dir in '$homeDir', '$homeDir\build-', '$homeDir\x=', '$homeDir\c++', '$homeDir\plain') { Set-Location -LiteralPath `$dir; Show }
 "@
         $start = '{0}@{1} ' -f $env:USERNAME, $env:COMPUTERNAME
-        if ($IsAdmin) {
+        if ($admin) {
             $out | Should -Be @("$start~# ", "$start~\build-# ", "$start~\x=# ", "$start~\c++# ", "$start~\plain# ")
         }
         else {

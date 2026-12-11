@@ -1,0 +1,68 @@
+# Runs the PowerShell profile tests (Pester and PSScriptAnalyzer) on a
+# GitHub-hosted Windows runner, once in PowerShell 7 and once in Windows
+# PowerShell 5.1, and keeps each edition's JUnit XML report.
+# The runner is elevated; the prompt tests cover the non-elevated prompt by
+# setting $ProfileIsAdmin. Windows Terminal itself is not available here.
+name: PowerShell profile tests
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - 'powershell/**'
+      - '.github/workflows/powershell-tests.yml'
+  pull_request:
+    paths:
+      - 'powershell/**'
+      - '.github/workflows/powershell-tests.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    name: ${{ matrix.edition }}
+    runs-on: windows-latest
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - edition: PowerShell 7
+            shell: pwsh
+          - edition: Windows PowerShell 5.1
+            shell: powershell
+    steps:
+      - uses: actions/checkout@v4
+
+      # Same versions as the reference VM (guide section 16), saved where both
+      # editions find them. Windows PowerShell 5.1 ships Pester 3.4, too old.
+      - name: Install Pester and PSScriptAnalyzer
+        shell: pwsh
+        run: |
+          $path = 'C:\Program Files\WindowsPowerShell\Modules'
+          Save-PSResource -Name Pester -Version 6.3.0 -Path $path -TrustRepository
+          Save-PSResource -Name PSScriptAnalyzer -Version 1.25.0 -Path $path -TrustRepository
+
+      - name: Show versions
+        shell: ${{ matrix.shell }}
+        run: |
+          "PowerShell $($PSVersionTable.PSVersion) on $([Environment]::OSVersion.VersionString)"
+          Get-Module -ListAvailable Pester, PSScriptAnalyzer, PSReadLine | Sort-Object Name, Version | Format-Table -AutoSize Name, Version, ModuleBase
+
+      # A fresh -NoProfile process, as on the VM. The exit code is the number
+      # of failures plus analyzer findings, capped at 255.
+      - name: Run tests
+        shell: ${{ matrix.shell }}
+        run: |
+          ${{ matrix.shell }} -NoProfile -ExecutionPolicy Bypass -File powershell\tests\Invoke-Tests.ps1 -Output Detailed -ReportPath "reports\${{ matrix.shell }}.xml"
+          exit $LASTEXITCODE
+
+      - name: Keep the test report
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: junit-${{ matrix.shell }}
+          path: reports/${{ matrix.shell }}.xml
+          if-no-files-found: warn

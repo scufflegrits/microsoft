@@ -430,6 +430,10 @@ $global:ProfilePromptPathDepth = 0
 # The prompt shows the virtual environment, so a venv's Activate.ps1 must
 # not add its own "(venv) " in front as well.
 $env:VIRTUAL_ENV_DISABLE_PROMPT = '1'
+# Elevation can't change during a session, so check it once rather than on
+# every prompt. The tests set it to check both the > and the # prompt.
+$global:ProfileIsAdmin = ([Security.Principal.WindowsPrincipal][Security.Principal.WindowsIdentity]::GetCurrent()).IsInRole(
+    [Security.Principal.WindowsBuiltInRole]::Administrator)
 # A prompt engine started later (Starship in Microsoft.PowerShell_profile.ps1)
 # replaces this function, which is fine: this is the fallback.
 function Get-PromptGitBranch {                         # git branch --show-current, no git process
@@ -465,8 +469,7 @@ function Get-PromptGitBranch {                         # git branch --show-curre
 function prompt {
     $ok = $?                                           # first line: any command overwrites $?
     $code = $global:LASTEXITCODE
-    $principal = [Security.Principal.WindowsPrincipal][Security.Principal.WindowsIdentity]::GetCurrent()
-    $isAdmin = $principal.IsInRole([Security.Principal.WindowsBuiltInRole]::Administrator)
+    $isAdmin = $global:ProfileIsAdmin
     $path = $PWD.ProviderPath
     $homePath = $HOME.TrimEnd('\')
     if ($path -eq $HOME) {
