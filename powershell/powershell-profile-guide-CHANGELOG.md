@@ -13,9 +13,10 @@ are collected in [References](#references).
 
 ## Unreleased
 
-- `cd` lists the folder it enters when typed at the prompt (`Enter-Location`;
-  scripts and functions that use `cd` stay quiet; `$ProfileCdList = $false`
-  turns it off). `mcd` is an alias for `mkcd`.
+- `cd`, `..`, and `...` list the folder they enter when typed at the prompt
+  (`Enter-Location` and `Show-ProfileLocation`; scripts and functions that
+  use them stay quiet; `$ProfileCdList = $false` turns it off). `mcd` is an
+  alias for `mkcd`.
 
 - The profile's prompt is described as the main prompt rather than a
   fallback for Starship (§2, §12, §18, the cheat sheet's Quick fixes, and a

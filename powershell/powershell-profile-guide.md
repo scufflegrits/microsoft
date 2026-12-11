@@ -566,7 +566,7 @@ Set-Alias -Name mcd -Value mkcd
 
 | Group (profile section) | Commands |
 | -- | -- |
-| Basics (2.3, 2.4) | `which`, `np`, `ll`, `..`, `...`, `mkcd` (and `mcd`), `cd` (lists the folder), `touch`, `Edit-Profile` |
+| Basics (2.3, 2.4) | `which`, `np`, `ll`, `..`, `...`, `mkcd` (and `mcd`), `cd` (`..`, `...`, and `cd` list the folder), `touch`, `Edit-Profile` |
 | Files and search (2.5) | `grep`, `ff`, `lt`, `head`, `tail`, `wc`, `du`, `open` |
 | System (2.6) | `df`, `uptime`, `pgrep`, `pkill`, `env`, `path`, `export`, `admin` |
 | Network and history (2.7) | `ports`, `ipa`, `tn`, `flushdns`, `hist` |
@@ -606,11 +606,13 @@ In bash, `cd() { builtin cd "$@" && ls; }` lists each folder you enter.
 `Set-Location` and then lists the new folder. `cd` is a built-in alias with
 the AllScope option but not ReadOnly, so on both editions it can be pointed
 at a function (`Set-Alias cd Enter-Location -Option AllScope -Force`).
-`Set-Location` and its other alias, `sl`, are unchanged.
+`Set-Location` and its other alias, `sl`, are unchanged. `..` and `...`
+list the folder they reach in the same way. All three share
+`Show-ProfileLocation`, which does the listing.
 
-- It lists only when you type `cd` at the prompt. PowerShell marks such a
+- It lists only when you type `cd`, `..`, or `...` at the prompt. PowerShell marks such a
   call with `$MyInvocation.CommandOrigin` `Runspace`; a call from a script,
-  a function, or a script block is `Internal`, so scripts that use `cd`
+  a function, or a script block is `Internal`, so scripts that use them
   change folders without printing.
 - It lists only after a successful change into a file-system folder, and it
   writes the listing to the screen, so `cd .. -PassThru` still outputs just
@@ -1052,7 +1054,7 @@ powershell -NoProfile -File .\tests\Invoke-Tests.ps1
 
 | File | What it checks |
 | -- | -- |
-| `tests\Profile.Tests.ps1` | ASCII-only and parse checks; prompt path abbreviation and depth, the space that stops `~>` and similar ligatures, virtual environment, Git branch (repository, worktree, detached HEAD), duration, running jobs, exit code, and the Windows Terminal folder report; `$ProfileVersion` equals the guide's `Version` and the changelog's top entry; the Part 1/Part 2 split in a fresh `-NoProfile` process; PSReadLine options and the history handler; every function name resolves and clashes with no built-in alias; each command's behavior in a scratch folder and git repository; `cd` listing only when typed at the prompt, in a child process; every completer through `TabExpansion2`; `Update-ProfileCompletion` and the stand-in, for each installed tool |
+| `tests\Profile.Tests.ps1` | ASCII-only and parse checks; prompt path abbreviation and depth, the space that stops `~>` and similar ligatures, virtual environment, Git branch (repository, worktree, detached HEAD), duration, running jobs, exit code, and the Windows Terminal folder report; `$ProfileVersion` equals the guide's `Version` and the changelog's top entry; the Part 1/Part 2 split in a fresh `-NoProfile` process; PSReadLine options and the history handler; every function name resolves and clashes with no built-in alias; each command's behavior in a scratch folder and git repository; `cd`, `..`, and `...` listing only when typed at the prompt, in a child process; every completer through `TabExpansion2`; `Update-ProfileCompletion` and the stand-in, for each installed tool |
 | `tests\Install-Profile.Tests.ps1` | `-WhatIf` changes nothing; install, re-run (idempotent), backup and `-Uninstall` restore, a foreign loader, Mark of the Web removal, `-SkipLoader`, the loader working in real 5.1, building the completion cache, rollback after a completion-only update, rollback after a failed update and a retry, and preservation of working completions after a failed refresh |
 | `tests\Invoke-Tests.ps1` | Runs both with Pester, then PSScriptAnalyzer over the scripts. The exit code is the number of failures plus findings, capped at 255. A Pester run that returns no result counts as a failure. `-ReportPath` also writes a JUnit XML report |
 | `tests\PSScriptAnalyzerSettings.psd1` | The analyzer rules that are excluded, each with its reason |

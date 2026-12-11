@@ -156,8 +156,14 @@ if ($PSVersionTable.PSVersion.Major -lt 6) {
 # --- 2.4 Functions (aliases that take arguments) -----------------------------
 # @args passes through whatever was typed after the function name.
 function ll { Get-ChildItem -Force @args }            # ls -la
-function .. { Set-Location .. }                        # cd ..
-function ... { Set-Location ..\.. }                    # cd ../..
+function .. {                                         # cd .. && ls
+    Set-Location ..
+    if ($?) { Show-ProfileLocation $MyInvocation.CommandOrigin }
+}
+function ... {                                        # cd ../.. && ls
+    Set-Location ..\..
+    if ($?) { Show-ProfileLocation $MyInvocation.CommandOrigin }
+}
 function mkcd {                                        # mkdir -p X && cd X
     param([Parameter(Mandatory)][string]$Path)
     # Enter only after creation succeeds. Brackets in a name such as build[1]
@@ -167,11 +173,19 @@ function mkcd {                                        # mkdir -p X && cd X
 }
 Set-Alias -Name mcd -Value mkcd
 
-# cd lists the folder it enters, like bash's 'cd() { builtin cd "$@" && ls; }'.
-# It lists only when typed at the prompt (CommandOrigin Runspace): a script or
-# function that runs cd changes folders without printing. The listing goes to
-# the screen, not the pipeline. $ProfileCdList = $false turns it off.
+# cd, .., and ... list the folder they enter, like bash's
+# 'cd() { builtin cd "$@" && ls; }'. They list only when typed at the prompt
+# (CommandOrigin Runspace): a script or function that runs them changes
+# folders without printing. The listing goes to the screen, not the pipeline.
+# $ProfileCdList = $false turns it off.
 $global:ProfileCdList = $true
+function Show-ProfileLocation {                        # the listing after cd, .., ...
+    param([Management.Automation.CommandOrigin]$Origin)
+    if ($global:ProfileCdList -and $Origin -eq 'Runspace' -and
+        (Get-Location).Provider.Name -eq 'FileSystem') {
+        Get-ChildItem | Out-Host
+    }
+}
 function Enter-Location {                              # cd DIR && ls
     [CmdletBinding(DefaultParameterSetName = 'Path')]
     param(
@@ -184,10 +198,7 @@ function Enter-Location {                              # cd DIR && ls
     )
     process {
         Set-Location @PSBoundParameters
-        if ($? -and $global:ProfileCdList -and $MyInvocation.CommandOrigin -eq 'Runspace' -and
-            (Get-Location).Provider.Name -eq 'FileSystem') {
-            Get-ChildItem | Out-Host
-        }
+        if ($?) { Show-ProfileLocation $MyInvocation.CommandOrigin }
     }
 }
 # cd is a built-in AllScope alias for Set-Location, but not ReadOnly, so it can

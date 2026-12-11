@@ -15,7 +15,7 @@ BeforeDiscovery {
         'df', 'uptime', 'pgrep', 'pkill', 'env', 'path', 'export', 'admin',
         'ports', 'ipa', 'tn', 'flushdns', 'hist',
         'gs', 'ga', 'gd', 'gb', 'gsw', 'glog', 'gpl', 'gpu',
-        'Get-PromptGitBranch', 'Enter-Location',
+        'Get-PromptGitBranch', 'Enter-Location', 'Show-ProfileLocation',
         'Get-SshConfigHost', 'Get-WslDistribution', 'Update-ProfileCompletion',
         'Get-ProfileCompletionCache', 'Register-ProfileCachedCompletion')
 }
@@ -459,10 +459,10 @@ Describe 'Files and search' {
         (Get-Alias mcd).Definition | Should -Be 'mkcd'
         (Get-Alias cd).Definition | Should -Be 'Enter-Location'
     }
-    It 'cd lists the folder only when typed at the prompt, and only when it succeeds' {
+    It 'cd, .., and ... list the folder only when typed at the prompt, and only when they succeed' {
         # A top-level command in -EncodedCommand has CommandOrigin Runspace,
         # as a typed command does; inside Pester every call is Internal.
-        $null = New-Item -ItemType Directory -Path 'cdtest\sub', 'cdtest\b[1]' -Force
+        $null = New-Item -ItemType Directory -Path 'cdtest\sub\deep\er', 'cdtest\b[1]' -Force
         $null = New-Item -ItemType File -Path 'cdtest\sub\cd-marker.txt', 'cdtest\b[1]\lit-marker.txt' -Force
         $out = Invoke-Child @"
 Import-Module PSReadLine
@@ -485,9 +485,19 @@ Get-Item sub | cd
 # Piping a folder to Set-Location leaves a provider-qualified location; so does cd.
 Set-Location -LiteralPath '$Dir\cdtest\sub'
 cd .. -PassThru | ForEach-Object { 'passthru ' + `$_.Path }
+'== up two'
+Set-Location -LiteralPath '$Dir\cdtest\sub\deep\er'
+...
+'== up one'
+..
+'== quiet in a script block'
+Set-Location -LiteralPath '$Dir\cdtest\sub\deep\er'
+& { ..; ... }
+(Get-Location).Path
 '== off'
 `$ProfileCdList = `$false
 cd sub
+..
 '== end'
 "@
         $text = $out -join "`n"
@@ -503,8 +513,13 @@ cd sub
         $literal | Should -Match 'lit-marker\.txt'
         $literal | Should -Match 'cd-marker\.txt'
         $literal | Should -Match ([regex]::Escape("$Dir\cdtest\sub"))
-        & $part '== passthru' '== off' | Should -Match ([regex]::Escape("passthru $Dir\cdtest"))
-        & $part '== off' '== end' | Should -Not -Match 'marker'
+        & $part '== passthru' '== up two' | Should -Match ([regex]::Escape("passthru $Dir\cdtest"))
+        & $part '== up two' '== up one' | Should -Match 'deep'
+        & $part '== up one' '== quiet in a script block' | Should -Match 'b\[1\]'
+        $quiet = & $part '== quiet in a script block' '== off'
+        $quiet | Should -Not -Match 'Directory:'
+        $quiet | Should -Match ([regex]::Escape("$Dir\cdtest") + '\s*$')
+        & $part '== off' '== end' | Should -Not -Match 'Directory:'
     }
     It 'mkcd, touch, .., and ll work together' {
         mkcd new\deeper

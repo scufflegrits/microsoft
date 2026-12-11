@@ -193,7 +193,7 @@ ______________________________________________________________________
 | Command | bash | Notes |
 | -- | -- | -- |
 | `ll` | `ls -la` | Includes hidden and system files; takes `Get-ChildItem` parameters |
-| `..` / `...` | `cd ..` / `cd ../..` |  |
+| `..` / `...` | `cd .. && ls` / `cd ../.. && ls` | List the folder they reach, like `cd` |
 | `cd DIR` | `cd DIR && ls` | Lists the folder after changing to it, only when typed at the prompt; `$ProfileCdList = $false` turns it off |
 | `mkcd DIR` / `mcd DIR` | `mkdir -p DIR && cd DIR` | `mkcd 'build[1]'` treats brackets literally |
 | `touch FILE...` | `touch` | Creates the file, or updates its timestamp |
