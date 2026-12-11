@@ -46,17 +46,17 @@ jobs:
           Save-PSResource -Name PSScriptAnalyzer -Version 1.25.0 -Path $path -TrustRepository
 
       - name: Show versions
-        shell: ${{ matrix.shell }}
+        shell: pwsh
+        continue-on-error: true
         run: |
-          "PowerShell $($PSVersionTable.PSVersion) on $([Environment]::OSVersion.VersionString)"
-          Get-Module -ListAvailable Pester, PSScriptAnalyzer, PSReadLine | Sort-Object Name, Version | Format-Table -AutoSize Name, Version, ModuleBase
+          & ${{ matrix.shell }} -NoProfile -Command '"PowerShell $($PSVersionTable.PSVersion) on $([Environment]::OSVersion.VersionString)"; Get-Module -ListAvailable Pester, PSScriptAnalyzer, PSReadLine | Sort-Object Name, Version | Format-Table -AutoSize Name, Version, ModuleBase'
 
-      # A fresh -NoProfile process, as on the VM. The exit code is the number
-      # of failures plus analyzer findings, capped at 255.
+      # A fresh -NoProfile process of the edition under test, as on the VM.
+      # The exit code is the number of failures plus analyzer findings, capped at 255.
       - name: Run tests
-        shell: ${{ matrix.shell }}
+        shell: pwsh
         run: |
-          ${{ matrix.shell }} -NoProfile -ExecutionPolicy Bypass -File powershell\tests\Invoke-Tests.ps1 -Output Detailed -ReportPath "reports\${{ matrix.shell }}.xml"
+          & ${{ matrix.shell }} -NoProfile -ExecutionPolicy Bypass -File powershell\tests\Invoke-Tests.ps1 -Output Detailed -ReportPath "reports\${{ matrix.shell }}.xml"
           exit $LASTEXITCODE
 
       - name: Keep the test report
