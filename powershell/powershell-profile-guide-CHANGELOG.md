@@ -21,6 +21,9 @@ are collected in [References](#references).
   release listed as not verified: a preview, an edited profile, a deleted
   profile, two undos in a row (one from 5.1), none left, and a reinstall. Each
   did what §5 says, and the profile loaded in both editions after each undo.
+- The complete removal steps in §5 were followed on win11lab: new sessions in
+  both editions then started without the profile. The installation was
+  restored afterwards.
 
 ## r1.4.0 — 2026-12-11
 

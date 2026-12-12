@@ -353,9 +353,13 @@ it brings back an older copy of this profile, not an empty folder.
    `Documents\PowerShell\profile-completion.ps1`, and
    `Documents\WindowsPowerShell\profile.ps1` (the 5.1 loader). Your own
    earlier profile may be in the oldest `profile.ps1.*.bak`.
-1. Optionally delete the leftovers: the `.bak` files and `profile.d` (check it
-   for your own snippets first) beside the profile, and the completion cache
-   in `%LOCALAPPDATA%\PowerShellProfile`.
+1. Optionally delete the leftovers:
+   - The installer's dated backups in both folders, named like
+     `profile.ps1.20261211-183615.bak` or
+     `profile-completion.ps1.20261211-183615.bak`. Other `.bak` files aren't
+     the installer's.
+   - `Documents\PowerShell\profile.d`, after checking it for your own snippets.
+   - The completion cache, `%LOCALAPPDATA%\PowerShellProfile`.
 
 New tabs then start without the profile.
 
