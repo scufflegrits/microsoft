@@ -1169,6 +1169,7 @@ is missing, the runner warns and skips linting; with `-RequireAnalyzer`, which
 CI and `run-on-vm.sh` use, that counts as a failure. Install both from an elevated prompt.
 
 ```powershell
+[IO.Directory]::CreateDirectory('C:\Program Files\PowerShell\Modules') | Out-Null
 Save-PSResource -Name Pester, PSScriptAnalyzer -Path 'C:\Program Files\PowerShell\Modules' -TrustRepository
 ```
 

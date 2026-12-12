@@ -30,6 +30,7 @@ jobs:
         shell: pwsh
         run: |
           $path = 'C:\Program Files\PowerShell\Modules'
+          [IO.Directory]::CreateDirectory($path) | Out-Null
           Save-PSResource -Name Pester -Version 6.3.0 -Path $path -TrustRepository
           Save-PSResource -Name PSScriptAnalyzer -Version 1.25.0 -Path $path -TrustRepository
 

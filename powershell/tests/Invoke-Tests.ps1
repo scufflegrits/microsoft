@@ -25,6 +25,7 @@
 
     Needs Pester 5 or later and (for linting) PSScriptAnalyzer, installed
     for PowerShell 7, for example (elevated):
+      [IO.Directory]::CreateDirectory('C:\Program Files\PowerShell\Modules') | Out-Null
       Save-PSResource Pester, PSScriptAnalyzer -Path 'C:\Program Files\PowerShell\Modules' -TrustRepository
 #>
 param(
