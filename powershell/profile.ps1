@@ -617,7 +617,11 @@ function prompt {
 $__profileDir = Join-Path $PSScriptRoot 'profile.d'
 if (Test-Path -LiteralPath $__profileDir) {
     foreach ($__profileSnippet in Get-ChildItem -LiteralPath $__profileDir -Filter *.ps1 | Where-Object Extension -eq '.ps1' | Sort-Object Name) {
-        . $__profileSnippet.FullName
+        try { . $__profileSnippet.FullName }
+        catch {
+            if (Get-Variable -Name ProfileFailFast -ValueOnly -ErrorAction SilentlyContinue) { throw }
+            Write-Warning ("Could not load profile.d/{0}: {1}" -f $__profileSnippet.Name, $_.Exception.Message)
+        }
     }
 }
 

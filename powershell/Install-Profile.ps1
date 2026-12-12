@@ -343,7 +343,7 @@ elseif (-not $pwsh) {
     Write-Step 'completion cache' 'skipped (pwsh not found)' ''
 }
 elseif ($PSCmdlet.ShouldProcess('completion cache', 'Update-ProfileCompletion')) {
-    $command = "try { Import-Module PSReadLine -ErrorAction Stop; . '$($target.Replace("'", "''"))'; " +
+    $command = "try { `$ProfileFailFast = `$true; Import-Module PSReadLine -ErrorAction Stop; . '$($target.Replace("'", "''"))'; " +
         "Update-ProfileCompletion -ErrorAction Stop | ForEach-Object { '{0}={1}' -f `$_.Tool, `$_.Status } } " +
         "catch { Write-Output `$_.Exception.Message; exit 1 }"
     $result = & $pwsh.Source -NoProfile -NonInteractive -Command $command

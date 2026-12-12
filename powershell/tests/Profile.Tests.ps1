@@ -87,6 +87,33 @@ Describe 'Part 1 / Part 2 split' {
     }
 }
 
+Describe 'Private profile snippets' {
+    It 'continues startup after a snippet with <Failure>' -ForEach @(
+        @{ Failure = 'a terminating error'; Body = "throw 'fixture failure'" }
+        @{ Failure = 'a syntax error'; Body = 'if (' }
+    ) {
+        $dir = Join-Path $TestDrive $Failure
+        $snippets = New-Item -ItemType Directory -Path (Join-Path $dir 'profile.d') -Force
+        Copy-Item -LiteralPath $ProfilePath, (Join-Path $Root 'profile-completion.ps1') -Destination $dir
+        Set-Content (Join-Path $snippets.FullName '10-first.ps1') '$snippetValue = "first"'
+        Set-Content (Join-Path $snippets.FullName '20-broken.ps1') $Body
+        Set-Content (Join-Path $snippets.FullName '30-last.ps1') @(
+            '$snippetValue += "-last"'
+            'function Get-FixtureValue { $snippetValue }'
+        )
+        $copy = (Join-Path $dir 'profile.ps1').Replace("'", "''")
+        $out = Invoke-Child @"
+Import-Module PSReadLine
+`$records = . '$copy' 3>&1
+@(@(`$records) | Where-Object { `$_ -is [System.Management.Automation.WarningRecord] -and `$_.Message -like 'Could not load profile.d/20-broken.ps1:*' }).Count
+Get-FixtureValue
+`$ProfileLoadMs -gt 0
+@(Get-Variable __profile* -ErrorAction SilentlyContinue).Count
+"@
+        $out | Should -Be @('1', 'first-last', 'True', '0')
+    }
+}
+
 Describe 'PSReadLine and history' {
     It 'sets Emacs mode, history size, and key handlers' {
         $o = Get-PSReadLineOption
