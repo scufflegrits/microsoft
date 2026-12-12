@@ -103,16 +103,25 @@ function Get-ProfileFileVersion {
     if ($m) { $m.Matches[0].Groups[1].Value } else { 'unversioned' }
 }
 
+# The ending names the owner, so these files can't be confused with other .bak
+# files. Through r1.4.0 the ending was .bak; -Uninstall accepts both.
+$backupExtension = '.profile-backup'
+function Get-BackupPattern {
+    # Regex for the names of this installer's backups of Path.
+    param([string]$Path)
+    '^' + [regex]::Escape((Split-Path -Leaf $Path)) + '\.\d{8}-\d{6}(z\d+)?\.(profile-backup|bak)$'
+}
+
 function Backup-File {
-    # Copies Path to Path.<timestamp>.bak and returns the backup's path.
+    # Copies Path to Path.<timestamp>.profile-backup and returns the backup's path.
     [CmdletBinding(SupportsShouldProcess)]
     param([string]$Path)
     $prefix = '{0}.{1}' -f $Path, (Get-Date -Format 'yyyyMMdd-HHmmss')
-    $backup = "$prefix.bak"
+    $backup = $prefix + $backupExtension
     $sequence = 0
     while (Test-Path -LiteralPath $backup) {
         $sequence++
-        $backup = '{0}z{1:D6}.bak' -f $prefix, $sequence
+        $backup = '{0}z{1:D6}{2}' -f $prefix, $sequence, $backupExtension
     }
     if ($PSCmdlet.ShouldProcess($Path, "Back up to $backup")) {
         Copy-Item -LiteralPath $Path -Destination $backup
@@ -148,8 +157,7 @@ if ($Uninstall) {
             $current = if (Test-Path -LiteralPath $path) { (Get-FileHash -LiteralPath $path).Hash }
             $backup = $null
             if ($entry.Backup) {
-                $pattern = '^' + [regex]::Escape((Split-Path -Leaf $path)) + '\.\d{8}-\d{6}(z\d+)?\.bak$'
-                if ($entry.Backup -notmatch $pattern) { throw "Invalid backup name in $latest" }
+                if ($entry.Backup -notmatch (Get-BackupPattern $path)) { throw "Invalid backup name in $latest" }
                 $backup = Join-Path (Split-Path -Parent $path) $entry.Backup
                 if (-not (Test-Path -LiteralPath $backup)) {
                     if ($current -and $current -eq $entry.PreviousHash) { continue } # already restored on a prior attempt
@@ -190,8 +198,8 @@ if ($Uninstall) {
         foreach ($item in $paths.Keys) {
             $path = $paths[$item]
             $leaf = Split-Path -Leaf $path
-            $pattern = '^' + [regex]::Escape($leaf) + '\.\d{8}-\d{6}(z\d+)?\.bak$'
-            $backup = Get-ChildItem -LiteralPath (Split-Path -Parent $path) -Filter "$leaf.*.bak" -File -ErrorAction SilentlyContinue |
+            $pattern = Get-BackupPattern $path
+            $backup = Get-ChildItem -LiteralPath (Split-Path -Parent $path) -Filter "$leaf.*" -File -ErrorAction SilentlyContinue |
                 Where-Object Name -Match $pattern | Sort-Object Name | Select-Object -Last 1
             if ($backup -and -not (Test-Path -LiteralPath $path)) {
                 if ($PSCmdlet.ShouldProcess($path, "Restore $($backup.Name)")) {

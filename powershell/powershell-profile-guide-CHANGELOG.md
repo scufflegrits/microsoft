@@ -13,6 +13,13 @@ are collected in [References](#references).
 
 ## Unreleased
 
+- **Backups end in `.profile-backup`**, not `.bak`, so they can't be confused
+  with other programs' files. Existing `.bak` backups keep their names, and
+  `-Uninstall` restores either kind. The installer from r1.4.0 or earlier
+  can't undo an install made with the new names: it stops with
+  `Invalid backup name` and changes nothing. Use the newer installer.
+- The README covers only the installer and the profile; testing details are
+  in §16.
 - **`-Uninstall`:** `-WhatIf` lists what would happen to each file. When no
   install record is left, it names the files that stay instead of saying
   `not ours, or absent`. Stopping for an edited file now exits with code 1,

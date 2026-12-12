@@ -14,7 +14,7 @@ reference.
 | [`profile-completion.ps1`](profile-completion.ps1) | Interactive Tab completers and completion-cache commands, loaded by the profile |
 | [`Install-Profile.ps1`](Install-Profile.ps1) | Installs, updates (`-WhatIf` to preview), or removes (`-Uninstall`) the profile and the 5.1 loader, with backups; builds the completion cache |
 | [`profile.d/90-local.ps1.example`](profile.d/90-local.ps1.example) | Starting point for machine-only settings; copy to `90-local.ps1` |
-| [`tests/`](tests/) | Pester tests for the profile and the installer, PSScriptAnalyzer settings, and `run-on-vm.sh` to run both editions over SSH; the same suite runs on GitHub's Windows runners for every change ([guide §16](powershell-profile-guide.md#16-test-the-profile)) |
+| [`tests/`](tests/) | Tests for the profile and the installer |
 | [`powershell-profile-guide-CHANGELOG.md`](powershell-profile-guide-CHANGELOG.md) | Changes and test evidence for the guide and `profile.ps1` |
 | [`powershell-profile-cheat-sheet-CHANGELOG.md`](powershell-profile-cheat-sheet-CHANGELOG.md) | Changes to the cheat sheet |
 | [`Powershell-Script-Guide.md`](Powershell-Script-Guide.md) | Scripting concepts: comment-based help, native-command arguments, Robocopy, console output, progress bars. Its examples come from a backup script that isn't in this repository |
@@ -28,8 +28,7 @@ how to do it by hand, is in
 
 `Install-Profile.ps1` puts one shared profile in your Documents folder for
 both editions. An interactive session then loads it, with your own `profile.d`
-settings and the Tab completers. How changes are tested is a separate diagram,
-in [guide §16](powershell-profile-guide.md#16-test-the-profile).
+settings and the Tab completers.
 
 ```mermaid
 ---
@@ -175,8 +174,13 @@ for each supported tool whose completion script builds successfully. Set
 in `$ProfileCompletionTools` are registered, after local `profile.d` snippets
 load. Treat generated scripts and the cache directory as trusted code. See
 [guide §10](powershell-profile-guide.md#10-tab-completion) for custom tools and
-cache behavior. Dated `.bak` files appear beside existing scripts when the
-installer backs them up.
+cache behavior. When the installer replaces a script, it keeps a dated
+`.profile-backup` copy beside it (`.bak` through r1.4.0).
+
+## Working on this project
+
+How to run the tests, and what runs on GitHub for each change, is in
+[guide §16](powershell-profile-guide.md#16-test-the-profile).
 
 ## Credits
 

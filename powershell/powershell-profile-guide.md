@@ -306,7 +306,7 @@ What it does, in order:
    profile (§4). It doesn't change the policy: that's your decision.
 1. **Installs `profile-completion.ps1`** beside the shared profile, backing up a different copy and unblocking the installed file.
 1. **Copies `profile.ps1`** to `$PROFILE.CurrentUserAllHosts` (PowerShell 7),
-   after making a dated backup (`profile.ps1.yyyyMMdd-HHmmss.bak`) of any
+   after making a dated backup (`profile.ps1.yyyyMMdd-HHmmss.profile-backup`) of any
    different file already there, and removes the Mark of the Web. If either installed script already matches its source, the installer
    removes any remaining Mark of the Web without copying the file or creating
    a backup. With `-WhatIf`, it reports `would unblock` and leaves the mark in place.
@@ -352,12 +352,12 @@ it brings back an older copy of this profile, not an empty folder.
    `Documents\PowerShell\profile.ps1`,
    `Documents\PowerShell\profile-completion.ps1`, and
    `Documents\WindowsPowerShell\profile.ps1` (the 5.1 loader). Your own
-   earlier profile may be in the oldest `profile.ps1.*.bak`.
+   earlier profile may be in the oldest backup beside them.
 1. Optionally delete the leftovers:
-   - The installer's dated backups in both folders, named like
-     `profile.ps1.20261211-183615.bak` or
-     `profile-completion.ps1.20261211-183615.bak`. Other `.bak` files aren't
-     the installer's.
+   - The installer's backups in both folders: `*.profile-backup`. Through
+     r1.4.0 they ended in `.bak`, with a date, as in
+     `profile.ps1.20261211-183615.bak`; `.bak` files without one aren't the
+     installer's.
    - `Documents\PowerShell\profile.d`, after checking it for your own snippets.
    - The completion cache, `%LOCALAPPDATA%\PowerShellProfile`.
 
@@ -381,12 +381,12 @@ $source = 'C:\path\to\microsoft\powershell\profile.ps1'
 $target = $PROFILE.CurrentUserAllHosts
 New-Item -ItemType Directory -Force -Path (Split-Path -Parent $target) | Out-Null
 if (Test-Path -LiteralPath $target) {
-    Copy-Item -LiteralPath $target -Destination "$target.$(Get-Date -Format yyyyMMdd-HHmmss).bak"
+    Copy-Item -LiteralPath $target -Destination "$target.$(Get-Date -Format yyyyMMdd-HHmmss).profile-backup"
 }
 $completionSource = Join-Path (Split-Path -Parent $source) 'profile-completion.ps1'
 $completionTarget = Join-Path (Split-Path -Parent $target) 'profile-completion.ps1'
 if (Test-Path -LiteralPath $completionTarget) {
-    Copy-Item -LiteralPath $completionTarget -Destination "$completionTarget.$(Get-Date -Format yyyyMMdd-HHmmss).bak"
+    Copy-Item -LiteralPath $completionTarget -Destination "$completionTarget.$(Get-Date -Format yyyyMMdd-HHmmss).profile-backup"
 }
 Copy-Item -LiteralPath $completionSource -Destination $completionTarget
 Unblock-File -LiteralPath $completionTarget

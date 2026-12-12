@@ -100,7 +100,7 @@ Describe 'Install-Profile.ps1' {
         $null = Install $docs
         $before = Get-ChildItem -LiteralPath $docs -Recurse -File | ForEach-Object { (Get-FileHash -LiteralPath $_.FullName).Hash }
         $steps = & $Installer -DocumentsPath $docs -Uninstall -WhatIf
-        ($steps | Where-Object Item -eq 'profile').Action | Should -Match '^would restore profile\.ps1\.\d{8}-\d{6}\.bak$'
+        ($steps | Where-Object Item -eq 'profile').Action | Should -Match '^would restore profile\.ps1\.\d{8}-\d{6}\.profile-backup$'
         ($steps | Where-Object Item -eq 'completion script').Action | Should -Be 'would remove'
         ($steps | Where-Object Item -eq '5.1 loader').Action | Should -Be 'would remove'
         $after = Get-ChildItem -LiteralPath $docs -Recurse -File | ForEach-Object { (Get-FileHash -LiteralPath $_.FullName).Hash }
@@ -125,6 +125,51 @@ Describe 'Install-Profile.ps1' {
         $warned | Should -BeNullOrEmpty
     }
 
+    It 'undoes a new update, then an older one whose receipt names .bak files' {
+        $docs = New-Docs
+        $dir = Join-Path $docs 'PowerShell'
+        $target = Join-Path $dir 'profile.ps1'
+        New-Item -ItemType Directory -Path $dir | Out-Null
+        Set-Content -LiteralPath $target -Value '# first'
+        $null = Install $docs
+        # Turn this installation into one made by r1.4.0.
+        $receipt = Join-Path $dir 'profile-install-0000000001.json'
+        $json = Get-Content -LiteralPath $receipt -Raw
+        $json | Should -Match '\.profile-backup"'
+        Set-Content -LiteralPath $receipt -Value $json.Replace('.profile-backup"', '.bak"')
+        $old = @(Get-ChildItem -LiteralPath $dir -Filter '*.profile-backup')
+        $old.Count | Should -Be 1
+        $old | Rename-Item -NewName { $_.Name -replace '\.profile-backup$', '.bak' }
+        $unrelated = Join-Path $dir 'profile.ps1.mine.bak'
+        Set-Content -LiteralPath $unrelated -Value '# mine'
+
+        Set-Content -LiteralPath $target -Value '# second'
+        $null = Install $docs
+        @(Get-ChildItem -LiteralPath $dir -Filter 'profile.ps1.*.profile-backup').Count | Should -Be 1
+
+        $null = & $Installer -DocumentsPath $docs -Uninstall
+        Get-Content -LiteralPath $target | Should -Be '# second'
+        # The older receipt expects the profile it installed.
+        Copy-Item -LiteralPath $Source -Destination $target -Force
+        $null = & $Installer -DocumentsPath $docs -Uninstall
+        Get-Content -LiteralPath $target | Should -Be '# first'
+        Get-Content -LiteralPath $unrelated | Should -Be '# mine'
+    }
+
+    It 'without a receipt, restores the newest backup whichever ending it has' -ForEach @(
+        @{ Older = '.bak'; Newer = '.profile-backup' }
+        @{ Older = '.profile-backup'; Newer = '.bak' }
+    ) {
+        $docs = New-Docs
+        $dir = Join-Path $docs 'PowerShell'
+        New-Item -ItemType Directory -Path $dir | Out-Null
+        Set-Content (Join-Path $dir "profile.ps1.20260101-090000$Older") '# older'
+        Set-Content (Join-Path $dir "profile.ps1.20260102-090000$Newer") '# newer'
+        Set-Content (Join-Path $dir 'profile.ps1.zzz.bak') '# unrelated'
+        $null = & $Installer -DocumentsPath $docs -Uninstall
+        Get-Content (Join-Path $dir 'profile.ps1') | Should -Be '# newer'
+    }
+
     It 'recovers a missing legacy target and preserves a surviving unowned file' {
         $docs = New-Docs
         $dir = Join-Path $docs 'PowerShell'
@@ -142,7 +187,7 @@ Describe 'Install-Profile.ps1' {
         $steps = Install $docs
         ($steps | Where-Object Item -eq 'profile').Action | Should -Be "up to date ($Version)"
         ($steps | Where-Object Item -eq '5.1 loader').Action | Should -Be 'up to date'
-        @(Get-ChildItem -LiteralPath $docs -Recurse -Filter *.bak).Count | Should -Be 0
+        @(Get-ChildItem -LiteralPath $docs -Recurse -Filter *.profile-backup).Count | Should -Be 0
     }
 
     It 'restores a working installation after a completion-only update' {
@@ -199,7 +244,7 @@ Describe 'Install-Profile.ps1' {
         function Show-Checkpoint {
             param([string]$Label)
             Write-Host "--- checkpoint: $Label"
-            foreach ($path in @($files.Values) + @(Get-ChildItem -Path (Join-Path $docs '*\*.bak') | Sort-Object FullName | ForEach-Object FullName)) {
+            foreach ($path in @($files.Values) + @(Get-ChildItem -Path (Join-Path $docs '*\*.profile-backup') | Sort-Object FullName | ForEach-Object FullName)) {
                 if (-not (Test-Path -LiteralPath $path)) { Write-Host "    (absent) $($path.Substring($docs.Length + 1))"; continue }
                 $hash = (Get-FileHash -LiteralPath $path).Hash
                 Write-Host ("    {0} {1,-12} {2}" -f $hash.Substring(0, 12), (Get-Label $hash), $path.Substring($docs.Length + 1))
@@ -239,7 +284,7 @@ Describe 'Install-Profile.ps1' {
             foreach ($key in $files.Keys) {
                 "$key = $(Get-Label $afterFailure[$key])" | Should -Be "$key = $(Get-Label $original[$key])"
             }
-            @(Get-ChildItem -Path (Join-Path $docs '*\*.bak')).Count | Should -Be 0
+            @(Get-ChildItem -Path (Join-Path $docs '*\*.profile-backup')).Count | Should -Be 0
 
             # 4. Retry B against the same Documents folder, keeping every backup.
             $global:InstallProfileFault.Armed = $false
@@ -271,10 +316,10 @@ Describe 'Install-Profile.ps1' {
         Set-Content -LiteralPath $target -Value '# my old profile'
         $steps = Install $docs
         ($steps | Where-Object Item -eq 'profile').Action | Should -Be "updated unversioned -> $Version"
-        @(Get-ChildItem (Split-Path $target) -Filter 'profile.ps1.*.bak').Count | Should -Be 1
+        @(Get-ChildItem (Split-Path $target) -Filter 'profile.ps1.*.profile-backup').Count | Should -Be 1
 
         $steps = & $Installer -DocumentsPath $docs -Uninstall
-        ($steps | Where-Object Item -eq 'profile').Action | Should -Match '^restored profile\.ps1\.\d{8}-\d{6}\.bak$'
+        ($steps | Where-Object Item -eq 'profile').Action | Should -Match '^restored profile\.ps1\.\d{8}-\d{6}\.profile-backup$'
         Get-Content -LiteralPath $target | Should -Be '# my old profile'
         Join-Path $docs 'WindowsPowerShell\profile.ps1' | Should -Not -Exist
         Join-Path $docs 'PowerShell\profile-completion.ps1' | Should -Not -Exist
@@ -287,7 +332,7 @@ Describe 'Install-Profile.ps1' {
         New-Item -ItemType Directory -Path (Split-Path $loader) | Out-Null
         Set-Content -LiteralPath $loader -Value '# my 5.1 profile'
         $null = Install $docs
-        @(Get-ChildItem (Split-Path $loader) -Filter 'profile.ps1.*.bak').Count | Should -Be 1
+        @(Get-ChildItem (Split-Path $loader) -Filter 'profile.ps1.*.profile-backup').Count | Should -Be 1
         $null = & $Installer -DocumentsPath $docs -Uninstall
         Get-Content -LiteralPath $loader | Should -Be '# my 5.1 profile'
 
@@ -332,7 +377,7 @@ Describe 'Install-Profile.ps1' {
                 ('Zone.Identifier' -in (Get-Item -LiteralPath $path -Stream *).Stream) | Should -Be $preview
                 (Get-FileHash -LiteralPath $path).Hash | Should -Be $hashes[$path]
             }
-            @(Get-ChildItem -LiteralPath $docs -Recurse -Filter '*.bak').Count | Should -Be 0
+            @(Get-ChildItem -LiteralPath $docs -Recurse -Filter '*.profile-backup').Count | Should -Be 0
             @(Get-ChildItem -LiteralPath $docs -Recurse -Filter 'profile-install-*.json').Count | Should -Be 1
         }
     }
