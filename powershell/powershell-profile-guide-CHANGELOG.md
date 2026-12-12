@@ -11,6 +11,18 @@ Changes to `powershell-profile-guide.md`, `profile.ps1`, `Install-Profile.ps1`,
 Each entry says what changed, the evidence, and what was not verified. Sources
 are collected in [References](#references).
 
+## Unreleased
+
+- **The installer's report is back when it runs with `pwsh -File`.** In
+  r2.0.0, `-Undo` and its preview printed nothing that way, and an install
+  printed only its last line. The work itself was done. Running
+  `.\Install-Profile.ps1` at a prompt was not affected.
+- **`-Undo -WhatIf` and `-Uninstall -WhatIf` say "nothing to undo" or
+  "nothing to restore"** when all they would do is discard an unused backup
+  folder, as the real run does.
+- With `pwsh -File`, a run that fails still prints its warning and exits 1,
+  but may not list the steps it finished before the failure.
+
 ## r2.0.0 — 2026-12-12
 
 - The profile and installer require PowerShell 7.4 or later on Windows.

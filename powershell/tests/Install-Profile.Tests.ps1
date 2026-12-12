@@ -322,6 +322,50 @@ Describe 'Backup history' {
         ($steps | ForEach-Object { $_.Item }) | Should -Contain 'completion script'
         Get-State $docs | Should -BeExactly $before
     }
+    It 'T35 previews <Mode> truthfully when only an unused folder remains (<Files>)' -ForEach @(
+        @{ Mode = 'Undo'; Files = 'no profile'; Text = 'nothing to undo' }
+        @{ Mode = 'Uninstall'; Files = 'own profile'; Text = 'nothing to restore' }
+    ) {
+        if ($Files -eq 'own profile') { Set-Pair $live A }
+        $folder = New-Stage 1 previous
+        $before = Get-State $docs
+        $preview = Invoke-Setup @{$Mode=$true; WhatIf=$true}
+        Get-State $docs | Should -BeExactly $before
+        ($preview | Where-Object Item -eq 'reconciliation').Action | Should -Match '^would discard'
+        ($preview | Where-Object Item -eq 'history').Action | Should -Be $Text
+        # Apart from the planned discard, the preview matches the real run.
+        $real = Invoke-Setup @{$Mode=$true}
+        $folder | Should -Not -Exist
+        $expected = @($real | ForEach-Object { "$($_.Item)|$($_.Action)|$($_.Path)" })
+        $expected.Count | Should -Be $(if ($Files -eq 'own profile') { 3 } else { 1 })
+        @($preview | Where-Object Item -ne 'reconciliation' | ForEach-Object { "$($_.Item)|$($_.Action)|$($_.Path)" }) |
+            Should -Be $expected
+    }
+    It 'T36 prints every step when run with -File' {
+        # Exiting too early discards the table that the host is still holding.
+        function Invoke-File([string[]]$Options, $Code = 0) {
+            $output = & $Exe -NoProfile -NonInteractive -ExecutionPolicy Bypass -File $Installer -DocumentsPath $docs @Options 2>&1 | Out-String -Width 300
+            $LASTEXITCODE | Should -Be $Code -Because $output
+            $output
+        }
+        $install = '-Source', $pkg, '-SkipCompletionCache'
+        Invoke-File ($install + '-WhatIf') | Should -Match '(?s)completion script\s+would install.*profile\s+would install'
+        Invoke-File $install | Should -Match '(?s)completion script\s+installed.*profile\s+installed'
+        Invoke-File '-Undo','-WhatIf' | Should -Match '(?s)completion script\s+would remove.*profile\s+would remove.*would undo'
+        Invoke-File '-Undo' | Should -Match '(?s)completion script\s+remove.*profile\s+remove'
+        Invoke-File '-Undo' | Should -Match 'nothing to undo'
+        $null = Invoke-File $install
+        Invoke-File '-Uninstall','-WhatIf' | Should -Match '(?s)completion script\s+would remove.*would uninstall'
+        Set-Content "$live\profile.ps1" '# edit'
+        Invoke-File '-Uninstall' 1 | Should -Match 'Edited file'
+        Set-Pair $live B
+        Invoke-File '-Uninstall' | Should -Match '(?s)completion script\s+remove.*backups\s+retained'
+    }
+    It 'T37 reports success to a calling script after an earlier command failed' {
+        $global:LASTEXITCODE = 7
+        $null = & $Installer -DocumentsPath $docs -Undo
+        $LASTEXITCODE | Should -Be 0
+    }
     It 'T15 sorts numeric prefixes, ignores manual directories and reuses a discarded number' {
         Add-Update A
         Rename-Item (Get-Folder 1) '9999_x'

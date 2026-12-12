@@ -474,16 +474,19 @@ function Invoke-ProfileSetup {
         if ($pending -or $plan -or $index.Cleanup) {
             if ($WhatIfPreference) {
                 if ($pending) { Write-Step 'reconciliation' "would $description" $pending.Path }
-                foreach ($step in $plan.Actions) {
-                    Write-Step $step.File.Item "would $($step.Action)" $step.File.Path
+                if ($plan) {
+                    foreach ($step in $plan.Actions) {
+                        Write-Step $step.File.Item "would $($step.Action)" $step.File.Path
+                    }
+                    Write-Step 'history' "would $operation" $backupDir
+                    return
                 }
-                Write-Step 'history' "would $operation" $backupDir
-                return
+            } else {
+                if (-not $PSCmdlet.ShouldProcess($installDir, ($summary -join ', '))) { return }
+                if ($pending) { Invoke-Reconciliation $pending $reconcile }
+                Invoke-ApprovedCleanup $index.Cleanup
+                if ($plan) { Invoke-Recovery $plan $operation; return }
             }
-            if (-not $PSCmdlet.ShouldProcess($installDir, ($summary -join ', '))) { return }
-            if ($pending) { Invoke-Reconciliation $pending $reconcile }
-            Invoke-ApprovedCleanup $index.Cleanup
-            if ($plan) { Invoke-Recovery $plan $operation; return }
         }
         $text = if ($Undo) { 'nothing to undo' } else { 'nothing to restore' }
         Write-Step 'history' $text $backupDir
@@ -621,7 +624,9 @@ try {
         throw 'Specify -Undo or -Uninstall to recover files.'
     }
     Invoke-ProfileSetup
-    exit 0
+    # Not "exit 0": with pwsh -File, exiting discards the table the host is
+    # still holding. A calling script still needs the success code.
+    $global:LASTEXITCODE = 0
 } catch {
     if ($_.FullyQualifiedErrorId -like 'CompletionCacheFailed,*') { throw }
     Write-Warning $_.Exception.Message
