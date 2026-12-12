@@ -9,22 +9,44 @@ Companion: powershell-profile-cheat-sheet
 Changes to `powershell-profile-cheat-sheet.md`, newest first. Sources are
 collected in [References](#references).
 
-## Unreleased
+## r2.0.0 — 2026-12-12
 
-- The profile and installer now require PowerShell 7.4 or later. If upgrading
-  from r1.4.0, remove `Documents\WindowsPowerShell\profile.ps1` only if it
-  is this project's loader. Otherwise it would try to load the new profile
-  in Windows PowerShell 5.1.
-- Updates save both scripts in numbered `profile-backups` folders.
+- The profile and installer require PowerShell 7.4 or later on Windows.
+- Updates keep numbered copies in `Documents\PowerShell\profile-backups`.
   `-Undo` reverses one update. `-Uninstall` restores the files from before
-  the first active install and keeps the backups. Preview either with
-  `-WhatIf`. Recovery stops when it detects an edit.
-- **Upgrading from r1.4.0**. Keep your dated `*.bak` backups and
-  `profile-install-*.json` receipts until you have checked for personal
-  files you need. The new installer ignores them and any unreleased
-  `*.profile-backup` copies. The first r2 update that changes a script
-  saves the files it finds. Uninstall returns to those files, which may
-  include r1. It cannot reconstruct the state before r1 was installed.
+  the first active install. Both keep the backups and stop on unexpected
+  edits. Add `-WhatIf` to preview either command.
+- Running the installer again after an interruption can finish the update
+  from saved copies, even if the source checkout has moved.
+
+### Upgrading from r1.4.0
+
+Check `Documents\WindowsPowerShell\profile.ps1`. Remove it only if it is
+this project's loader. Otherwise the loader would try to start the new
+profile in Windows PowerShell 5.1.
+
+Keep dated `*.bak` backups and `profile-install-*.json` receipts until
+you have checked for personal files you need. The new installer ignores
+them and any unreleased `*.profile-backup` copies. The first r2 update
+that changes a script saves the files it finds. Uninstall returns to
+those files, which may include r1. It cannot reconstruct the state before r1.
+
+### Verified
+
+- PowerShell 7.7.1 on Windows 11 passed all 197 tests with zero analyzer
+  findings. Live checks covered interactive startup, undo, uninstall,
+  reinstall, previews, edited files and restoration of a personal profile.
+- PowerShell 7.4.22 passed startup, install, update, undo and uninstall
+  checks in isolated folders. Windows PowerShell 5.1 refused both scripts.
+- The Windows CI run on PowerShell 7.6.10 passed 194 tests with zero
+  analyzer findings. Three tests needed a WSL distribution, Starship
+  or uv and passed on the reference VM.
+
+### Not verified
+
+Simultaneous installers, killing a live installer, OneDrive redirection
+and other PowerShell versions remain unverified. Interruption tests used
+saved file states and injected failures.
 
 ## r1.3.0 — 2026-12-11
 

@@ -1,7 +1,7 @@
 ---
 Title: PowerShell Profile Guide — .bashrc and .profile for Windows
-Version: r1.4.0
-Updated: 2026-12-11
+Version: r2.0.0
+Updated: 2026-12-12
 Scope: Windows 11, PowerShell 7.4 or later
 Reference build: PowerShell 7.7.1 (Microsoft Store), PSReadLine 2.4.5, Windows 11 24H2
 Companion: powershell-profile-cheat-sheet, Powershell-Script-Guide, starship-powershell-guide, ms-terminal-json-settings
@@ -273,7 +273,7 @@ It reports one line per step:
 Item              Action                        Path
 ----              ------                        ----
 completion script installed                     C:\Users\you\Documents\PowerShell\profile-completion.ps1
-profile           installed r1.4.0              C:\Users\you\Documents\PowerShell\profile.ps1
+profile           installed r2.0.0              C:\Users\you\Documents\PowerShell\profile.ps1
 profile.d example copied                        C:\Users\you\Documents\PowerShell\profile.d\90-local.ps1.example
 completion cache  cached: gh, starship, uv
 ```
@@ -315,7 +315,7 @@ This restores the files present before the first installation in the
 current history, even after several updates. If you started with a personal
 profile, open a new tab to check that it loads. If you upgraded from r1,
 the restored profile may be r1 itself. See the
-[upgrade note](powershell-profile-guide-CHANGELOG.md#unreleased).
+[upgrade note](powershell-profile-guide-CHANGELOG.md#upgrading-from-r140).
 
 Uninstall prints the backup path and keeps the numbered folders. A future
 install starts a new history. Keep the folder intact while you need recovery.
