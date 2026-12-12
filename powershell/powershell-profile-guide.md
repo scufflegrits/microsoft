@@ -1146,6 +1146,14 @@ and some completion tools) are skipped, not failed. Windows Terminal isn't
 available on the runner; the Duplicate tab behavior in §12 was checked by
 hand on the reference VM.
 
+A second, short workflow
+([`.github/workflows/repository-checks.yml`](../.github/workflows/repository-checks.yml))
+runs on every push and pull request. It checks that relative links in all
+Markdown files, including `#section` links, lead to a tracked file and a real
+heading, and runs `bash -n` and ShellCheck on `run-on-vm.sh`. To check the
+links yourself, run `python3 .github/scripts/check-links.py` from the
+repository root.
+
 ### Test reports
 
 To keep a machine-readable record of a run, ask for a JUnit XML report. On

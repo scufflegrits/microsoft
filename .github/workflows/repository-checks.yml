@@ -1,0 +1,30 @@
+# Fast checks that don't need Windows: relative links in every Markdown file,
+# and the syntax of the shell scripts. The profile tests are in
+# powershell-tests.yml.
+name: Repository checks
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  check:
+    name: Links and shell scripts
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Check Markdown links
+        run: python3 .github/scripts/check-links.py
+
+      - name: Check shell scripts
+        if: always()
+        run: |
+          git ls-files -z '*.sh' | xargs -0 -r -n 1 bash -n
+          git ls-files -z '*.sh' | xargs -0 -r shellcheck
