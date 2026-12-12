@@ -15,7 +15,7 @@ This is already a thoughtfully engineered profile project: the installer is idem
 | 7 | Private settings | Closed. The parent repository already ignores private settings and the private directory. |
 | 8 | Uninstall recovery | Implemented. Receipts record installed hashes and backups. Uninstall preserves edited files and recovers missing targets. Verified in both editions. |
 | 9 | Unblocking current files | Open. Recommended. |
-| 10 | Completion-cache preview | Open. Correct simulation statuses and test directory absence. |
+| 10 | Completion-cache preview | Implemented. Preview reports planned writes and stale removals without running generators or changing the cache. Verified in both editions. |
 | 11 | Generated completions | Open. Restrict loading while retaining support for custom tools. |
 | 12 | Native Tab completion | Open. Recommended. |
 | 13 | Cross-platform harness | Open. LF is enforced. A shell syntax check in CI remains. |
@@ -24,7 +24,7 @@ This is already a thoughtfully engineered profile project: the installer is idem
 | 16 | Pester caller state | Open. Recommended. |
 | 17 | AllSigned completion | Open. Correct documentation and cover the first-use failure. |
 
-Windows verification for #2 and #8: all 144 tests passed in PowerShell 7.7.1 and Windows PowerShell 5.1.26100.10248. PSScriptAnalyzer reported zero findings in each edition.
+Windows verification for #2, #8, and #10: all 144 tests passed in PowerShell 7.7.1 and Windows PowerShell 5.1.26100.10248. PSScriptAnalyzer reported zero findings in each edition.
 
 ## Priorities
 

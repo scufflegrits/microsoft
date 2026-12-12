@@ -251,7 +251,6 @@ function Update-ProfileCompletion {
     [CmdletBinding(SupportsShouldProcess)]
     param()
     $dir = Get-ProfileCompletionCache
-    if (-not (Test-Path -LiteralPath $dir)) { New-Item -ItemType Directory -Force -Path $dir | Out-Null }
     $saved = [Console]::OutputEncoding
     [Console]::OutputEncoding = [System.Text.UTF8Encoding]::new()
     try {
@@ -259,7 +258,10 @@ function Update-ProfileCompletion {
             $file = Join-Path $dir "$tool.ps1"
             $exe = Get-Command -Name $tool -CommandType Application -ErrorAction SilentlyContinue | Select-Object -First 1
             $status = 'not installed'
-            if ($exe) {
+            if ($exe -and -not $PSCmdlet.ShouldProcess($file, "Cache the $tool completion script")) {
+                $status = if ($WhatIfPreference) { 'would cache' } else { 'skipped' }
+            }
+            elseif ($exe) {
                 $toolArgs = $ProfileCompletionTools[$tool]
                 $status = 'failed'
                 $tempFile = $null
@@ -276,15 +278,14 @@ function Update-ProfileCompletion {
                                 $node.GetCommandName() -eq 'Register-ArgumentCompleter'
                         }, $true)
                         if (-not $parseErrors -and $register) {
-                            if ($PSCmdlet.ShouldProcess($file, "Cache the $tool completion script")) {
-                                $tempFile = Join-Path $dir ([IO.Path]::GetRandomFileName())
-                                # UTF-8 BOM for 5.1. Publish only the complete file.
-                                [IO.File]::WriteAllText($tempFile, $text, [Text.UTF8Encoding]::new($true))
-                                if ([IO.File]::Exists($file)) {
-                                    [IO.File]::Replace($tempFile, $file, [System.Management.Automation.Language.NullString]::Value)
-                                }
-                                else { [IO.File]::Move($tempFile, $file) }
+                            [IO.Directory]::CreateDirectory($dir) | Out-Null
+                            $tempFile = Join-Path $dir ([IO.Path]::GetRandomFileName())
+                            # UTF-8 BOM for 5.1. Publish only the complete file.
+                            [IO.File]::WriteAllText($tempFile, $text, [Text.UTF8Encoding]::new($true))
+                            if ([IO.File]::Exists($file)) {
+                                [IO.File]::Replace($tempFile, $file, [System.Management.Automation.Language.NullString]::Value)
                             }
+                            else { [IO.File]::Move($tempFile, $file) }
                             $status = 'cached'
                         }
                     }
@@ -294,9 +295,11 @@ function Update-ProfileCompletion {
                     if ($tempFile) { [IO.File]::Delete($tempFile) }
                 }
             }
-            if ($status -eq 'not installed' -and (Test-Path -LiteralPath $file) -and
-                $PSCmdlet.ShouldProcess($file, 'Remove stale cache')) {
-                Remove-Item -LiteralPath $file
+            if ($status -eq 'not installed' -and (Test-Path -LiteralPath $file)) {
+                if ($PSCmdlet.ShouldProcess($file, 'Remove stale cache')) {
+                    Remove-Item -LiteralPath $file
+                }
+                elseif ($WhatIfPreference) { $status = 'would remove stale cache' }
             }
             [pscustomobject]@{ Tool = $tool; Status = $status; File = $file }
         }

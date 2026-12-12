@@ -762,6 +762,11 @@ some scripts are large: on the reference VM, `uv`'s is 750 KB and takes 110 ms
    ...
    ```
 
+   Use `Update-ProfileCompletion -WhatIf` to preview a refresh. It reports
+   `would cache` for installed tools and `would remove stale cache` for an
+   absent tool with a cached file. The preview skips generators and leaves
+   the cache directory and its contents as they are.
+
    A failed refresh keeps the previous cached script. The installer lists each
    failed tool. Run `Update-ProfileCompletion -Verbose` to retry. A refresh
    removes the cached script when its tool is no longer installed.

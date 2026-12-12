@@ -895,12 +895,37 @@ Describe 'Cached completion scripts' {
         Get-Completion $Line | Should -Contain $Expect
         Get-Completion $Line | Should -Contain $Expect   # second Tab: the real completer
     }
-    It '-WhatIf writes nothing' {
+    It 'previews cache writes and stale removals without running the generator or changing files' {
+        $previousCache = $env:PROFILE_COMPLETION_CACHE
         $env:PROFILE_COMPLETION_CACHE = Join-Path $TestDrive 'cache-whatif'
-        try {
-            $null = Update-ProfileCompletion -WhatIf
-            @(Get-ChildItem $env:PROFILE_COMPLETION_CACHE -Filter *.ps1 -ErrorAction SilentlyContinue).Count | Should -Be 0
+        $marker = Join-Path $TestDrive 'generator-ran'
+        $exe = (Get-Process -Id $PID).ProcessName
+        $previousTools = $global:ProfileCompletionTools
+        $global:ProfileCompletionTools = [ordered]@{
+            $exe = @('-NoProfile', '-Command', "Set-Content -LiteralPath '$($marker.Replace("'", "''"))' -Value ran")
+            pfcabsentfixture = @()
         }
-        finally { $env:PROFILE_COMPLETION_CACHE = Join-Path $TestDrive 'cache' }
+        try {
+            $results = Update-ProfileCompletion -WhatIf
+            ($results | Where-Object Tool -eq $exe).Status | Should -Be 'would cache'
+            ($results | Where-Object Tool -eq 'pfcabsentfixture').Status | Should -Be 'not installed'
+            $env:PROFILE_COMPLETION_CACHE | Should -Not -Exist
+
+            New-Item -ItemType Directory -Path $env:PROFILE_COMPLETION_CACHE | Out-Null
+            $stale = Join-Path $env:PROFILE_COMPLETION_CACHE 'pfcabsentfixture.ps1'
+            $current = Join-Path $env:PROFILE_COMPLETION_CACHE "$exe.ps1"
+            Set-Content -LiteralPath $stale -Value '# stale'
+            Set-Content -LiteralPath $current -Value '# current'
+            $results = Update-ProfileCompletion -WhatIf
+            ($results | Where-Object Tool -eq 'pfcabsentfixture').Status | Should -Be 'would remove stale cache'
+            ($results | Where-Object Tool -eq $exe).Status | Should -Be 'would cache'
+            Get-Content -LiteralPath $stale | Should -Be '# stale'
+            Get-Content -LiteralPath $current | Should -Be '# current'
+            $marker | Should -Not -Exist
+        }
+        finally {
+            $global:ProfileCompletionTools = $previousTools
+            $env:PROFILE_COMPLETION_CACHE = $previousCache
+        }
     }
 }
