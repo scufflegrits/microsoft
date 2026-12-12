@@ -41,6 +41,66 @@ Describe 'Install-Profile.ps1' {
         @([IO.File]::ReadAllBytes($loader) | Where-Object { $_ -gt 127 }).Count | Should -Be 0
     }
 
+    It 'keeps edited examples when the installer runs again' {
+        $docs = New-Docs
+        $null = Install $docs
+        $example = Join-Path $docs 'PowerShell/profile.d/90-local.ps1.example'
+        Add-Content -LiteralPath $example -Value '# my notes'
+        $hash = (Get-FileHash -LiteralPath $example).Hash
+        $null = Install $docs
+        (Get-FileHash -LiteralPath $example).Hash | Should -Be $hash
+    }
+
+    It 'recovers missing targets from their recorded backups' {
+        $docs = New-Docs
+        $paths = 'PowerShell/profile.ps1', 'PowerShell/profile-completion.ps1', 'WindowsPowerShell/profile.ps1'
+        foreach ($relative in $paths) {
+            $path = Join-Path $docs $relative
+            New-Item -ItemType Directory -Path (Split-Path $path) -Force | Out-Null
+            Set-Content -LiteralPath $path -Value "# prior $relative"
+        }
+        $null = Install $docs
+        foreach ($relative in $paths) { Remove-Item -LiteralPath (Join-Path $docs $relative) }
+        $null = & $Installer -DocumentsPath $docs -Uninstall -WhatIf
+        foreach ($relative in $paths) { Join-Path $docs $relative | Should -Not -Exist }
+        $null = & $Installer -DocumentsPath $docs -Uninstall
+        foreach ($relative in $paths) {
+            Get-Content -LiteralPath (Join-Path $docs $relative) | Should -Be "# prior $relative"
+        }
+    }
+
+    It 'preserves an edited <Relative> and the rest of the installation' -TestCases @(
+        @{ Relative = 'PowerShell/profile.ps1' }
+        @{ Relative = 'PowerShell/profile-completion.ps1' }
+        @{ Relative = 'WindowsPowerShell/profile.ps1' }
+    ) {
+        param($Relative)
+        $docs = New-Docs
+        $null = Install $docs
+        $edited = Join-Path $docs $Relative
+        Add-Content -LiteralPath $edited -Value '# local edit'
+        $hash = (Get-FileHash -LiteralPath $edited).Hash
+        $null = & $Installer -DocumentsPath $docs -Uninstall
+        (Get-FileHash -LiteralPath $edited).Hash | Should -Be $hash
+        foreach ($file in 'PowerShell/profile.ps1', 'PowerShell/profile-completion.ps1', 'WindowsPowerShell/profile.ps1') {
+            Join-Path $docs $file | Should -Exist
+        }
+        Remove-Item -LiteralPath $edited
+        $null = & $Installer -DocumentsPath $docs -Uninstall
+        Join-Path $docs 'PowerShell/profile.ps1' | Should -Not -Exist
+    }
+
+    It 'recovers a missing legacy target and preserves a surviving unowned file' {
+        $docs = New-Docs
+        $dir = Join-Path $docs 'PowerShell'
+        New-Item -ItemType Directory -Path $dir | Out-Null
+        Set-Content (Join-Path $dir 'profile.ps1.20260101-090000.bak') '# prior'
+        Set-Content (Join-Path $dir 'profile-completion.ps1') '# private'
+        $null = & $Installer -DocumentsPath $docs -Uninstall
+        Get-Content (Join-Path $dir 'profile.ps1') | Should -Be '# prior'
+        Get-Content (Join-Path $dir 'profile-completion.ps1') | Should -Be '# private'
+    }
+
     It 'is idempotent: a second run reports up to date and makes no backups' {
         $docs = New-Docs
         $null = Install $docs

@@ -307,7 +307,7 @@ What it does, in order:
    after making a dated backup (`profile.ps1.yyyyMMdd-HHmmss.bak`) of any
    different file already there, and removes the Mark of the Web. If the file
    is already identical, it says `up to date` and changes nothing.
-1. **Copies `profile.d\*.example`** next to it (§13). It never touches a real
+1. **Copies missing `profile.d\*.example`** next to it (§13). It preserves existing examples, including any notes you added. It never touches a real
    `profile.d\*.ps1`.
 1. **Writes the 5.1 loader** (§6), backing up any other file it replaces.
    `-SkipLoader` leaves 5.1 alone.
@@ -327,9 +327,14 @@ examples, and the loader) are covered; examples already copied stay. A
 failure while building the completion cache comes after the files are in
 place and doesn't undo them.
 
-To undo: `.\Install-Profile.ps1 -Uninstall`. It restores the newest backup
-of each file, or removes the file if there was none. It removes the loader
-only if the installer wrote it. `profile.d\` and the completion cache stay.
+To undo: `.\Install-Profile.ps1 -Uninstall`. It undoes the latest recorded install or
+update. Keep the `profile-install-*.json` receipts beside the installed profile
+with its dated backups. Uninstall restores a backup even if the installed file
+was deleted. It removes a file created by the installer if its contents still
+match. If you edited a managed file, uninstall pauses before changing the
+installation. Move your edited copy somewhere safe and retry. For older
+installations without a receipt, uninstall restores missing files from dated
+backups and leaves existing files in place. Examples and the completion cache stay.
 
 If the folder came from a ZIP download rather than `git clone`, the scripts
 carry the Mark of the Web, and `RemoteSigned` refuses to run the installer.
@@ -385,8 +390,7 @@ Remove-Variable -Name __profileShared -ErrorAction SilentlyContinue
 `$PSScriptRoot` is the loader's own folder (`Documents\WindowsPowerShell`),
 so its parent is whatever Documents folder the loader is in. That includes a
 OneDrive-redirected one, so it never has to look the path up. (Hard-coding
-`"$HOME\Documents"` would break under OneDrive.) Keep the first line: the
-installer's `-Uninstall` removes the loader only if it finds that marker.
+`"$HOME\Documents"` would break under OneDrive.) The installer records the hash of the loader it writes for uninstall.
 
 To create it by hand, in either edition:
 
