@@ -8,11 +8,11 @@ reference.
 
 | File | What it is |
 | -- | -- |
-| [`powershell-profile-guide.md`](powershell-profile-guide.md) | How PowerShell profiles work compared with bash startup files: which file loads when, execution policy, one profile for 5.1 and 7, PSReadLine, aliases vs. functions, startup time, troubleshooting |
+| [`powershell-profile-guide.md`](powershell-profile-guide.md) | How PowerShell profiles work compared with bash startup files: which file loads when, execution policy, installing the profile, PSReadLine, aliases vs. functions, startup time, troubleshooting |
 | [`powershell-profile-cheat-sheet.md`](powershell-profile-cheat-sheet.md) | One-page quick reference: install, every command the profile adds, keys, and everyday tasks |
 | [`profile.ps1`](profile.ps1) | The annotated profile itself: the master copy to install as `$PROFILE.CurrentUserAllHosts` |
 | [`profile-completion.ps1`](profile-completion.ps1) | Interactive Tab completers and completion-cache commands, loaded by the profile |
-| [`Install-Profile.ps1`](Install-Profile.ps1) | Installs, updates (`-WhatIf` to preview), or removes (`-Uninstall`) the profile and the 5.1 loader, with backups; builds the completion cache |
+| [`Install-Profile.ps1`](Install-Profile.ps1) | Installs, updates (`-WhatIf` to preview), or removes (`-Uninstall`) the profile, with backups; builds the completion cache |
 | [`profile.d/90-local.ps1.example`](profile.d/90-local.ps1.example) | Starting point for machine-only settings; copy to `90-local.ps1` |
 | [`tests/`](tests/) | Tests for the profile and the installer |
 | [`powershell-profile-guide-CHANGELOG.md`](powershell-profile-guide-CHANGELOG.md) | Changes and test evidence for the guide and `profile.ps1` |
@@ -26,8 +26,8 @@ how to do it by hand, is in
 
 ## Architecture
 
-`Install-Profile.ps1` puts one shared profile in your Documents folder for
-both editions. An interactive session then loads it, with your own `profile.d`
+`Install-Profile.ps1` installs the profile for PowerShell 7.4 or later.
+An interactive session loads it with your own `profile.d`
 settings and the Tab completers.
 
 ```mermaid
@@ -90,8 +90,7 @@ flowchart TB
       DOC_EXAMPLE_01["90-local.ps1.example"]
       DOC_SNIPPET_01["Your profile.d\*.ps1"]
       DOC_COMPLETION_01["profile-completion.ps1"]
-      DOC_PROFILE_01["PowerShell\profile.ps1<br/>shared by both editions"]
-      DOC_LOADER_01["WindowsPowerShell\profile.ps1<br/>5.1 loader"]
+      DOC_PROFILE_01["PowerShell\profile.ps1<br/>PowerShell 7.4+"]
     end
 
     %% 3. Completion cache, outside Documents (%LOCALAPPDATA% by default).
@@ -106,7 +105,6 @@ flowchart TB
     REPO_INSTALL_01 edge_install_example@-->|"copies if missing"| DOC_EXAMPLE_01
     REPO_INSTALL_01 edge_install_completion@-->|"installs"| DOC_COMPLETION_01
     REPO_INSTALL_01 edge_install_profile@-->|"installs<br/>or updates"| DOC_PROFILE_01
-    REPO_INSTALL_01 edge_install_loader@-->|"writes"| DOC_LOADER_01
     REPO_INSTALL_01 edge_install_cache@-->|"runs"| CACHE_UPDATE_01
     CACHE_UPDATE_01 edge_cache_update_script@-->|"saves each installed<br/>tool's script"| CACHE_SCRIPT_01
 
@@ -117,8 +115,6 @@ flowchart TB
     DOC_COMPLETION_01 edge_completion_profile@-->|"Tab completers"| DOC_PROFILE_01
     DOC_SNIPPET_01 edge_snippet_profile@-->|"your settings"| DOC_PROFILE_01
     DOC_PROFILE_01 edge_profile_session@-->|"PowerShell 7"| SESSION_TAB_01
-    DOC_PROFILE_01 edge_profile_loader@-->|"dot-sourced by"| DOC_LOADER_01
-    DOC_LOADER_01 edge_loader_session@-->|"Windows<br/>PowerShell 5.1"| SESSION_TAB_01
     CACHE_SCRIPT_01 edge_cache_session@-->|"on a tool's<br/>first Tab"| SESSION_TAB_01
   end
 
@@ -135,17 +131,16 @@ flowchart TB
 
   %% 8. Assignments: keep these synchronized when renaming elements.
   class REPO_FILES_01,REPO_INSTALL_01,CACHE_UPDATE_01 nodeScript
-  class DOC_EXAMPLE_01,DOC_SNIPPET_01,DOC_COMPLETION_01,DOC_PROFILE_01,DOC_LOADER_01 nodeScript
+  class DOC_EXAMPLE_01,DOC_SNIPPET_01,DOC_COMPLETION_01,DOC_PROFILE_01 nodeScript
   class DOC_RECEIPT_01,CACHE_SCRIPT_01 nodeStorage
   class SESSION_TAB_01 nodeSession
   class SG_CARD groupCard
   class SG_DOCUMENTS groupDocuments
 
   class edge_repo_files_install,edge_install_receipt,edge_install_example edgeFlow
-  class edge_install_completion,edge_install_profile,edge_install_loader edgeFlow
+  class edge_install_completion,edge_install_profile edgeFlow
   class edge_install_cache,edge_cache_update_script,edge_cache_session edgeFlow
   class edge_completion_profile,edge_snippet_profile,edge_profile_session edgeFlow
-  class edge_profile_loader,edge_loader_session edgeFlow
   class edge_example_snippet_manual edgeManual
 ```
 
@@ -162,10 +157,9 @@ find that folder, including when OneDrive redirects it.
 
 | Path relative to Documents | Purpose |
 | -- | -- |
-| `PowerShell\profile.ps1` | Shared profile for PowerShell 7 and Windows PowerShell 5.1. |
+| `PowerShell\profile.ps1` | Profile for PowerShell 7.4 or later. |
 | `PowerShell\profile-completion.ps1` | Tab completion and cache-management commands for interactive sessions. |
 | `PowerShell\profile.d\90-local.ps1.example` | Inactive template. Copy it to `90-local.ps1` in the same folder to enable machine-specific settings. |
-| `WindowsPowerShell\profile.ps1` | Loads the shared profile in 5.1. Use `-SkipLoader` to skip this step. |
 
 The installer also builds `%LOCALAPPDATA%\PowerShellProfile\completions\<tool>.ps1`
 for each supported tool whose completion script builds successfully. Set
@@ -185,7 +179,7 @@ How to run the tests, and what runs on GitHub for each change, is in
 ## Credits
 
 `profile.ps1` is written for this repository, and every function in it was
-tested on Windows 11 with PowerShell 7.7 and 5.1 (see the changelog). The
+tested on Windows 11 with PowerShell 7.7 (see the changelog). The
 *ideas* for which commands to include came from these community profiles and
 references. No code was copied from them; names were changed where the
 original collided with a built-in PowerShell alias.

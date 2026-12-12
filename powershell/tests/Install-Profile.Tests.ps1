@@ -22,13 +22,28 @@ BeforeAll {
 }
 
 Describe 'Install-Profile.ps1' {
+    It 'T24/T25 refuses <File> before running its body in Windows PowerShell' -ForEach @(
+        @{ File = 'Install-Profile.ps1' }
+        @{ File = 'profile.ps1' }
+    ) {
+        $legacy = Get-Command powershell.exe -CommandType Application -ErrorAction SilentlyContinue
+        if (-not $legacy) { Set-ItResult -Skipped -Because 'Windows PowerShell absent'; return }
+        $docs = New-Docs
+        $arguments = if ($File -eq 'Install-Profile.ps1') { @('-DocumentsPath', $docs) }
+        $result = & $legacy.Source -NoProfile -NonInteractive -ExecutionPolicy Bypass -File (Join-Path $Root $File) @arguments 2>&1
+        $LASTEXITCODE | Should -Be 1
+        "$result" | Should -Match '7\.4'
+        "$result" | Should -Not -Match 'ParserError|Unexpected token'
+        @(Get-ChildItem $docs -Force).Count | Should -Be 0
+    }
+
     It 'changes nothing with -WhatIf' {
         $docs = New-Docs
         $null = Install $docs @{ WhatIf = $true }
         @(Get-ChildItem -LiteralPath $docs -Recurse).Count | Should -Be 0
     }
 
-    It 'installs the profile, the loader, and the examples' {
+    It 'installs the profile and the examples' {
         $docs = New-Docs
         $steps = Install $docs
         $target = Join-Path $docs 'PowerShell\profile.ps1'
@@ -36,9 +51,6 @@ Describe 'Install-Profile.ps1' {
         ($steps | Where-Object Item -eq 'profile').Action | Should -Be "installed $Version"
         (Get-FileHash (Join-Path $docs 'PowerShell\profile-completion.ps1')).Hash | Should -Be (Get-FileHash (Join-Path $Root 'profile-completion.ps1')).Hash
         Join-Path $docs 'PowerShell\profile.d\90-local.ps1.example' | Should -Exist
-        $loader = Join-Path $docs 'WindowsPowerShell\profile.ps1'
-        Get-Content $loader -Raw | Should -Match 'Loader written by Install-Profile.ps1'
-        @([IO.File]::ReadAllBytes($loader) | Where-Object { $_ -gt 127 }).Count | Should -Be 0
     }
 
     It 'keeps edited examples when the installer runs again' {
@@ -53,7 +65,7 @@ Describe 'Install-Profile.ps1' {
 
     It 'recovers missing targets from their recorded backups' {
         $docs = New-Docs
-        $paths = 'PowerShell/profile.ps1', 'PowerShell/profile-completion.ps1', 'WindowsPowerShell/profile.ps1'
+        $paths = 'PowerShell/profile.ps1', 'PowerShell/profile-completion.ps1'
         foreach ($relative in $paths) {
             $path = Join-Path $docs $relative
             New-Item -ItemType Directory -Path (Split-Path $path) -Force | Out-Null
@@ -72,7 +84,6 @@ Describe 'Install-Profile.ps1' {
     It 'preserves an edited <Relative> and the rest of the installation' -TestCases @(
         @{ Relative = 'PowerShell/profile.ps1' }
         @{ Relative = 'PowerShell/profile-completion.ps1' }
-        @{ Relative = 'WindowsPowerShell/profile.ps1' }
     ) {
         param($Relative)
         $docs = New-Docs
@@ -84,7 +95,7 @@ Describe 'Install-Profile.ps1' {
         $null = & $Installer -DocumentsPath $docs -Uninstall 3>$null
         $LASTEXITCODE | Should -Be 1
         (Get-FileHash -LiteralPath $edited).Hash | Should -Be $hash
-        foreach ($file in 'PowerShell/profile.ps1', 'PowerShell/profile-completion.ps1', 'WindowsPowerShell/profile.ps1') {
+        foreach ($file in 'PowerShell/profile.ps1', 'PowerShell/profile-completion.ps1') {
             Join-Path $docs $file | Should -Exist
         }
         Remove-Item -LiteralPath $edited
@@ -102,7 +113,6 @@ Describe 'Install-Profile.ps1' {
         $steps = & $Installer -DocumentsPath $docs -Uninstall -WhatIf
         ($steps | Where-Object Item -eq 'profile').Action | Should -Match '^would restore profile\.ps1\.\d{8}-\d{6}\.profile-backup$'
         ($steps | Where-Object Item -eq 'completion script').Action | Should -Be 'would remove'
-        ($steps | Where-Object Item -eq '5.1 loader').Action | Should -Be 'would remove'
         $after = Get-ChildItem -LiteralPath $docs -Recurse -File | ForEach-Object { (Get-FileHash -LiteralPath $_.FullName).Hash }
         $after | Should -Be $before
     }
@@ -111,11 +121,9 @@ Describe 'Install-Profile.ps1' {
         $docs = New-Docs
         $null = Install $docs
         Remove-Item -Path (Join-Path $docs 'PowerShell\profile-install-*.json')
-        Remove-Item -LiteralPath (Join-Path $docs 'WindowsPowerShell\profile.ps1')
         $target = Join-Path $docs 'PowerShell\profile.ps1'
         $steps = & $Installer -DocumentsPath $docs -Uninstall -WarningVariable warned 3>$null
         ($steps | Where-Object Item -eq 'profile').Action | Should -Be 'left alone (no install record)'
-        ($steps | Where-Object Item -eq '5.1 loader').Action | Should -Be 'not installed'
         "$warned" | Should -Match ([regex]::Escape($target))
         $target | Should -Exist
 
@@ -186,7 +194,6 @@ Describe 'Install-Profile.ps1' {
         $null = Install $docs
         $steps = Install $docs
         ($steps | Where-Object Item -eq 'profile').Action | Should -Be "up to date ($Version)"
-        ($steps | Where-Object Item -eq '5.1 loader').Action | Should -Be 'up to date'
         @(Get-ChildItem -LiteralPath $docs -Recurse -Filter *.profile-backup).Count | Should -Be 0
     }
 
@@ -205,8 +212,8 @@ Describe 'Install-Profile.ps1' {
         (Get-FileHash $installed).Hash | Should -Be (Get-FileHash $completionCopy).Hash
         $null = & $Installer -DocumentsPath $docs -Uninstall
         (Get-FileHash $installed).Hash | Should -Be $previousHash
-        $loader = Join-Path $docs 'WindowsPowerShell\profile.ps1'
-        $out = & $Exe -NoProfile -NonInteractive -Command "Import-Module PSReadLine; . '$loader'; (Get-Command Update-ProfileCompletion).Name"
+        $installedProfile = Join-Path $docs 'PowerShell\profile.ps1'
+        $out = & $Exe -NoProfile -NonInteractive -Command "Import-Module PSReadLine; . '$installedProfile'; (Get-Command Update-ProfileCompletion).Name"
         $out | Should -Be 'Update-ProfileCompletion'
     }
 
@@ -225,7 +232,6 @@ Describe 'Install-Profile.ps1' {
         $files = [ordered]@{
             profile    = Join-Path $docs 'PowerShell\profile.ps1'
             completion = Join-Path $docs 'PowerShell\profile-completion.ps1'
-            loader     = Join-Path $docs 'WindowsPowerShell\profile.ps1'
         }
         $known = @{}
         foreach ($name in 'A', 'B') {
@@ -234,7 +240,7 @@ Describe 'Install-Profile.ps1' {
         }
         function Get-Label {
             param([string]$Hash)
-            if (-not $Hash) { 'absent' } elseif ($known.ContainsKey($Hash)) { $known[$Hash] } elseif ($Hash -eq $loaderHash) { 'loader' } else { "unknown $Hash" }
+            if (-not $Hash) { 'absent' } elseif ($known.ContainsKey($Hash)) { $known[$Hash] } else { "unknown $Hash" }
         }
         function Get-InstalledHash {
             $h = [ordered]@{}
@@ -254,10 +260,8 @@ Describe 'Install-Profile.ps1' {
         # 1-2. Install A.
         $null = Install $docs @{ Source = (Join-Path $packages.A 'profile.ps1') }
         $original = Get-InstalledHash
-        $loaderHash = $original.loader
         Get-Label $original.profile | Should -Be 'profile A'
         Get-Label $original.completion | Should -Be 'completion A'
-        $loaderHash | Should -Not -BeNullOrEmpty
         Show-Checkpoint 'A installed'
 
         # 3. Update to B; only the copy of B's profile onto the installed profile fails.
@@ -292,7 +296,7 @@ Describe 'Install-Profile.ps1' {
             $retried = Get-InstalledHash
             Get-Label $retried.profile | Should -Be 'profile B'
             Get-Label $retried.completion | Should -Be 'completion B'
-            $out = & $Exe -NoProfile -NonInteractive -Command "Import-Module PSReadLine; . '$($files.loader)'; (Get-Command Update-ProfileCompletion).Name"
+            $out = & $Exe -NoProfile -NonInteractive -Command "Import-Module PSReadLine; . '$($files.profile)'; (Get-Command Update-ProfileCompletion).Name"
             $out | Should -Be 'Update-ProfileCompletion'
             Show-Checkpoint 'after the retry'
 
@@ -303,7 +307,7 @@ Describe 'Install-Profile.ps1' {
             foreach ($key in $files.Keys) {
                 "$key = $(Get-Label $restored[$key])" | Should -Be "$key = $(Get-Label $original[$key])"
             }
-            $out = & $Exe -NoProfile -NonInteractive -Command "Import-Module PSReadLine; . '$($files.loader)'; (Get-Command Update-ProfileCompletion).Name"
+            $out = & $Exe -NoProfile -NonInteractive -Command "Import-Module PSReadLine; . '$($files.profile)'; (Get-Command Update-ProfileCompletion).Name"
             $out | Should -Be 'Update-ProfileCompletion'
         }
         finally { Remove-Variable -Name InstallProfileFault -Scope Global -ErrorAction SilentlyContinue }
@@ -321,28 +325,8 @@ Describe 'Install-Profile.ps1' {
         $steps = & $Installer -DocumentsPath $docs -Uninstall
         ($steps | Where-Object Item -eq 'profile').Action | Should -Match '^restored profile\.ps1\.\d{8}-\d{6}\.profile-backup$'
         Get-Content -LiteralPath $target | Should -Be '# my old profile'
-        Join-Path $docs 'WindowsPowerShell\profile.ps1' | Should -Not -Exist
         Join-Path $docs 'PowerShell\profile-completion.ps1' | Should -Not -Exist
         Join-Path $docs 'PowerShell\profile.d' | Should -Exist
-    }
-
-    It 'backs up a loader it did not write, and leaves it alone on -Uninstall if it was not replaced' {
-        $docs = New-Docs
-        $loader = Join-Path $docs 'WindowsPowerShell\profile.ps1'
-        New-Item -ItemType Directory -Path (Split-Path $loader) | Out-Null
-        Set-Content -LiteralPath $loader -Value '# my 5.1 profile'
-        $null = Install $docs
-        @(Get-ChildItem (Split-Path $loader) -Filter 'profile.ps1.*.profile-backup').Count | Should -Be 1
-        $null = & $Installer -DocumentsPath $docs -Uninstall
-        Get-Content -LiteralPath $loader | Should -Be '# my 5.1 profile'
-
-        $docs2 = New-Docs
-        $loader2 = Join-Path $docs2 'WindowsPowerShell\profile.ps1'
-        New-Item -ItemType Directory -Path (Split-Path $loader2) | Out-Null
-        Set-Content -LiteralPath $loader2 -Value '# not ours'
-        $steps = & $Installer -DocumentsPath $docs2 -Uninstall 3>$null
-        ($steps | Where-Object Item -eq '5.1 loader').Action | Should -Be 'left alone (no install record)'
-        Get-Content -LiteralPath $loader2 | Should -Be '# not ours'
     }
 
     It 'removes the Mark of the Web from the installed copy' {
@@ -380,23 +364,6 @@ Describe 'Install-Profile.ps1' {
             @(Get-ChildItem -LiteralPath $docs -Recurse -Filter '*.profile-backup').Count | Should -Be 0
             @(Get-ChildItem -LiteralPath $docs -Recurse -Filter 'profile-install-*.json').Count | Should -Be 1
         }
-    }
-
-    It 'skips the loader with -SkipLoader' {
-        $docs = New-Docs
-        $steps = Install $docs @{ SkipLoader = $true }
-        ($steps | Where-Object Item -eq '5.1 loader').Action | Should -Be 'skipped'
-        Join-Path $docs 'WindowsPowerShell\profile.ps1' | Should -Not -Exist
-    }
-
-    It 'the loader finds the PowerShell 7 profile next to it (Windows PowerShell 5.1)' {
-        $docs = New-Docs
-        $null = Install $docs
-        $loader = Join-Path $docs 'WindowsPowerShell\profile.ps1'
-        $ps51 = Join-Path $env:SystemRoot 'System32\WindowsPowerShell\v1.0\powershell.exe'
-        $out = & $ps51 -NoProfile -NonInteractive -Command ". '$loader'; `$ProfileVersion; `$ProfileSource"
-        $out[0] | Should -Be $Version
-        $out[1] | Should -Be (Join-Path $docs 'PowerShell\profile.ps1')
     }
 
     It 'keeps working completions after generator failures and reports the failed tool' {

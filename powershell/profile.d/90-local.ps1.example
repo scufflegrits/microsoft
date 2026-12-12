@@ -5,7 +5,6 @@
 # this file from loading. Use 90-local.ps1 for settings that belong to one
 # machine or are private; it is not tracked in git (only *.example is).
 # Uncomment the settings you want in your copy, then open a new shell.
-# Keep it ASCII-only if Windows PowerShell 5.1 also loads the profile.
 
 # --- Proxy, for tools that read the environment (git, curl.exe, pip, winget) --
 # $env:HTTPS_PROXY = 'http://proxy.example.com:8080'

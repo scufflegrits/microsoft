@@ -2,8 +2,7 @@
     Justification = 'uptime, df, ... are the profile functions under test, not aliases')]
 param()
 <#
-    Pester tests for profile.ps1. Run with Invoke-Tests.ps1 in both
-    Windows PowerShell 5.1 and PowerShell 7 (run-on-vm.sh does both).
+    Pester tests for profile.ps1. Run with Invoke-Tests.ps1 in PowerShell 7.4+.
     Nothing here changes the real profile, history, or completion cache:
     history goes to TestDrive, the cache to $env:PROFILE_COMPLETION_CACHE.
 #>
@@ -57,10 +56,8 @@ AfterAll {
 }
 
 Describe 'Static checks' {
-    It '<_> is ASCII only and parses' -ForEach @('profile.ps1', 'profile-completion.ps1', 'Install-Profile.ps1', 'profile.d\90-local.ps1.example') {
+    It '<_> parses without errors' -ForEach @('profile.ps1', 'profile-completion.ps1', 'Install-Profile.ps1', 'profile.d\90-local.ps1.example') {
         $file = Join-Path (Split-Path -Parent $PSScriptRoot) $_
-        $bytes = [IO.File]::ReadAllBytes($file)
-        @($bytes | Where-Object { $_ -gt 127 }).Count | Should -Be 0
         $errors = $null
         $null = [System.Management.Automation.Language.Parser]::ParseFile($file, [ref]$null, [ref]$errors)
         $errors.Count | Should -Be 0
@@ -398,8 +395,6 @@ Describe 'Names' {
     }
     It 'leaves gl as Get-Location and makes curl the real curl.exe' {
         (Get-Command gl).Definition | Should -Be 'Get-Location'
-        # 5.1's curl alias is AllScope, so this test scope keeps its own copy:
-        # check in a child process where the profile runs at the top level.
         Invoke-Child "Import-Module PSReadLine; . '$ProfilePath'; (Get-Command curl).CommandType" |
             Select-Object -Last 1 | Should -Be 'Application'
         (Get-Command which).Definition | Should -Be 'Get-Command'
@@ -574,8 +569,6 @@ cd sub
         & $part '== off' '== end' | Should -Not -Match 'Directory:'
     }
     It 'rm takes -r, -f, -rf, and -fr, and without them is plain Remove-Item' {
-        # A child process: in 5.1 the built-in rm alias is AllScope, so this
-        # test scope would keep its own copy (as with curl).
         $out = Invoke-Child @"
 Import-Module PSReadLine
 . '$ProfilePath'

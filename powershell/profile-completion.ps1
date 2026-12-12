@@ -1,6 +1,6 @@
 <#
 .SYNOPSIS
-    Adds Tab completion to interactive PowerShell 7 and Windows PowerShell 5.1 sessions.
+    Adds Tab completion to interactive PowerShell 7 sessions.
 
 .DESCRIPTION
     The shared profile.ps1 dot-sources this file from the same directory.
@@ -295,8 +295,7 @@ function Update-ProfileCompletion {
                         if (-not $parseErrors -and $register) {
                             [IO.Directory]::CreateDirectory($dir) | Out-Null
                             $tempFile = Join-Path $dir ([IO.Path]::GetRandomFileName())
-                            # UTF-8 BOM for 5.1. Publish only the complete file.
-                            [IO.File]::WriteAllText($tempFile, $text, [Text.UTF8Encoding]::new($true))
+                            [IO.File]::WriteAllText($tempFile, $text, [Text.UTF8Encoding]::new($false))
                             if ([IO.File]::Exists($file)) {
                                 [IO.File]::Replace($tempFile, $file, [System.Management.Automation.Language.NullString]::Value)
                             }

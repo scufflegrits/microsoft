@@ -1,3 +1,4 @@
+#Requires -Version 7.4
 <#
 .SYNOPSIS
     Annotated PowerShell profile: the Windows equivalent of ~/.profile + ~/.bashrc.
@@ -8,9 +9,6 @@
     Windows Terminal, VS Code) for the current user:
 
         PowerShell 7    Documents\PowerShell\profile.ps1
-        PowerShell 5.1  Documents\WindowsPowerShell\profile.ps1  (small
-                        loader that dot-sources the PowerShell 7 file; see
-                        the guide, section "One profile for 5.1 and 7")
 
     Run  $PROFILE.CurrentUserAllHosts  to see the exact path; OneDrive can
     move the Documents folder.
@@ -25,9 +23,7 @@
               beside this file. For machine-specific settings, copy the
               profile.d\90-local.ps1.example template to profile.d\90-local.ps1.
 
-    Works in Windows PowerShell 5.1 and PowerShell 7. Keep this file pure
-    ASCII: 5.1 reads a script without a byte order mark as the system ANSI
-    code page, so non-ASCII characters can be garbled.
+    Requires PowerShell 7.4 or later on Windows.
 
 .NOTES
     Version and history: see powershell-profile-guide-CHANGELOG.md.
@@ -39,8 +35,7 @@
 # Helper variables below use a $__profile prefix and are removed at the end.
 $__profileTimer = [System.Diagnostics.Stopwatch]::StartNew()
 
-# The file actually running. In 5.1 this is the PowerShell 7 file reached
-# through the loader, not $PROFILE.CurrentUserAllHosts. Kept for Edit-Profile.
+# Edit-Profile opens the file that actually ran.
 $global:ProfileSource = $PSCommandPath
 
 # This file's revision, the same as the guide's front matter. Install-Profile.ps1
@@ -78,7 +73,7 @@ if ((Test-Path -LiteralPath $__profileBin) -and
 # PowerShell runs profiles for "pwsh -Command ..." and "pwsh -File ..." too
 # (bash does not read ~/.bashrc for "bash -c"). The console host imports
 # PSReadLine before the profile runs only when it will show a prompt, so a
-# loaded PSReadLine means "interactive". Checked on PowerShell 7.7 and 5.1.
+# loaded PSReadLine means "interactive". Checked on PowerShell 7.7.
 if (-not (Get-Module -Name PSReadLine)) {
     Remove-Variable -Name __profileTimer, __profileBin -ErrorAction SilentlyContinue
     return   # ends this script only; later profiles still run
@@ -105,13 +100,11 @@ $__profilePsrlOptions = @{
     HistorySearchCursorMovesToEnd = $true
 }
 Set-PSReadLineOption @__profilePsrlOptions
-# PSReadLine 2.0.0 (shipped with 5.1) copies PowerShell's own
-# $MaximumHistoryCount (default 4096) over its option at the first prompt,
-# so set both.
+# Engine history is separate from PSReadLine's saved command history.
 $MaximumHistoryCount = 10000
 
 # History-based prediction (grey inline suggestion) needs PSReadLine 2.1+;
-# 5.1's 2.0.0 has no such parameter. It also throws when the console has no
+# prediction can also throw when the console has no
 # virtual terminal support, so failure is ignored.
 if ($__profilePsrl -ge [version]'2.1.0') {
     try { Set-PSReadLineOption -PredictionSource History }
@@ -129,7 +122,7 @@ Set-PSReadLineKeyHandler -Key Tab -Function MenuComplete
 # bash's HISTCONTROL=ignorespace: a quick way to keep a one-off secret off
 # disk. PSReadLine 2.2+ keeps it for Up-arrow in this session (MemoryOnly)
 # and still applies its built-in filter for lines that look like secrets.
-# 2.0.0 (5.1) only understands true/false, so there it is dropped entirely.
+# 2.0.0 only understands true/false, so there it is dropped entirely.
 if ($__profilePsrl -ge [version]'2.2.0') {
     Set-PSReadLineOption -AddToHistoryHandler {
         param([string]$line)
@@ -146,12 +139,6 @@ else {
 # "alias ll='ls -la'" has no direct equivalent: use a function (2.4).
 Set-Alias -Name which -Value Get-Command
 Set-Alias -Name np -Value notepad.exe
-
-# Windows PowerShell 5.1 aliases curl and wget to Invoke-WebRequest, which
-# hides curl.exe (shipped with Windows). PowerShell 7 removed these aliases.
-if ($PSVersionTable.PSVersion.Major -lt 6) {
-    Remove-Item -Path Alias:curl, Alias:wget -ErrorAction SilentlyContinue
-}
 
 # --- 2.4 Functions (aliases that take arguments) -----------------------------
 # @args passes through whatever was typed after the function name.
@@ -276,7 +263,7 @@ function Edit-Profile {                                # $EDITOR ~/.bashrc
 # No "reload" function: dot-sourcing inside a function loads into that
 # function's scope, which is discarded. Reload by typing:  . $PROFILE.CurrentUserAllHosts
 
-# Names in 2.5-2.8 were checked against the built-in aliases of 5.1 and 7.
+# Names in 2.5-2.8 were checked against the built-in aliases of PowerShell 7.
 # gl, gp, gc, gm, and gcm are built-in READ-ONLY aliases (Get-Location,
 # Get-ItemProperty, Get-Content, Get-Member, Get-Command), and an alias wins
 # over a function of the same name, so the zsh-style git names gl/gp/gc are
@@ -460,8 +447,8 @@ function flushdns {                                    # needs admin
 function hist {                                        # history | grep TEXT  (all sessions)
     # Searches PSReadLine's saved history file, not just this session's
     # Get-History. Plain text match; the last 30 hits, oldest first; hist
-    # lines themselves are left out. 5.1 and 7 share the file
-    # (ConsoleHost_history.txt), so both editions' commands are found.
+    # lines themselves are left out.
+    # ConsoleHost_history.txt includes commands from earlier sessions.
     $file = (Get-PSReadLineOption).HistorySavePath
     if (-not (Test-Path -LiteralPath $file)) { return }
     $text = $args -join ' '
@@ -489,12 +476,7 @@ function gpu { git push @args }
 
 # --- 2.10 Default parameter values -----------------------------------------
 # Like default flags baked into an alias, but for every call of the cmdlet.
-# Key: 'Cmdlet:Parameter'. 5.1 defaults differ from 7: Export-Csv writes a
-# #TYPE line and Out-File writes UTF-16 unless told otherwise.
 $PSDefaultParameterValues['Export-Csv:NoTypeInformation'] = $true
-if ($PSVersionTable.PSVersion.Major -lt 6) {
-    $PSDefaultParameterValues['Out-File:Encoding'] = 'utf8'
-}
 
 # --- 2.11 Prompt (PS1) -----------------------------------------------------
 # (venv) user@host ~\path (branch) 12s 1 job [1]>   with "#" when elevated
@@ -613,7 +595,6 @@ function prompt {
 # and keep them out of version control; see profile.d\90-local.ps1.example.
 # The Extension check matters: on Windows, -Filter *.ps1 also matches
 # *.ps1xml and similar longer extensions.
-# $PSScriptRoot is this file's folder, so 5.1 (through the loader) shares it.
 $__profileDir = Join-Path $PSScriptRoot 'profile.d'
 if (Test-Path -LiteralPath $__profileDir) {
     foreach ($__profileSnippet in Get-ChildItem -LiteralPath $__profileDir -Filter *.ps1 | Where-Object Extension -eq '.ps1' | Sort-Object Name) {

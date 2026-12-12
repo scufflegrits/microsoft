@@ -2,8 +2,8 @@
 Title: PowerShell Profile Guide — .bashrc and .profile for Windows
 Version: r1.4.0
 Updated: 2026-12-11
-Scope: Windows 11, Windows PowerShell 5.1 and PowerShell 7
-Reference build: PowerShell 7.7.1 (Microsoft Store), Windows PowerShell 5.1.26100.10248, PSReadLine 2.4.5 and 2.0.0, Windows 11 24H2 (build 26100), Pester 6.3.0, PSScriptAnalyzer 1.25.0, gh 2.106.1, WSL 3.0.5
+Scope: Windows 11, PowerShell 7.4 or later
+Reference build: PowerShell 7.7.1 (Microsoft Store), PSReadLine 2.4.5, Windows 11 24H2
 Companion: powershell-profile-cheat-sheet, Powershell-Script-Guide, starship-powershell-guide, ms-terminal-json-settings
 Topics: $PROFILE, profile scopes, load order, execution policy, Mark of the Web, environment variables, PATH, PSReadLine, aliases, functions, $PSDefaultParameterValues, prompt, profile.d, startup time, non-interactive sessions, Linux-style commands, git shortcuts, tab completion, Install-Profile.ps1, Pester tests, PSScriptAnalyzer, code signing, AllSigned, symbolic links
 ---
@@ -13,8 +13,7 @@ Topics: $PROFILE, profile scopes, load order, execution policy, Mark of the Web,
 > PowerShell's version of `~/.bashrc` and `~/.profile` is a script named by
 > `$PROFILE`. This guide maps the bash startup files to PowerShell's profile
 > files, explains when each one runs, and walks through `profile.ps1`, the
-> annotated profile beside this guide. That file works in both Windows
-> PowerShell 5.1 and PowerShell 7. For a one-page list of its commands, see
+> annotated profile for PowerShell 7.4 or later. For a command list, see
 > the [cheat sheet](powershell-profile-cheat-sheet.md). Where its ideas came
 > from is in the [README](README.md#credits).
 
@@ -25,7 +24,7 @@ Topics: $PROFILE, profile scopes, load order, execution policy, Mark of the Web,
 - [3. When profiles run (and when they don't)](#3-when-profiles-run-and-when-they-dont)
 - [4. Execution policy and blocked profiles](#4-execution-policy-and-blocked-profiles)
 - [5. Install the profile](#5-install-the-profile)
-- [6. One profile for 5.1 and 7](#6-one-profile-for-51-and-7)
+- [6. Windows PowerShell 5.1](#6-windows-powershell-51)
 - [7. Environment variables and PATH](#7-environment-variables-and-path)
 - [8. PSReadLine: the .inputrc of PowerShell](#8-psreadline-the-inputrc-of-powershell)
 - [9. Aliases and functions](#9-aliases-and-functions)
@@ -82,20 +81,9 @@ CurrentUserAllHosts    : C:\Users\sysadmin\Documents\PowerShell\profile.ps1
 CurrentUserCurrentHost : C:\Users\sysadmin\Documents\PowerShell\Microsoft.PowerShell_profile.ps1
 ```
 
-And Windows PowerShell 5.1 shows:
-
-```text
-AllUsersAllHosts       : C:\Windows\System32\WindowsPowerShell\v1.0\profile.ps1
-AllUsersCurrentHost    : C:\Windows\System32\WindowsPowerShell\v1.0\Microsoft.PowerShell_profile.ps1
-CurrentUserAllHosts    : C:\Users\sysadmin\Documents\WindowsPowerShell\profile.ps1
-CurrentUserCurrentHost : C:\Users\sysadmin\Documents\WindowsPowerShell\Microsoft.PowerShell_profile.ps1
-```
-
 What these paths mean in practice:
 
-- **5.1 and 7 use different folders:** `Documents\WindowsPowerShell` and
-  `Documents\PowerShell`. Neither reads the other's profile. §6 shows how to
-  maintain just one.
+- PowerShell 7 stores your profiles under `Documents\PowerShell`.
 - **The AllUsers paths follow `$PSHOME`.** In a Microsoft Store install,
   `$PSHOME` is inside `C:\Program Files\WindowsApps`, which nobody can write
   to, and the path changes with every update. The MSI and WinGet installs use
@@ -114,8 +102,7 @@ What these paths mean in practice:
 They load from the most general to the most specific (AllUsersAllHosts,
 AllUsersCurrentHost, CurrentUserAllHosts, CurrentUserCurrentHost), so a later
 file can override an earlier one. On the reference VM,
-`Documents\PowerShell\profile.ps1` ran before `Microsoft.PowerShell_profile.ps1`
-in both versions.
+`Documents\PowerShell\profile.ps1` ran before `Microsoft.PowerShell_profile.ps1`.
 
 **This guide's choice:** put everything in **CurrentUserAllHosts**
 (`profile.ps1`), so the console, Windows Terminal, and VS Code all get it,
@@ -137,7 +124,6 @@ pwsh -Command '1'
 pwsh -NonInteractive -Command '2'
 pwsh -File .\t.ps1
 pwsh .\t.ps1
-powershell -Command '1'      # 5.1
 ```
 
 So a scheduled task or a script runner that calls `pwsh -File` without
@@ -158,7 +144,7 @@ if (-not (Get-Module -Name PSReadLine)) {
 
 The console host imports PSReadLine *before* it runs the profiles, but only
 when it will show a prompt. That makes a loaded PSReadLine a dependable sign
-of an interactive session. Measured on the reference VM, in both 5.1 and 7:
+of an interactive session. Measured on the reference VM, in PowerShell 7:
 
 | Started as | PSReadLine loaded during profile |
 | -- | -- |
@@ -192,10 +178,7 @@ Get-ExecutionPolicy -List
 ```
 
 `RemoteSigned` is the usual setting for an admin workstation: local scripts
-run, and downloaded scripts must be signed. Set it once **per edition**,
-because 5.1 and 7 keep separate settings. On the reference VM, 5.1 had
-`CurrentUser = RemoteSigned` and 7 had `LocalMachine = RemoteSigned`, with
-neither visible to the other:
+run, and downloaded scripts must be signed. To set it for your user in PowerShell 7, run
 
 ```powershell
 Set-ExecutionPolicy -ExecutionPolicy RemoteSigned -Scope CurrentUser
@@ -235,24 +218,20 @@ Get-Item $PROFILE.CurrentUserAllHosts -Stream *   # only :$DATA should remain
 
 Some hardened machines (STIG baselines, for example) set `AllSigned`: every
 script, profiles included, must carry a valid signature from a publisher in
-the Trusted Publishers store. From PowerShell 7, sign the shared profile, its completion script, and the 5.1 loader with a
+the Trusted Publishers store. Sign the profile and completion script with a
 code-signing certificate:
 
 ```powershell
 $cert = Get-ChildItem Cert:\CurrentUser\My -CodeSigningCert | Select-Object -First 1
 Set-AuthenticodeSignature -FilePath $PROFILE.CurrentUserAllHosts -Certificate $cert
 Set-AuthenticodeSignature -FilePath (Join-Path (Split-Path $PROFILE.CurrentUserAllHosts) 'profile-completion.ps1') -Certificate $cert
-Set-AuthenticodeSignature -FilePath (Join-Path ([Environment]::GetFolderPath('MyDocuments')) 'WindowsPowerShell\profile.ps1') -Certificate $cert
 Get-AuthenticodeSignature $PROFILE.CurrentUserAllHosts    # Status should be Valid
 ```
 
 Tested on the reference VM with a self-signed code-signing certificate
 trusted in the machine's Root and TrustedPublisher stores:
 
-- **A signed profile loads under `AllSigned`** in both editions. The
-  signature block it adds is plain ASCII, so the file stays 5.1-safe.
-  Checking signatures raised 5.1's `$ProfileLoadMs` from about 120 ms to
-  about 370 ms.
+- **A signed profile loads under `AllSigned`.**
 - **Any edit invalidates the signature.** After appending one line,
   `Get-AuthenticodeSignature` reported `NotSigned` and the profile was refused.
   Re-sign after every edit, including after `Install-Profile.ps1` updates it.
@@ -280,7 +259,7 @@ ______________________________________________________________________
 ## 5. Install the profile
 
 `Install-Profile.ps1`, next to `profile.ps1`, does the whole install and can
-undo it. Run it from a checkout of this folder, in either edition:
+undo it. Run it from a checkout of this folder, in PowerShell 7.4 or later:
 
 ```powershell
 Set-Location C:\path\to\microsoft\powershell
@@ -296,7 +275,6 @@ Item              Action                        Path
 completion script installed                     C:\Users\you\Documents\PowerShell\profile-completion.ps1
 profile           installed r1.4.0              C:\Users\you\Documents\PowerShell\profile.ps1
 profile.d example copied                        C:\Users\you\Documents\PowerShell\profile.d\90-local.ps1.example
-5.1 loader        written                       C:\Users\you\Documents\WindowsPowerShell\profile.ps1
 completion cache  cached: gh, starship, uv
 ```
 
@@ -304,7 +282,7 @@ What it does, in order:
 
 1. **Checks the execution policy** and warns if it would block an unsigned
    profile (§4). It doesn't change the policy: that's your decision.
-1. **Installs `profile-completion.ps1`** beside the shared profile, backing up a different copy and unblocking the installed file.
+1. **Installs `profile-completion.ps1`** beside the profile, backing up a different copy and unblocking the installed file.
 1. **Copies `profile.ps1`** to `$PROFILE.CurrentUserAllHosts` (PowerShell 7),
    after making a dated backup (`profile.ps1.yyyyMMdd-HHmmss.profile-backup`) of any
    different file already there, and removes the Mark of the Web. If either installed script already matches its source, the installer
@@ -312,21 +290,18 @@ What it does, in order:
    a backup. With `-WhatIf`, it reports `would unblock` and leaves the mark in place.
 1. **Copies missing `profile.d\*.example`** next to it (§13). It preserves existing examples, including any notes you added. It never touches a real
    `profile.d\*.ps1`.
-1. **Writes the 5.1 loader** (§6), backing up any other file it replaces.
-   `-SkipLoader` leaves 5.1 alone.
 1. **Builds the completion cache** (§10) by running `Update-ProfileCompletion`
    in a fresh `pwsh -NoProfile` process. `-SkipCompletionCache` skips this.
 
-When only completion changes, the installer also backs up the shared profile
-and its existing managed loader so that rollback restores a working set.
+When only completion changes, the installer also backs up the profile
+so rollback restores a working set.
 
 If copying the files fails partway, for example after the new completion
 script is in place but before the new profile is, the installer moves that
 run's backups back, removes any file the run created, and reports the
 error. The previous installation stays intact, so a retry backs up that
 installation rather than a mix of old and new files, and one `-Uninstall`
-after a successful retry restores it. Steps 2 to 5 (the scripts, the
-examples, and the loader) are covered; examples already copied stay. A
+after a successful retry restores it. Examples already copied stay. A
 failure while building the completion cache comes after the files are in
 place and doesn't undo them.
 
@@ -350,11 +325,10 @@ it brings back an older copy of this profile, not an empty folder.
    the warning says that no install record is left.
 1. Open the files it names. If they are still this project's, delete them:
    `Documents\PowerShell\profile.ps1`,
-   `Documents\PowerShell\profile-completion.ps1`, and
-   `Documents\WindowsPowerShell\profile.ps1` (the 5.1 loader). Your own
+   `Documents\PowerShell\profile-completion.ps1`. Your own
    earlier profile may be in the oldest backup beside them.
 1. Optionally delete the leftovers:
-   - The installer's backups in both folders: `*.profile-backup`. Through
+   - The installer's backups in the profile folder: `*.profile-backup`. Through
      r1.4.0 they ended in `.bak`, with a date, as in
      `profile.ps1.20261211-183615.bak`; `.bak` files without one aren't the
      installer's.
@@ -394,7 +368,7 @@ Copy-Item -LiteralPath $source -Destination $target
 Unblock-File -Path $target
 ```
 
-Then write the 5.1 loader (§6) and, in a new tab, run
+In a new tab, run
 `Update-ProfileCompletion` (§10). To turn the profile off without deleting
 it, rename it, or start a session with `pwsh -NoProfile`.
 
@@ -414,8 +388,6 @@ checkout instead, with one line at the **top** of your own
   *alias* from here still beats your *function* of the same name (§9). For
   `cd`, for example, put `Set-Alias cd Set-Location -Option AllScope -Force`
   below the line to get the built-in one back.
-- **For 5.1**, add the same line to its own profile,
-  `Documents\WindowsPowerShell\profile.ps1`.
 - Machine-only snippets (§13) go in the checkout's `profile.d` folder, where
   Git ignores them.
 - In a new tab, run `Update-ProfileCompletion` once (§10).
@@ -425,55 +397,17 @@ Keep the checkout on a local drive: the files are read each time a tab opens.
 
 ______________________________________________________________________
 
-## 6. One profile for 5.1 and 7
+## 6. Windows PowerShell 5.1
 
-Rather than maintaining two copies, make the 5.1 CurrentUserAllHosts profile
-a short loader that dot-sources the PowerShell 7 file. `Install-Profile.ps1`
-writes this one:
+Windows still includes `powershell.exe` for older administration tools and
+modules. Its user profiles live in `Documents\WindowsPowerShell`. It uses
+different execution policy settings and aliases such as `curl` for
+`Invoke-WebRequest`.
 
-```powershell
-# Loader written by Install-Profile.ps1: Windows PowerShell 5.1 uses the
-# PowerShell 7 profile. See powershell-profile-guide.md, section 6.
-$__profileShared = Join-Path (Split-Path -Parent $PSScriptRoot) 'PowerShell\profile.ps1'
-if (Test-Path -LiteralPath $__profileShared) { . $__profileShared }
-Remove-Variable -Name __profileShared -ErrorAction SilentlyContinue
-```
-
-`$PSScriptRoot` is the loader's own folder (`Documents\WindowsPowerShell`),
-so its parent is whatever Documents folder the loader is in. That includes a
-OneDrive-redirected one, so it never has to look the path up. (Hard-coding
-`"$HOME\Documents"` would break under OneDrive.) The installer records the hash of the loader it writes for uninstall.
-
-To create it by hand, in either edition:
-
-```powershell
-$loader = Join-Path ([Environment]::GetFolderPath('MyDocuments')) 'WindowsPowerShell\profile.ps1'
-New-Item -ItemType Directory -Force -Path (Split-Path -Parent $loader) | Out-Null
-Set-Content -LiteralPath $loader -Encoding ascii -Value @'
-# Loader written by Install-Profile.ps1: Windows PowerShell 5.1 uses the
-# PowerShell 7 profile. See powershell-profile-guide.md, section 6.
-$__profileShared = Join-Path (Split-Path -Parent $PSScriptRoot) 'PowerShell\profile.ps1'
-if (Test-Path -LiteralPath $__profileShared) { . $__profileShared }
-Remove-Variable -Name __profileShared -ErrorAction SilentlyContinue
-'@
-```
-
-For the shared file to work in both editions, it has to follow some rules.
-`profile.ps1` already does:
-
-- **5.1 syntax only.** No `??`, `?:`, `&&`/`||` pipeline chains, or
-  `-Parallel`.
-- **Check the version before using features from only one edition**
-  (`$PSVersionTable.PSVersion.Major -lt 6`, or the PSReadLine version in §8).
-- **Use only ASCII characters.** 5.1 reads a script that has no byte order
-  mark in the system ANSI code page, so an em dash or `✓` in a string can come
-  out garbled. Find any non-ASCII lines with
-  `Select-String -Path $PROFILE.CurrentUserAllHosts -Pattern '[^\x00-\x7F]'`.
-- **Use `$PSCommandPath` / `$PSScriptRoot` to find files next to the
-  profile.** Through the loader, `$PROFILE.CurrentUserAllHosts` in 5.1 points
-  to the loader, not to the file that is actually running. That's why
-  `Edit-Profile` opens `$ProfileSource` (set from `$PSCommandPath`) and
-  `profile.d` is found relative to `$PSScriptRoot`.
+Run `pwsh.exe` for this profile. If an older installation left a loader in
+`Documents\WindowsPowerShell\profile.ps1`, check its contents and remove
+it only if it is the loader this project installed. The last release for
+5.1 is `profile-r1.4.0`.
 
 ______________________________________________________________________
 
@@ -488,7 +422,7 @@ $env:EDITOR = 'code --wait'
 ```
 
 `Edit-Profile` passes the configured options to the editor and appends the
-shared profile path as one argument. Quote an executable path containing
+profile path as one argument. Quote an executable path containing
 spaces when supplying options, for example `'"C:\Program Files\MyEditor\editor.exe" --wait'`.
 
 The `profile.ps1` PATH block adds `$HOME\bin` at the front, but only if the
@@ -552,7 +486,7 @@ Set-PSReadLineKeyHandler -Key Tab       -Function MenuComplete
 
 History is saved across sessions in `(Get-PSReadLineOption).HistorySavePath`,
 one file per host, like `~/.bash_history`. The file is named after the host
-(`ConsoleHost_history.txt`), not the edition, so 5.1 and 7 share it. Since 2.2, PSReadLine leaves out of
+(`ConsoleHost_history.txt`). Since 2.2, PSReadLine leaves out of
 that file any line that looks like it holds a secret (`password`, `token`,
 `apikey`, `-AsPlainText`, and so on).
 
@@ -568,23 +502,15 @@ keep a one-off secret off disk:
 
 With PSReadLine 2.2 and later (PowerShell 7), the line stays in this
 session's memory, so Up-arrow still finds it until you close the tab, and
-PSReadLine's built-in secret filter still applies to every other line. 5.1's
-PSReadLine 2.0.0 can only keep or drop a line, so there the line is dropped
-completely. Both behaviors were checked by calling the installed
-`AddToHistoryHandler` on the reference VM.
+PSReadLine's built-in secret filter still applies to every other line.
+Older versions can only keep or drop a line, so the profile drops it.
 
-### Version differences found on the reference VM
-
-|  | 5.1 | 7.7 |
-| -- | -- | -- |
-| PSReadLine loaded | 2.0.0 (built in) | 2.4.5 (built in) |
-| `-PredictionSource History` | Fails: `A parameter cannot be found that matches parameter name 'PredictionSource'` | Works. Throws when output is redirected or the console has no VT support. |
-| `-MaximumHistoryCount 10000` | Reset to 4096 at the first prompt unless `$MaximumHistoryCount = 10000` is also set | Works |
-
-`profile.ps1` handles all three: it sets the history count both ways, and
-turns on prediction only for PSReadLine 2.1 or later, inside `try`. You can
-also run `Install-Module PSReadLine -Scope CurrentUser` from 5.1 to get the
-current PSReadLine there, which removes the first two differences.
+The reference shell loaded PSReadLine 2.4.5. A separate PowerShell 7.4.22
+installation loaded 2.3.6. The profile checks the loaded version because
+a user-installed module can override the bundled one. History prediction
+requires 2.1 or later and can fail if output is redirected or the console
+lacks virtual terminal support. The profile handles that failure. Engine
+history and PSReadLine history each have a limit of 10,000 entries.
 
 To list every key binding: `Get-PSReadLineKeyHandler`. Pressing Ctrl+Alt+? in
 the console also shows the bindings.
@@ -634,12 +560,12 @@ PowerShell decides which command a name runs in this order: **alias, then
 function, then cmdlet, then external program**. A function with the same name
 as a built-in alias is never called, and you get no warning. Many shared
 profiles copy the zsh git shortcuts `gl`, `gp`, and `gc` and hit exactly
-this: on both editions they are built-in **ReadOnly** aliases. Built-in
+this: they are built-in **ReadOnly** aliases. Built-in
 aliases that matter here, checked on the reference VM:
 
 | Name | Built-in meaning | Options |
 | -- | -- | -- |
-| `gl` | `Get-Location` | ReadOnly (5.1 also AllScope) |
+| `gl` | `Get-Location` | ReadOnly |
 | `gp` | `Get-ItemProperty` | ReadOnly |
 | `gc` | `Get-Content` | ReadOnly |
 | `gm` | `Get-Member` | ReadOnly |
@@ -650,7 +576,7 @@ aliases that matter here, checked on the reference VM:
 | `sudo` | `C:\WINDOWS\system32\sudo.exe` (Windows 11 24H2 Sudo for Windows) | Application |
 
 Before adding a name, check it with `Get-Command <name>` in
-`pwsh -NoProfile` **and** `powershell -NoProfile`. You *can* remove a
+`pwsh -NoProfile`. You *can* remove a
 ReadOnly alias (`Remove-Item Alias:gl -Force`), but scripts and habits that
 expect `gl` to mean `Get-Location` will break. `profile.ps1` uses
 `glog`, `gpl`, and `gpu` instead.
@@ -660,7 +586,7 @@ expect `gl` to mean `Get-Location` will break. `profile.ps1` uses
 In bash, `cd() { builtin cd "$@" && ls; }` lists each folder you enter.
 `profile.ps1` does the same: `cd` runs `Enter-Location`, which calls
 `Set-Location` and then lists the new folder. `cd` is a built-in alias with
-the AllScope option but not ReadOnly, so on both editions it can be pointed
+the AllScope option but not ReadOnly, so it can be pointed
 at a function (`Set-Alias cd Enter-Location -Option AllScope -Force`).
 `Set-Location` and its other alias, `sl`, are unchanged. `..` and `...`
 list the folder they reach in the same way. All three share
@@ -675,7 +601,7 @@ list the folder they reach in the same way. All three share
   the location.
 - `cd -LiteralPath`, `cd -PassThru`, and `Get-Item folder | cd` work as with
   `Set-Location`. `cd` with no argument does what `Set-Location` does: home
-  in PowerShell 7, nothing in 5.1.
+  in PowerShell 7.
 - In a folder with thousands of files the listing scrolls the screen. Set
   `$ProfileCdList = $false` (for example, in `profile.d\90-local.ps1`) to
   turn it off.
@@ -706,12 +632,8 @@ folders, and changes to it. A new folder is empty, so it lists nothing.
   (through UAC). It's separate from `sudo`, which runs one command elevated
   if Sudo for Windows is enabled in Settings.
 - **`hist`** searches the saved history file, so it finds commands from
-  every past session of both editions. `Get-History` (`h`) only sees the
+  every past session using the same history file. `Get-History` (`h`) only sees the
   current session.
-- **Git shortcuts in 5.1, when redirected:** with `2>&1` or in a captured
-  job, Windows PowerShell 5.1 wraps git's stderr messages (such as
-  "Switched to a new branch") in red `NativeCommandError` records. At the
-  prompt they print normally. PowerShell 7 doesn't do this.
 
 Built-in aliases that surprise people coming from bash:
 
@@ -728,12 +650,7 @@ Built-in aliases that surprise people coming from bash:
   and pipeline input work as with `Remove-Item`. `del`, `ri`, `erase`, `rd`,
   and `rmdir` are unchanged. A script run in the session that uses `rm` with
   another `Remove-Item` parameter, such as `-Stream`, needs `Remove-Item`.
-- In **5.1**, `curl` and `wget` are aliases for `Invoke-WebRequest`. They hide
-  `curl.exe`, which ships with Windows. `profile.ps1` removes those two
-  aliases in 5.1. PowerShell 7 has no such aliases, and `Get-Command curl`
-  returns `C:\WINDOWS\system32\curl.exe` in both editions once the profile
-  has loaded.
-- `sc` is `Set-Content` in 5.1, not `sc.exe`. Type `sc.exe` to be safe.
+- `curl` runs the Windows executable. Use `Invoke-WebRequest` for the cmdlet.
 
 There's no function to reload the profile. Dot-sourcing inside a function
 loads everything into that function's scope, which is thrown away when the
@@ -794,8 +711,7 @@ for the jump host, but after options that take a file or number (`-i`, `-F`,
 ### Cached completion scripts
 
 Many tools print a PowerShell completion script (`gh completion -s powershell`). The usual advice, `gh completion -s powershell | Out-String | Invoke-Expression` in the profile, starts the tool on **every** new tab. And
-some scripts are large: on the reference VM, `uv`'s is 750 KB and takes 110 ms
-(5.1) to 200 ms (7) just to load.
+some scripts are large. On the reference VM, `uv`'s is 750 KB and takes 200 ms to load.
 
 `profile.ps1` does it in two steps instead:
 
@@ -849,16 +765,7 @@ Things found while building this, all on the reference VM:
   and later no longer use for completion. The profile instead talks to pip
   the way pip's bash completion does (`PIP_AUTO_COMPLETE`), so it isn't in
   the cached list.
-- **Generated scripts can define helpers that 5.1 then can't find.** gh's
-  script defines `__gh_debug` and a `filter` at its top level. Loaded from
-  inside a completer, these weren't visible to gh's completer on the second
-  Tab in 5.1. `Update-ProfileCompletion` therefore rewrites top-level
-  `function`/`filter` definitions as `global:` when it saves a script.
-- **`$ErrorActionPreference = 'Stop'` breaks gh's completion in 5.1.** gh
-  writes a status line to stderr during completion. Under `Stop`, 5.1 turns
-  that line into a terminating error inside gh's completer, and you get no
-  completions. The console default, `Continue`, works. If you set `Stop`
-  globally in a snippet, expect this.
+- The cache generator gives top-level functions and filters global scope so they remain available on subsequent Tab presses.
 - **cobra-based tools (gh, kubectl, helm, docker) add a space after each
   completed word**, as bash does. That's their design, not a bug.
 - **Under `AllSigned`** the cached files (generated, unsigned) are refused on
@@ -886,12 +793,9 @@ cmdlet runs. The key is `'Cmdlet:Parameter'`, and wildcards are allowed:
 
 ```powershell
 $PSDefaultParameterValues['Export-Csv:NoTypeInformation'] = $true
-$PSDefaultParameterValues['Out-File:Encoding'] = 'utf8'          # 5.1 only
 ```
 
-These two bring 5.1 closer to 7. By default, 5.1's `Export-Csv` writes a
-`#TYPE` first line and `Out-File` (and `>`) writes UTF-16. In 5.1, `utf8`
-means UTF-8 *with* a BOM; in 7 it means no BOM. To see what is set:
+PowerShell 7 already omits the type header by default. Inspect the active options with
 `$PSDefaultParameterValues`. To turn the defaults off for one session:
 `$PSDefaultParameterValues['Disabled'] = $true`.
 
@@ -967,7 +871,7 @@ each parent, and follows the `gitdir:` line of a `.git` file in a worktree
 or submodule. It shows only the branch. Starship's dirty and ahead/behind
 markers need `git status`, which is slow in large repositories. On the
 reference VM, the whole prompt takes about 2.5 ms per render in PowerShell 7
-and 5 ms in 5.1 three folders deep in a repository, and 2 to 3 ms
+three folders deep in a repository, and 2 to 3 ms
 outside one. A virtual environment and a path depth add less than 0.5 ms.
 
 Two limits:
@@ -986,7 +890,7 @@ Two traps:
   returned string does, so the function must return something (here `'> '`).
 
 This is the profile's own prompt and doesn't need Starship or any other
-tool: it works the same in 5.1, 7, and VS Code. A prompt engine set up in a
+tool: it works the same in PowerShell 7 and VS Code. A prompt engine set up in a
 later file, such as Starship in `Microsoft.PowerShell_profile.ps1`, replaces
 the whole function, including the folder report to Windows Terminal above.
 
@@ -1008,8 +912,8 @@ Documents\PowerShell\
 
 Use it for machine-specific values (proxy settings, a work-only module), and
 for anything you'd rather not commit. Snippets only run in interactive
-sessions, because they load in Part 2. Through the §6 loader, 5.1 reads the
-same folder. If a snippet contains a syntax error or throws a terminating
+sessions, because they load in Part 2. If a snippet contains a syntax
+error or throws a terminating
 error, the profile warns with its filename and continues with the next snippet.
 Any changes the snippet made before it failed stay in the session. To stop
 on the first such error, set `$ProfileFailFast = $true` before loading the
@@ -1038,17 +942,16 @@ $ProfileLoadMs
 ```
 
 For r1.3.0 on the reference VM, interactive sessions over `ssh -tt`
-recorded **191–232 ms** in PowerShell 7.7.1 and **248–269 ms** in Windows
-PowerShell 5.1 (three new sessions each, three cached completion tools).
+recorded **191–232 ms** in PowerShell 7.7.1 (three sessions with three cached tools).
 
 Numbers like these depend on the machine and on how the session starts, so
 compare versions in the same kind of session. Dot-sourcing each version into
 a fresh `-NoProfile` session, five runs each, gave these medians:
 
-| Profile version | PowerShell 7 | Windows PowerShell 5.1 |
-| -- | --: | --: |
-| r1.2.0 as first committed | 141 ms | 259 ms |
-| r1.3.0 | 150 ms | 277 ms |
+| Profile version | PowerShell 7 |
+| -- | --: |
+| r1.2.0 as first committed | 141 ms |
+| r1.3.0 | 150 ms |
 
 The prompt additions in r1.3.0 cost about 6 ms of that; runs vary by 10 to
 20 ms. In r1.2.0, timing each section showed PSReadLine's own setup
@@ -1066,8 +969,7 @@ Measure-Command { pwsh -NoExit -Command exit }   | Select-Object TotalMillisecon
 `-NoExit` is included because Part 2 runs only when PSReadLine loads (§3).
 The difference includes loading PSReadLine and both profile files. Run both
 a few times in the terminal you use: inside an SSH session on the reference
-VM the medians were 497 ms and 973 ms in PowerShell 7 (412 ms and 957 ms in
-5.1), while a local Windows Terminal tab is typically faster.
+VM the medians were 497 ms and 973 ms in PowerShell 7.
 Common reasons for a slow profile:
 
 - `Import-Module` of large modules (Az, Microsoft.Graph). Leave them out.
@@ -1110,7 +1012,7 @@ New-Item -ItemType SymbolicLink -Path (Join-Path (Split-Path $PROFILE.CurrentUse
 ```
 
 A file checked out by git has no Mark of the Web, so `RemoteSigned` accepts
-it. Tested on the reference VM (elevated session), in both editions:
+it. Tested on the reference VM (elevated session), in PowerShell 7:
 
 - `$ProfileSource` and `$PSScriptRoot` are the **link's** path, not the
   target's. `profile.d` is therefore read from `Documents\PowerShell\profile.d`,
@@ -1127,13 +1029,11 @@ ______________________________________________________________________
 
 ## 16. Test the profile
 
-`tests\` holds a Pester test suite for the shared profile, its completion
-script, and the installer. Run it after every change, in
-**both** editions:
+`tests\` holds a Pester test suite for the profile, its completion
+script, and the installer. Run it after every change with PowerShell 7.4 or later.
 
 ```powershell
 pwsh -NoProfile -File .\tests\Invoke-Tests.ps1
-powershell -NoProfile -File .\tests\Invoke-Tests.ps1
 ```
 
 The same script runs the tests everywhere. A separate, quick check covers the
@@ -1193,10 +1093,10 @@ flowchart TB
     START_PUSH_01["Push to main<br/>or pull request"]
 
     %% 2. What runs it. Untitled groups would add nothing: labels name the files.
-    RUN_VM_01["run-on-vm.sh<br/>both editions over SSH"]
-    RUN_WINDOWS_01["powershell-tests.yml<br/>both editions on GitHub"]
+    RUN_VM_01["run-on-vm.sh<br/>PowerShell 7 over SSH"]
+    RUN_WINDOWS_01["powershell-tests.yml<br/>PowerShell 7 on GitHub"]
     RUN_REPO_01["repository-checks.yml<br/>Linux, on GitHub"]
-    RUN_TESTS_01["Invoke-Tests.ps1<br/>one edition per run"]
+    RUN_TESTS_01["Invoke-Tests.ps1<br/>PowerShell 7"]
 
     %% 3. The checks, and what each one reads.
     CHECK_PESTER_01["Pester<br/>profile and installer tests"]
@@ -1242,11 +1142,11 @@ that run it, and green boxes are the checks, each with what it covers.
 
 | File | What it checks |
 | -- | -- |
-| `tests\Profile.Tests.ps1` | ASCII-only and parse checks; prompt path abbreviation and depth, the space that stops `~>` and similar ligatures, virtual environment, Git branch (repository, worktree, detached HEAD), duration, running jobs, exit code, and the Windows Terminal folder report; `$ProfileVersion` equals the guide's `Version` and the changelog's top entry; the Part 1/Part 2 split in a fresh `-NoProfile` process; PSReadLine options and the history handler; every function name resolves and clashes with no built-in alias; each command's behavior in a scratch folder and git repository; `cd`, `..`, and `...` listing only when typed at the prompt, in a child process; `rm` with `-rf`, `-fr`, `-r -f`, `-r -fo`, `-WhatIf`, pipeline input, and plain `Remove-Item` behavior without flags, in a child process; every completer through `TabExpansion2`; `Update-ProfileCompletion` and the stand-in, for each installed tool; one refused attempt per session for an unsigned cached script under `AllSigned` |
-| `tests\Install-Profile.Tests.ps1` | `-WhatIf` changes nothing; install, re-run (idempotent), backup and `-Uninstall` restore, a foreign loader, Mark of the Web removal, `-SkipLoader`, the loader working in real 5.1, building the completion cache, rollback after a completion-only update, rollback after a failed update and a retry, and preservation of working completions after a failed refresh |
+| `tests\Profile.Tests.ps1` | Parse checks; prompt path abbreviation and depth, the space that stops `~>` and similar ligatures, virtual environment, Git branch (repository, worktree, detached HEAD), duration, running jobs, exit code, and the Windows Terminal folder report; `$ProfileVersion` equals the guide's `Version` and the changelog's top entry; the Part 1/Part 2 split in a fresh `-NoProfile` process; PSReadLine options and the history handler; every function name resolves and clashes with no built-in alias; each command's behavior in a scratch folder and git repository; `cd`, `..`, and `...` listing only when typed at the prompt, in a child process; `rm` with `-rf`, `-fr`, `-r -f`, `-r -fo`, `-WhatIf`, pipeline input, and plain `Remove-Item` behavior without flags, in a child process; every completer through `TabExpansion2`; `Update-ProfileCompletion` and the stand-in, for each installed tool; one refused attempt per session for an unsigned cached script under `AllSigned` |
+| `tests\Install-Profile.Tests.ps1` | `-WhatIf` changes nothing; install, re-run (idempotent), backup and `-Uninstall` restore, Mark of the Web removal, minimum version enforcement, building the completion cache, rollback after a completion-only update, rollback after a failed update and a retry, and preservation of working completions after a failed refresh |
 | `tests\Invoke-Tests.ps1` | Runs both with Pester, then PSScriptAnalyzer over the scripts. The exit code is the number of failures plus findings, capped at 255. A Pester run that returns no result counts as a failure. `-ReportPath` also writes a JUnit XML report |
 | `tests\PSScriptAnalyzerSettings.psd1` | The analyzer rules that are excluded, each with its reason |
-| `tests\run-on-vm.sh` | From Linux: copies this folder to a Windows machine over SSH, runs `Invoke-Tests.ps1` in both editions, cleans up |
+| `tests\run-on-vm.sh` | From Linux: copies this folder to a Windows machine over SSH, runs `Invoke-Tests.ps1` in PowerShell 7, cleans up |
 
 You can run `.\tests\Invoke-Tests.ps1` from your own prompt: in an
 interactive session it starts a fresh `-NoProfile` process, so the tests don't
@@ -1266,16 +1166,13 @@ for quoted editor and profile paths.
 
 **Requirements:** Pester 5 or later and PSScriptAnalyzer. If PSScriptAnalyzer
 is missing, the runner warns and skips linting; with `-RequireAnalyzer`, which
-CI and `run-on-vm.sh` use, that counts as a failure. Windows PowerShell
-5.1 ships Pester 3.4, which is too old. Install both once, elevated, into the
-folder both editions read:
+CI and `run-on-vm.sh` use, that counts as a failure. Install both from an elevated prompt.
 
 ```powershell
-Save-PSResource -Name Pester, PSScriptAnalyzer -Path 'C:\Program Files\WindowsPowerShell\Modules' -TrustRepository
+Save-PSResource -Name Pester, PSScriptAnalyzer -Path 'C:\Program Files\PowerShell\Modules' -TrustRepository
 ```
 
 On the reference VM this installed Pester 6.3.0 and PSScriptAnalyzer 1.25.0.
-Both load in 5.1 and 7.
 
 From a Linux machine with SSH access to the Windows one:
 
@@ -1285,16 +1182,15 @@ PROFILE_TEST_VM=user@win11 tests/run-on-vm.sh Detailed   # every test name
 ```
 
 `PROFILE_TEST_SSH_OPTS` passes extra `ssh`/`scp` options (key file, known
-hosts file). The script exits 0 only if both editions pass.
+hosts file). The script exits 0 only if PowerShell 7 passes.
 
 ### Continuous integration
 
 Every push and pull request that changes `powershell\` also runs the suite on
-a GitHub-hosted Windows runner, once in PowerShell 7 and once in Windows
-PowerShell 5.1
+a GitHub-hosted Windows runner using PowerShell 7
 ([`.github/workflows/powershell-tests.yml`](../.github/workflows/powershell-tests.yml)).
 It installs the same Pester and PSScriptAnalyzer versions as the reference
-VM and keeps each edition's JUnit report (see Test reports below) as a run
+VM and keeps the JUnit report (see Test reports below) as a run
 artifact. The runner's PowerShell 7 can be a different minor version from
 the VM's, which is useful extra coverage.
 
@@ -1323,15 +1219,14 @@ directory:
 pwsh -NoProfile -File .\tests\Invoke-Tests.ps1 -ReportPath '.\reports\pwsh.xml'
 ```
 
-From Linux, give the harness a local folder. It receives `pwsh.xml` for
-PowerShell 7 and `powershell.xml` for Windows PowerShell 5.1:
+From Linux, give the harness a local folder for `pwsh.xml`.
 
 ```bash
 PROFILE_TEST_VM=user@win11 PROFILE_TEST_REPORT_DIR='./private/test reports/run-01' tests/run-on-vm.sh Detailed
 ```
 
 Reports are optional; without the option nothing changes. The harness
-deletes earlier `pwsh.xml` and `powershell.xml` in the folder first, and
+deletes earlier `pwsh.xml` in the folder first, and
 downloads each report to a temporary file before renaming it, so a file
 under the final name always comes from this run. A report that can't be
 written or downloaded counts as a failure, and the harness names the
@@ -1359,8 +1254,7 @@ The XML totals don't match the console summary one for one (Pester 6.3.0):
 Two lessons from writing the suite:
 
 - **Don't set `$ErrorActionPreference = 'Stop'` script-wide in a test
-  runner** that exercises completers: in 5.1 it changes how gh's completer
-  behaves (§10).
+  runner** that exercises completers. Test with the same defaults as a console.
 - **On an array, `.Address` is a method.** `(ipa).Address` returned .NET's
   `Array.Address()` instead of each row's `Address` property. Use
   `ipa | ForEach-Object Address`. Member enumeration loses to the array's own
@@ -1370,12 +1264,10 @@ ______________________________________________________________________
 
 ## 17. Verify the setup
 
-In a new Windows Terminal tab (PowerShell 7), and again in Windows PowerShell
-5.1 if you installed the loader:
+Check the following in a new PowerShell 7 tab.
 
 - [ ] `Test-Path $PROFILE.CurrentUserAllHosts` returns `True`.
-- [ ] `$ProfileSource` names the PowerShell 7 `profile.ps1`, in both
-  editions.
+- [ ] `$ProfileSource` names the PowerShell 7 `profile.ps1`.
 - [ ] `$ProfileLoadMs` is set (Part 2 ran) and is a reasonable number.
 - [ ] `Get-Command ll, mkcd, mcd, cd, touch, which, Edit-Profile` lists all seven, with `cd` pointing to `Enter-Location`.
 - [ ] `Get-Command grep, df, ports, hist, glog` shows all five as
@@ -1399,9 +1291,9 @@ In a new Windows Terminal tab (PowerShell 7), and again in Windows PowerShell
   subcommands. If a tool reports `failed`, its last working cache is preserved.
 - [ ] ` echo test` (with a leading space) doesn't appear at the end of
   `(Get-PSReadLineOption).HistorySavePath`.
-- [ ] `.\tests\Invoke-Tests.ps1` passes in both editions (§16).
+- [ ] `.\tests\Invoke-Tests.ps1` passes in PowerShell 7 (§16).
 
-Results on the reference VM (both editions, through a real terminal over
+Results on the reference VM (interactive sessions over
 SSH, and the full test suite) are in the changelog.
 
 ______________________________________________________________________
@@ -1413,8 +1305,6 @@ ______________________________________________________________________
 | `profile.ps1 cannot be loaded because running scripts is disabled` | Execution policy is `Restricted` for this edition | `Set-ExecutionPolicy RemoteSigned -Scope CurrentUser` in *this* edition (§4). |
 | `profile.ps1 cannot be loaded ... is not digitally signed` | The file has the Mark of the Web | `Unblock-File $PROFILE.CurrentUserAllHosts` (§4). |
 | Profile works in Terminal but not in VS Code, or the reverse | The setting is in a CurrentHost file | Move it to `profile.ps1` (CurrentUserAllHosts) (§2). |
-| Profile works in 7 but not 5.1 | Different folder, or the 5.1 loader is missing | Check `$PROFILE.CurrentUserAllHosts` in 5.1, then add the loader (§6). |
-| Garbled characters or parse errors only in 5.1 | Non-ASCII text in a BOM-less file | Remove the non-ASCII characters, or save the file as UTF-8 with BOM (§6). |
 | A script or scheduled task behaves differently from the console | It runs your profile | Add `-NoProfile` to the command line; keep output out of Part 1 (§3). |
 | `ll -Recurse` errors with "not recognized" | `ll` was defined with `Set-Alias` and arguments | Make it a function with `@args` (§9). |
 | Prompt isn't `user@HOST ~\path>` | A prompt engine (Starship, Oh My Posh) set up in `Microsoft.PowerShell_profile.ps1`, which loads last | Remove its line from that file and open a new tab (§12). |
@@ -1425,7 +1315,6 @@ ______________________________________________________________________
 | `ssh <Tab>` offers files, not hosts | No `~/.ssh/config`, or only `Host *` patterns in it | `Get-SshConfigHost` shows what was found (§10). |
 | `gh <Tab>` (or kubectl, uv...) offers files | Not cached yet | Run `Update-ProfileCompletion`, then open a new tab (§10). |
 | `gh <Tab>` offers files, and `Get-ExecutionPolicy` says `AllSigned` | The cached script is unsigned, so it's refused | Expected. Refreshing the cache doesn't help (§4). |
-| `gh <Tab>` works in 7 but not in 5.1 | `$ErrorActionPreference = 'Stop'` set somewhere | Leave it at `Continue` in interactive sessions (§10). |
 | PowerShell 7 errors about format or type files under `AllSigned` | The Microsoft Store build of PowerShell 7 | Use the MSI or WinGet build on `AllSigned` machines (§4). |
 | Profile refused after editing under `AllSigned` | The edit invalidated the signature | Sign it again with `Set-AuthenticodeSignature` (§4). |
 

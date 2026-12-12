@@ -1,6 +1,6 @@
 ---
 Title: Changelog — PowerShell Profile Guide
-Updated: 2026-12-11
+Updated: 2026-12-12
 Companion: powershell-profile-guide
 ---
 
@@ -12,6 +12,11 @@ Each entry says what changed, the evidence, and what was not verified. Sources
 are collected in [References](#references).
 
 ## Unreleased
+
+- The profile and installer now require PowerShell 7.4 or later. If upgrading
+  from r1.4.0, remove `Documents\WindowsPowerShell\profile.ps1` only if it
+  is this project's loader. Otherwise it would try to load the new profile
+  in Windows PowerShell 5.1.
 
 - **Backups end in `.profile-backup`**, not `.bak`, so they can't be confused
   with other programs' files. Existing `.bak` backups keep their names, and

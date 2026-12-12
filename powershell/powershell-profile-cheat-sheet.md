@@ -2,7 +2,7 @@
 Title: PowerShell Profile Cheat Sheet
 Version: r1.3.0
 Updated: 2026-12-11
-Reference build: PowerShell 7.7.1 and Windows PowerShell 5.1.26100, Windows 11 24H2 (build 26100)
+Reference build: PowerShell 7.7.1, Windows 11 24H2 (build 26100)
 Scope: Install, commands, keys, and everyday tasks for the annotated profile.ps1 in this folder
 Companion: powershell-profile-guide
 Topics: PowerShell profile, Install-Profile.ps1, aliases, functions, grep, git shortcuts, tab completion, PSReadLine keys, history, tests, troubleshooting
@@ -14,7 +14,7 @@ Topics: PowerShell profile, Install-Profile.ps1, aliases, functions, grep, git s
 > each piece works the way it does, see the
 > [PowerShell Profile Guide](powershell-profile-guide.md). For where the
 > ideas came from, see the [README](README.md#credits). Every command
-> below works in both PowerShell 7 and Windows PowerShell 5.1.
+> below assumes PowerShell 7.4 or later.
 
 ## Contents
 
@@ -34,7 +34,7 @@ ______________________________________________________________________
 
 ## Install
 
-From a checkout of this folder, in PowerShell 7 or 5.1:
+From a checkout of this folder, in PowerShell 7.4 or later:
 
 ```powershell
 Set-ExecutionPolicy RemoteSigned -Scope CurrentUser   # once per edition, if scripts are blocked
@@ -44,7 +44,7 @@ Set-ExecutionPolicy RemoteSigned -Scope CurrentUser   # once per edition, if scr
 ```
 
 The installer backs up existing scripts as needed, installs the shared profile
-and completion script, copies the local-settings example, writes the 5.1 loader,
+and completion script, copies the local-settings example,
 and builds the completion cache. For a ZIP download, run
 `Get-ChildItem -Recurse | Unblock-File` in the extracted folder first.
 `-Uninstall` goes back one step at a time; to remove everything, see
@@ -53,9 +53,7 @@ To keep a profile you already have, load this one from it instead
 ([how](powershell-profile-guide.md#keeping-your-own-profile)).
 
 In a new tab, `$PROFILE.CurrentUserAllHosts` names this edition's startup
-file. PowerShell 7 uses `Documents\PowerShell\profile.ps1`. Windows
-PowerShell 5.1 uses `Documents\WindowsPowerShell\profile.ps1` to load that
-same shared file. `$ProfileSource` shows the shared file in either edition.
+file. `$ProfileSource` shows the profile loaded from `Documents\PowerShell\profile.ps1`.
 The host-specific profile loads afterward and can override the prompt.
 `$ProfileLoadMs` shows the profile's own startup timing on your machine.
 [Installed paths](README.md#files-installed-on-windows) ·
@@ -109,7 +107,7 @@ ______________________________________________________________________
 | `ipa` | `ip -br a` | Addresses per interface, as `address/prefix` |
 | `tn HOST [PORT]` | `nc -zv` | `tn 10.0.0.5 443`. Look at `TcpTestSucceeded`. An `~/.ssh/config` alias works too: `tn web1` uses its HostName and Port (default 22) |
 | `flushdns` | `resolvectl flush-caches` | Needs an elevated session |
-| `hist TEXT` | `history \| grep` | Searches the saved history from **every** session, 5.1 and 7. The last 30 matches |
+| `hist TEXT` | `history \| grep` | Searches the saved history from **every** session. The last 30 matches |
 | `hist` | `history 30` | The last 30 saved lines |
 | `h` / `r N` | `history` / `!N` | Built in: this session's history, and run entry N again |
 | ` command` (leading space) | `HISTCONTROL=ignorespace` | Not saved to the history file. In 7, Up-arrow still finds it until the tab closes |
@@ -204,7 +202,7 @@ ______________________________________________________________________
 | `rm [-r] [-f] PATH...` | `rm` | `-r` folders and their contents, `-f` hidden and read-only files, `-rf` both; plain `rm` asks before deleting a non-empty folder |
 | `which NAME` | `which` / `type` | Alias for `Get-Command`; shows aliases, functions, and programs |
 | `np FILE` | n/a | Notepad |
-| `curl` | `curl` | The real `curl.exe` (the profile removes 5.1's `Invoke-WebRequest` alias) |
+| `curl` | `curl` | The real `curl.exe` |
 
 `rm` takes GNU flags as well as PowerShell's: `rm -rf DIR`, `rm -fr DIR`,
 `rm -r -f DIR`, and `rm -r -fo DIR` all delete a folder and everything in it,
@@ -262,11 +260,9 @@ ______________________________________________________________________
 | `... is not digitally signed` | `Unblock-File $PROFILE.CurrentUserAllHosts` |
 | A command is missing over SSH or in a script | Part 2 only loads in interactive sessions. Use `ssh -t`, or check with `$ProfileLoadMs` |
 | `gl` lists the current folder | It's the built-in `Get-Location`. Use `glog` |
-| Red `NativeCommandError` from git in 5.1 | Only when output is redirected (`2>&1`). Harmless; PowerShell 7 doesn't do it |
 | Prompt isn't `user@HOST ~\path>` | A prompt tool set up in `Microsoft.PowerShell_profile.ps1` replaced the profile's; remove its line and open a new tab |
 | Duplicate tab opens in the home folder | The tab runs an older profile or another prompt; check `$ProfileVersion`, then open a new tab |
 | `ssh <Tab>` or `gh <Tab>` offers files | No hosts in `~/.ssh/config`; or run `Update-ProfileCompletion` for gh and friends (no help under `AllSigned`, which refuses the unsigned cached scripts) |
-| `gh <Tab>` works in 7, not in 5.1 | Something set `$ErrorActionPreference = 'Stop'`; leave it at `Continue` |
 | `Install-Profile.ps1 ... is not digitally signed` | The folder came from a ZIP: `Get-ChildItem -Recurse \| Unblock-File` |
 | Installer lists a tool as `failed` | Its previous cache is preserved. Retry with `Update-ProfileCompletion`, then open a new tab. |
 | A new tab opens slowly | Check `$ProfileLoadMs`, then the `profile.d` snippets ([guide §14](powershell-profile-guide.md#14-startup-time)) |

@@ -1,3 +1,4 @@
+#Requires -Version 7.4
 <#
 .SYNOPSIS
     Runs the profile tests (Pester 5+) and PSScriptAnalyzer in the current
@@ -15,7 +16,6 @@
     the run fails.
 .EXAMPLE
     pwsh -NoProfile -File .\tests\Invoke-Tests.ps1
-    powershell -NoProfile -File .\tests\Invoke-Tests.ps1
 .EXAMPLE
     pwsh -NoProfile -File .\tests\Invoke-Tests.ps1 -ReportPath '.\reports\pwsh.xml'
 .NOTES
@@ -24,8 +24,8 @@
     history path, options, and keys, which could not all be put back.
 
     Needs Pester 5 or later and (for linting) PSScriptAnalyzer, installed
-    where both editions can see them, for example (elevated):
-      Save-PSResource Pester, PSScriptAnalyzer -Path 'C:\Program Files\WindowsPowerShell\Modules' -TrustRepository
+    for PowerShell 7, for example (elevated):
+      Save-PSResource Pester, PSScriptAnalyzer -Path 'C:\Program Files\PowerShell\Modules' -TrustRepository
 #>
 param(
     [ValidateSet('None', 'Normal', 'Detailed', 'Diagnostic')]
@@ -48,8 +48,7 @@ if (Get-Module -Name PSReadLine) {
     exit $LASTEXITCODE
 }
 # No script-wide $ErrorActionPreference = 'Stop': the completers under test
-# must run with the console's default, Continue (gh's completion script fails
-# in 5.1 under Stop; see the guide's Tab completion section).
+# must run with the console default of Continue.
 $root = Split-Path -Parent $PSScriptRoot
 
 Import-Module Pester -MinimumVersion 5.0 -ErrorAction Stop
