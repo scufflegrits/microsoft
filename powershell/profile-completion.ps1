@@ -110,6 +110,20 @@ Register-ArgumentCompleter -CommandName tn, Test-NetConnection -ParameterName Co
 Register-ArgumentCompleter -CommandName Enter-PSSession, New-PSSession, Invoke-Command -ParameterName HostName -ScriptBlock $__profileHostCompleter
 
 # --- 2. Git, process names, WSL distributions, and pip ----------------------
+function Invoke-ProfileCompletionCommand {
+    # Tab completion must preserve the native exit status read by the prompt.
+    param([string]$Name)
+    $exe = Get-Command -Name $Name -CommandType Application -ErrorAction SilentlyContinue | Select-Object -First 1
+    if (-not $exe) { return }
+    $previous = Get-Variable -Name LASTEXITCODE -Scope Global -ErrorAction SilentlyContinue
+    $savedCode = if ($previous) { $previous.Value }
+    try { & $exe.Source @args 2>$null }
+    finally {
+        if ($previous) { $global:LASTEXITCODE = $savedCode }
+        else { Remove-Variable -Name LASTEXITCODE -Scope Global -ErrorAction SilentlyContinue }
+    }
+}
+
 Register-ArgumentCompleter -Native -CommandName git, gsw, gpu, gpl, gb, gd, glog -ScriptBlock {
     param($wordToComplete, $commandAst, $cursorPosition)
     $word = "$wordToComplete"
@@ -127,30 +141,31 @@ Register-ArgumentCompleter -Native -CommandName git, gsw, gpu, gpl, gb, gd, glog
                 'commit', 'config', 'diff', 'fetch', 'grep', 'init', 'log', 'merge', 'mv', 'pull',
                 'push', 'rebase', 'reflog', 'remote', 'reset', 'restore', 'revert', 'rm', 'show',
                 'stash', 'status', 'switch', 'tag', 'worktree')
-            $subs += git config --get-regexp '^alias\.' 2>$null | ForEach-Object { ($_ -split '\s', 2)[0].Substring(6) }
+            $subs += Invoke-ProfileCompletionCommand git config --get-regexp '^alias\.' | ForEach-Object { ($_ -split '\s', 2)[0].Substring(6) }
             $candidates = $subs
         }
         else { $sub = $rest[0]; $rest = @($rest | Select-Object -Skip 1) }
     }
     else { $sub = $map[$name] }
-    if ($sub) {
-        $remotes = @(git remote 2>$null)
-        $refs = @(git for-each-ref '--format=%(refname:short)' refs/heads/ refs/remotes/ 2>$null |
-                Where-Object { $_ -notmatch '/HEAD$' -and $remotes -notcontains $_ })
-        switch ($sub) {
-            { $_ -in 'push', 'pull', 'fetch' } {
-                if ($rest.Count -eq 0) { $candidates = $remotes }
-                else { $candidates = @(git for-each-ref '--format=%(refname:short)' refs/heads/ 2>$null) }
-            }
-            'switch' {
-                # Local branches, plus remote ones without "origin/": git
-                # switch creates a tracking branch from that name.
-                $candidates = $refs | ForEach-Object { $r = $_; foreach ($rm in $remotes) { if ($r.StartsWith("$rm/")) { $r = $r.Substring($rm.Length + 1) } }; $r }
-            }
-            { $_ -in 'checkout', 'merge', 'rebase', 'branch', 'diff', 'log', 'show', 'reset', 'cherry-pick', 'range-diff' } {
-                $candidates = $refs
+    if ($sub -in 'push', 'pull', 'fetch') {
+        if ($rest.Count -eq 0) { $candidates = Invoke-ProfileCompletionCommand git remote }
+        else { $candidates = Invoke-ProfileCompletionCommand git for-each-ref '--format=%(refname:short)' refs/heads/ }
+    }
+    elseif ($sub -in 'switch', 'checkout', 'merge', 'rebase', 'branch', 'diff', 'log', 'show', 'reset', 'cherry-pick', 'range-diff') {
+        $remotes = @(Invoke-ProfileCompletionCommand git remote)
+        $refs = Invoke-ProfileCompletionCommand git for-each-ref '--format=%(refname:short)' refs/heads/ refs/remotes/ |
+            Where-Object { $_ -notmatch '/HEAD$' -and $remotes -notcontains $_ }
+        if ($sub -eq 'switch') {
+            # git switch accepts the branch name without the remote prefix.
+            $refs = $refs | ForEach-Object {
+                $ref = $_
+                foreach ($remote in $remotes) {
+                    if ($ref.StartsWith("$remote/")) { $ref = $ref.Substring($remote.Length + 1); break }
+                }
+                $ref
             }
         }
+        $candidates = $refs
     }
     $candidates | Sort-Object -Unique | Where-Object { $_ -like "$word*" } |
         ForEach-Object { [System.Management.Automation.CompletionResult]::new($_, $_, 'ParameterValue', $_) }
@@ -194,7 +209,7 @@ Register-ArgumentCompleter -Native -CommandName pip, pip3 -ScriptBlock {
         $env:COMP_WORDS = $text
         $env:COMP_CWORD = $cword
         $env:PIP_AUTO_COMPLETE = '1'
-        $out = & $commandAst.GetCommandName() 2>$null
+        $out = Invoke-ProfileCompletionCommand $commandAst.GetCommandName()
     }
     finally {
         $env:COMP_WORDS = $savedWords
@@ -215,7 +230,7 @@ Register-ArgumentCompleter -Native -CommandName winget -ScriptBlock {
         [Console]::InputEncoding = [Console]::OutputEncoding = $OutputEncoding = [System.Text.UTF8Encoding]::new()
         $word = "$wordToComplete".Replace('"', '""')
         $ast = $commandAst.ToString().Replace('"', '""')
-        winget complete --word="$word" --commandline "$ast" --position $cursorPosition |
+        Invoke-ProfileCompletionCommand winget complete --word="$word" --commandline "$ast" --position $cursorPosition |
             ForEach-Object { [System.Management.Automation.CompletionResult]::new($_, $_, 'ParameterValue', $_) }
     }
     finally {
@@ -225,7 +240,7 @@ Register-ArgumentCompleter -Native -CommandName winget -ScriptBlock {
 }
 Register-ArgumentCompleter -Native -CommandName dotnet -ScriptBlock {
     param($wordToComplete, $commandAst, $cursorPosition)
-    dotnet complete --position $cursorPosition "$commandAst" |
+    Invoke-ProfileCompletionCommand dotnet complete --position $cursorPosition "$commandAst" |
         ForEach-Object { [System.Management.Automation.CompletionResult]::new($_, $_, 'ParameterValue', $_) }
 }
 

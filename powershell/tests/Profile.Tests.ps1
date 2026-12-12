@@ -826,10 +826,26 @@ Describe 'Other completers' {
         Get-Completion ('wsl -d ' + $first.Substring(0, 2)) | Should -Contain $first
         Get-Completion ('wsl --list ' + $first.Substring(0, 2)) | Should -Not -Contain $first
     }
-    It 'restores pip environment and winget console encodings after native commands exit with <_>' -ForEach @(0, 1) {
+    It 'limits Git queries to those needed for the current argument' {
+        $bin = New-Item -ItemType Directory -Path (Join-Path $TestDrive 'git-queries')
+        $calls = Join-Path $bin.FullName 'calls.txt'
+        Set-Content (Join-Path $bin.FullName 'git.cmd') @("@echo %1>>""$calls""", '@echo origin')
+        $previousPath = $env:PATH
+        try {
+            $env:PATH = "$($bin.FullName);$previousPath"
+            $null = Get-Completion 'git status '
+            $calls | Should -Not -Exist
+            $null = Get-Completion 'git push '
+            Get-Content $calls | Should -Be 'remote'
+            $null = Get-Completion 'git push origin '
+            Get-Content $calls | Should -Be @('remote', 'for-each-ref')
+        }
+        finally { $env:PATH = $previousPath }
+    }
+    It 'preserves native exit status, pip environment and console encodings after completers exit with <_>' -ForEach @(0, 1) {
         $bin = New-Item -ItemType Directory -Path (Join-Path $TestDrive "native-$_")
         $marker = Join-Path $bin.FullName 'calls.txt'
-        foreach ($tool in 'pip', 'winget') {
+        foreach ($tool in 'pip', 'pip3', 'winget', 'dotnet', 'git') {
             Set-Content (Join-Path $bin.FullName "$tool.cmd") @("@echo $tool>>""$marker""", '@echo install', "@exit /b $_")
         }
         $savedPath = $env:PATH
@@ -845,9 +861,12 @@ Describe 'Other completers' {
             $env:PIP_AUTO_COMPLETE = 'previous mode'
             [Console]::InputEncoding = [Text.Encoding]::GetEncoding(437)
             [Console]::OutputEncoding = [Text.Encoding]::GetEncoding(850)
-            $null = Get-Completion 'pip ins'
-            $null = Get-Completion 'winget ins'
-            Get-Content $marker | Should -Be @('pip', 'winget')
+            & $env:ComSpec /d /c 'exit 37'
+            foreach ($line in 'pip ins', 'pip3 ins', 'winget ins', 'dotnet ins', 'git push ') {
+                $null = Get-Completion $line
+                $global:LASTEXITCODE | Should -Be 37
+            }
+            Get-Content $marker | Should -Be @('pip', 'pip3', 'winget', 'dotnet', 'git')
             $env:COMP_WORDS | Should -Be 'previous words'
             (Test-Path Env:COMP_CWORD) | Should -BeFalse
             $env:PIP_AUTO_COMPLETE | Should -Be 'previous mode'

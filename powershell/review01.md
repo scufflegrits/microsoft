@@ -17,7 +17,7 @@ This is already a thoughtfully engineered profile project: the installer is idem
 | 9 | Unblocking current files | Open. Recommended. |
 | 10 | Completion-cache preview | Implemented. Preview reports planned writes and stale removals without running generators or changing the cache. Verified in both editions. |
 | 11 | Generated completions | Open. Restrict loading while retaining support for custom tools. |
-| 12 | Native Tab completion | Open. Recommended. |
+| 12 | Native Tab completion | Implemented. Native completers preserve the preceding exit status and Git requests repository data only for arguments that use it. All 145 Pester tests passed in each Windows edition with zero analyzer findings. |
 | 13 | Cross-platform harness | Open. LF is enforced. A shell syntax check in CI remains. |
 | 14 | Release and licensing policies | Deferred pending maintainer decisions on licensing and distribution. |
 | 15 | Script guide | Open. Clarify the source of its external examples. |
