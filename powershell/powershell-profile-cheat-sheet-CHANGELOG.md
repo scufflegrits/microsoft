@@ -11,6 +11,8 @@ collected in [References](#references).
 
 ## Unreleased
 
+- Install: a link to the steps for keeping your own profile.
+
 - Quick fixes: refreshing the completion cache doesn't help under `AllSigned`.
 
 - Basics: `rm` accepts `-rf`, `-fr`, `-r -f`, and `-r -fo`; plain `rm` still

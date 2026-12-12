@@ -374,6 +374,31 @@ Then write the 5.1 loader (§6) and, in a new tab, run
 `Update-ProfileCompletion` (§10). To turn the profile off without deleting
 it, rename it, or start a session with `pwsh -NoProfile`.
 
+### Keeping your own profile
+
+The installer replaces `profile.ps1` (after a backup). If you already have a
+profile you want to keep, don't run the installer. Load this one from a
+checkout instead, with one line at the **top** of your own
+`$PROFILE.CurrentUserAllHosts`:
+
+```powershell
+. 'C:\path\to\microsoft\powershell\profile.ps1'
+```
+
+- **Your settings win**, because the rest of your file runs afterward: your
+  own `ll`, prompt, or PSReadLine options replace the ones from here. An
+  *alias* from here still beats your *function* of the same name (§9). For
+  `cd`, for example, put `Set-Alias cd Set-Location -Option AllScope -Force`
+  below the line to get the built-in one back.
+- **For 5.1**, add the same line to its own profile,
+  `Documents\WindowsPowerShell\profile.ps1`.
+- Machine-only snippets (§13) go in the checkout's `profile.d` folder, where
+  Git ignores them.
+- In a new tab, run `Update-ProfileCompletion` once (§10).
+- `git pull` updates it. To stop using it, delete the line.
+
+Keep the checkout on a local drive: the files are read each time a tab opens.
+
 ______________________________________________________________________
 
 ## 6. One profile for 5.1 and 7

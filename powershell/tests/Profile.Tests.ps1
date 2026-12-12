@@ -85,6 +85,25 @@ Describe 'Part 1 / Part 2 split' {
 "@
         $out | Should -Be @('False', 'True', $ProfileVersion, '0')
     }
+    It 'can be loaded from the top of an existing profile, whose own settings then win' {
+        $own = Join-Path $TestDrive 'own-profile.ps1'
+        Set-Content -LiteralPath $own -Value @(
+            ". '$ProfilePath'"
+            "function ll { 'my ll' }"
+            "function prompt { 'my prompt' }"
+            'Set-Alias cd Set-Location -Option AllScope -Force')
+        $out = Invoke-Child @"
+Import-Module PSReadLine
+. '$own'
+ll
+prompt
+(Get-Alias cd).Definition
+(Get-Command grep).CommandType
+[bool](Get-Command Update-ProfileCompletion -ErrorAction SilentlyContinue)
+`$ProfileSource
+"@
+        $out | Should -Be @('my ll', 'my prompt', 'Set-Location', 'Function', 'True', $ProfilePath)
+    }
     It 'records the load time and leaks no helper variables' {
         $ProfileLoadMs | Should -BeGreaterThan 0
         $ProfileLoadMs | Should -BeLessThan 3000

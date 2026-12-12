@@ -50,6 +50,10 @@ are collected in [References](#references).
   Before, `Invoke-Tests.ps1` loaded the profile into it and left PSReadLine's
   history pointing at a deleted test folder. It now starts a fresh process
   when the session is interactive.
+- **Keeping your own profile:** §5 shows how to load this profile from an
+  existing one instead of replacing it. A new test covers it.
+- `Powershell-Script-Guide.md` (r1.6.1) says that its examples come from a
+  backup script that isn't in this repository.
 - **CI:** a new workflow, `repository-checks.yml`, checks the relative links
   in every Markdown file and runs `bash -n` and ShellCheck on the shell
   scripts.

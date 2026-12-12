@@ -47,6 +47,8 @@ The installer backs up existing scripts as needed, installs the shared profile
 and completion script, copies the local-settings example, writes the 5.1 loader,
 and builds the completion cache. For a ZIP download, run
 `Get-ChildItem -Recurse | Unblock-File` in the extracted folder first.
+To keep a profile you already have, load this one from it instead
+([how](powershell-profile-guide.md#keeping-your-own-profile)).
 
 In a new tab, `$PROFILE.CurrentUserAllHosts` names this edition's startup
 file. PowerShell 7 uses `Documents\PowerShell\profile.ps1`. Windows
