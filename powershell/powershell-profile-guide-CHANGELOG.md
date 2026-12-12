@@ -1,6 +1,6 @@
 ---
 Title: Changelog — PowerShell Profile Guide
-Updated: 2026-12-11
+Updated: 2026-12-12
 Companion: powershell-profile-guide
 ---
 
@@ -12,6 +12,32 @@ Each entry says what changed, the evidence, and what was not verified. Sources
 are collected in [References](#references).
 
 ## Unreleased
+
+- **Uninstall uses receipts.** Each install or update that changes a script
+  writes `profile-install-NNNNNNNNNN.json` beside the profile, with the
+  installed hashes and backup names. `-Uninstall` undoes the latest one. It
+  restores a backup even if the installed file was deleted, and stops before
+  changing anything if you edited a managed file. Without a receipt (an
+  installation from r1.3.0 or earlier), it only restores missing files from
+  their dated backups and leaves existing files alone.
+- **Installer:** existing `profile.d\*.example` files are kept, including
+  your notes in them; before, an update overwrote them. A script that is
+  already current still has its Mark of the Web removed (`would unblock`
+  with `-WhatIf`). Declining a backup stops the installation. Two runs for
+  the same Documents folder can't overlap.
+- **`profile.d` snippets:** one that throws or doesn't parse gives a warning
+  with its filename, and later snippets still load. `$ProfileFailFast = $true`
+  stops at the first failure; the installer sets it while building the
+  completion cache.
+- **Completion cache:** `Update-ProfileCompletion -WhatIf` runs no generator
+  and changes no files, and reports `would cache` or
+  `would remove stale cache`. At startup, only cached scripts for tools in
+  `$ProfileCompletionTools` are registered, after the `profile.d` snippets
+  have run.
+- **Tab completion** no longer changes `$LASTEXITCODE`, which the prompt
+  shows. The git completer asks for remotes and branches only for
+  subcommands that take them, and a missing program gives no error.
+- The README has an architecture diagram.
 
 - `rm` takes GNU-style `-r`, `-f`, `-rf`, and `-fr` as well as
   `Remove-Item`'s parameters. Without those flags it behaves as plain
