@@ -160,7 +160,7 @@ if ($Uninstall) {
             if ($current -and $current -ne $entry.Hash) {
                 Write-Warning "Uninstall paused. Preserve or move your edited file before retrying: $path"
                 Write-Step $entry.Item 'left alone (edited)' $path
-                return
+                exit 1   # nothing was undone; callers must not read this as success
             }
             $pending += [pscustomobject]@{ Item = $entry.Item; Path = $path; Backup = $backup; Exists = [bool]$current }
         }
@@ -177,9 +177,16 @@ if ($Uninstall) {
             }
             Remove-Item -LiteralPath $latest.FullName
         }
+        elseif ($WhatIfPreference) {
+            foreach ($file in $pending) {
+                if ($file.Backup) { Write-Step $file.Item "would restore $(Split-Path -Leaf $file.Backup)" $file.Path }
+                elseif ($file.Exists) { Write-Step $file.Item 'would remove' $file.Path }
+            }
+        }
     }
     else {
         # Legacy installations do not prove ownership of a surviving target.
+        $survivors = @()
         foreach ($item in $paths.Keys) {
             $path = $paths[$item]
             $leaf = Split-Path -Leaf $path
@@ -191,8 +198,18 @@ if ($Uninstall) {
                     Move-Item -LiteralPath $backup.FullName -Destination $path
                     Write-Step $item "restored $($backup.Name)" $path
                 }
+                elseif ($WhatIfPreference) { Write-Step $item "would restore $($backup.Name)" $path }
             }
-            else { Write-Step $item 'left alone (not ours, or absent)' $path }
+            elseif (Test-Path -LiteralPath $path) {
+                $survivors += $path
+                Write-Step $item 'left alone (no install record)' $path
+            }
+            else { Write-Step $item 'not installed' $path }
+        }
+        if ($survivors) {
+            Write-Warning ("No install record is left to undo, so these files stay. " +
+                "If you don't need them, delete them yourself (guide section 5, 'Removing the profile completely'): " +
+                ($survivors -join ', '))
         }
     }
     Write-Step 'profile.d, completion cache' 'left in place' (Join-Path $installDir 'profile.d')

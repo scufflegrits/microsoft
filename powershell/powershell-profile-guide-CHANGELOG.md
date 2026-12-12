@@ -13,6 +13,15 @@ are collected in [References](#references).
 
 ## Unreleased
 
+- **`-Uninstall`:** `-WhatIf` lists what would happen to each file. When no
+  install record is left, it names the files that stay instead of saying
+  `not ours, or absent`. Stopping for an edited file now exits with code 1,
+  not 0. §5 explains how to remove the profile completely.
+- `-Uninstall` was tried on win11lab's real installation at r1.4.0, which that
+  release listed as not verified: a preview, an edited profile, a deleted
+  profile, two undos in a row (one from 5.1), none left, and a reinstall. Each
+  did what §5 says, and the profile loaded in both editions after each undo.
+
 ## r1.4.0 — 2026-12-11
 
 Linux habits at the prompt (`cd` lists, `rm -rf` works), an uninstall that

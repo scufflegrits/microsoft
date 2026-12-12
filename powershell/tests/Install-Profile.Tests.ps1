@@ -80,7 +80,9 @@ Describe 'Install-Profile.ps1' {
         $edited = Join-Path $docs $Relative
         Add-Content -LiteralPath $edited -Value '# local edit'
         $hash = (Get-FileHash -LiteralPath $edited).Hash
-        $null = & $Installer -DocumentsPath $docs -Uninstall
+        $global:LASTEXITCODE = 0
+        $null = & $Installer -DocumentsPath $docs -Uninstall 3>$null
+        $LASTEXITCODE | Should -Be 1
         (Get-FileHash -LiteralPath $edited).Hash | Should -Be $hash
         foreach ($file in 'PowerShell/profile.ps1', 'PowerShell/profile-completion.ps1', 'WindowsPowerShell/profile.ps1') {
             Join-Path $docs $file | Should -Exist
@@ -88,6 +90,39 @@ Describe 'Install-Profile.ps1' {
         Remove-Item -LiteralPath $edited
         $null = & $Installer -DocumentsPath $docs -Uninstall
         Join-Path $docs 'PowerShell/profile.ps1' | Should -Not -Exist
+    }
+
+    It 'previews what -Uninstall would do to each file' {
+        $docs = New-Docs
+        $target = Join-Path $docs 'PowerShell\profile.ps1'
+        New-Item -ItemType Directory -Path (Split-Path $target) | Out-Null
+        Set-Content -LiteralPath $target -Value '# prior'
+        $null = Install $docs
+        $before = Get-ChildItem -LiteralPath $docs -Recurse -File | ForEach-Object { (Get-FileHash -LiteralPath $_.FullName).Hash }
+        $steps = & $Installer -DocumentsPath $docs -Uninstall -WhatIf
+        ($steps | Where-Object Item -eq 'profile').Action | Should -Match '^would restore profile\.ps1\.\d{8}-\d{6}\.bak$'
+        ($steps | Where-Object Item -eq 'completion script').Action | Should -Be 'would remove'
+        ($steps | Where-Object Item -eq '5.1 loader').Action | Should -Be 'would remove'
+        $after = Get-ChildItem -LiteralPath $docs -Recurse -File | ForEach-Object { (Get-FileHash -LiteralPath $_.FullName).Hash }
+        $after | Should -Be $before
+    }
+
+    It 'names the files that stay when no install record is left' {
+        $docs = New-Docs
+        $null = Install $docs
+        Remove-Item -Path (Join-Path $docs 'PowerShell\profile-install-*.json')
+        Remove-Item -LiteralPath (Join-Path $docs 'WindowsPowerShell\profile.ps1')
+        $target = Join-Path $docs 'PowerShell\profile.ps1'
+        $steps = & $Installer -DocumentsPath $docs -Uninstall -WarningVariable warned 3>$null
+        ($steps | Where-Object Item -eq 'profile').Action | Should -Be 'left alone (no install record)'
+        ($steps | Where-Object Item -eq '5.1 loader').Action | Should -Be 'not installed'
+        "$warned" | Should -Match ([regex]::Escape($target))
+        $target | Should -Exist
+
+        $warned = $null
+        $steps = & $Installer -DocumentsPath (New-Docs) -Uninstall -WarningVariable warned 3>$null
+        ($steps | Where-Object Item -eq 'profile').Action | Should -Be 'not installed'
+        $warned | Should -BeNullOrEmpty
     }
 
     It 'recovers a missing legacy target and preserves a surviving unowned file' {
@@ -260,8 +295,8 @@ Describe 'Install-Profile.ps1' {
         $loader2 = Join-Path $docs2 'WindowsPowerShell\profile.ps1'
         New-Item -ItemType Directory -Path (Split-Path $loader2) | Out-Null
         Set-Content -LiteralPath $loader2 -Value '# not ours'
-        $steps = & $Installer -DocumentsPath $docs2 -Uninstall
-        ($steps | Where-Object Item -eq '5.1 loader').Action | Should -Be 'left alone (not ours, or absent)'
+        $steps = & $Installer -DocumentsPath $docs2 -Uninstall 3>$null
+        ($steps | Where-Object Item -eq '5.1 loader').Action | Should -Be 'left alone (no install record)'
         Get-Content -LiteralPath $loader2 | Should -Be '# not ours'
     }
 

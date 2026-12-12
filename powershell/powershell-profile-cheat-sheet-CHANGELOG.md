@@ -11,6 +11,9 @@ collected in [References](#references).
 
 ## Unreleased
 
+- Install: `-Uninstall` undoes one install or update; links to the steps for
+  removing everything.
+
 ## r1.3.0 — 2026-12-11
 
 For `profile.ps1` r1.4.0.

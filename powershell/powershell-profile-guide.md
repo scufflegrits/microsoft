@@ -334,10 +334,30 @@ To undo: `.\Install-Profile.ps1 -Uninstall`. It undoes the latest recorded insta
 update. Keep the `profile-install-*.json` receipts beside the installed profile
 with its dated backups. Uninstall restores a backup even if the installed file
 was deleted. It removes a file created by the installer if its contents still
-match. If you edited a managed file, uninstall pauses before changing the
-installation. Move your edited copy somewhere safe and retry. For older
-installations without a receipt, uninstall restores missing files from dated
-backups and leaves existing files in place. Examples and the completion cache stay.
+match. If you edited a managed file, uninstall stops before changing
+anything and exits with code 1. Move your edited copy somewhere safe and retry.
+For older installations without a receipt, uninstall restores missing files
+from dated backups, leaves existing files in place, and names them in a
+warning. Examples and the completion cache stay. Add `-WhatIf` to see what
+would happen to each file.
+
+#### Removing the profile completely
+
+Each `-Uninstall` goes back **one** install or update, so after several updates
+it brings back an older copy of this profile, not an empty folder.
+
+1. To get back a profile you had before this one, run `-Uninstall` again until
+   the warning says that no install record is left.
+1. Open the files it names. If they are still this project's, delete them:
+   `Documents\PowerShell\profile.ps1`,
+   `Documents\PowerShell\profile-completion.ps1`, and
+   `Documents\WindowsPowerShell\profile.ps1` (the 5.1 loader). Your own
+   earlier profile may be in the oldest `profile.ps1.*.bak`.
+1. Optionally delete the leftovers: the `.bak` files and `profile.d` (check it
+   for your own snippets first) beside the profile, and the completion cache
+   in `%LOCALAPPDATA%\PowerShellProfile`.
+
+New tabs then start without the profile.
 
 If the folder came from a ZIP download rather than `git clone`, the scripts
 carry the Mark of the Web, and `RemoteSigned` refuses to run the installer.

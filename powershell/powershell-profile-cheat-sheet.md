@@ -40,13 +40,15 @@ From a checkout of this folder, in PowerShell 7 or 5.1:
 Set-ExecutionPolicy RemoteSigned -Scope CurrentUser   # once per edition, if scripts are blocked
 .\Install-Profile.ps1 -WhatIf                         # preview
 .\Install-Profile.ps1                                 # install or update
-.\Install-Profile.ps1 -Uninstall                      # put back what was there
+.\Install-Profile.ps1 -Uninstall                      # undo the latest install or update
 ```
 
 The installer backs up existing scripts as needed, installs the shared profile
 and completion script, copies the local-settings example, writes the 5.1 loader,
 and builds the completion cache. For a ZIP download, run
 `Get-ChildItem -Recurse | Unblock-File` in the extracted folder first.
+`-Uninstall` goes back one step at a time; to remove everything, see
+[the guide](powershell-profile-guide.md#removing-the-profile-completely).
 To keep a profile you already have, load this one from it instead
 ([how](powershell-profile-guide.md#keeping-your-own-profile)).
 
