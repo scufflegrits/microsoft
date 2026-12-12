@@ -45,7 +45,7 @@ $global:ProfileSource = $PSCommandPath
 
 # This file's revision, the same as the guide's front matter. Install-Profile.ps1
 # compares it with the repository copy.
-$global:ProfileVersion = 'r1.3.0'
+$global:ProfileVersion = 'r1.4.0'
 
 # ===========================================================================
 # Part 1 - every session (the ~/.profile half)

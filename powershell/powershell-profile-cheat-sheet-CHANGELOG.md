@@ -11,16 +11,16 @@ collected in [References](#references).
 
 ## Unreleased
 
+## r1.3.0 — 2026-12-11
+
+For `profile.ps1` r1.4.0.
+
+- Basics: `cd`, `..`, and `...` list the folder they enter, and `mcd` is
+  short for `mkcd`. `rm` accepts `-rf`, `-fr`, `-r -f`, and `-r -fo`; plain
+  `rm` still asks before deleting a non-empty folder.
 - Install: a link to the steps for keeping your own profile.
-
-- Quick fixes: refreshing the completion cache doesn't help under `AllSigned`.
-
-- Basics: `rm` accepts `-rf`, `-fr`, `-r -f`, and `-r -fo`; plain `rm` still
-  asks before deleting a non-empty folder.
-
-- Basics: `cd`, `..`, and `...` list the folder they enter, and `mcd` is short for `mkcd`.
-
-- Quick fixes: the prompt row no longer treats Starship as the expected
+- Quick fixes: refreshing the completion cache doesn't help under
+  `AllSigned`. The prompt row no longer treats Starship as the expected
   prompt; it names any prompt tool in the console-only profile.
 
 ## r1.2.0 — 2026-12-11

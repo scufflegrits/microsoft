@@ -13,68 +13,95 @@ are collected in [References](#references).
 
 ## Unreleased
 
+## r1.4.0 — 2026-12-11
+
+Linux habits at the prompt (`cd` lists, `rm -rf` works), an uninstall that
+protects your edits, and Tab completion that leaves the session alone.
+
+### Changed behavior
+
+- **`cd`, `..`, and `...` list the folder they enter** when typed at the
+  prompt (`Enter-Location` and `Show-ProfileLocation`). Scripts and functions
+  that use them stay quiet. `$ProfileCdList = $false` turns it off.
+- **`rm` is a function** that takes GNU-style `-r`, `-f`, `-rf`, and `-fr` as
+  well as `Remove-Item`'s usual parameters. Without those flags it behaves as
+  plain `Remove-Item`, asking before deleting a non-empty folder. The
+  built-in `rm` alias is removed for that; `del`, `ri`, `erase`, `rd`, and
+  `rmdir` are unchanged.
 - **Uninstall uses receipts.** Each install or update that changes a script
   writes `profile-install-NNNNNNNNNN.json` beside the profile, with the
   installed hashes and backup names. `-Uninstall` undoes the latest one. It
   restores a backup even if the installed file was deleted, and stops before
   changing anything if you edited a managed file. Without a receipt (an
-  installation made before this change), it only restores missing files from
+  installation by r1.3.0 or earlier), it only restores missing files from
   their dated backups and leaves existing files alone.
+- **Completion cache:** at startup, only cached scripts for tools in
+  `$ProfileCompletionTools` are registered, after the `profile.d` snippets
+  have run.
+
+### Added
+
+- `mcd`, an alias for `mkcd`.
+- `$ProfileFailFast = $true` stops loading at the first `profile.d` snippet
+  that fails. The installer sets it while building the completion cache.
+- **Keeping your own profile:** §5 shows how to load this profile from an
+  existing one instead of replacing it.
+- `Invoke-Tests.ps1 -RequireAnalyzer` fails the run if PSScriptAnalyzer is
+  missing, instead of skipping lint with a warning. CI and `run-on-vm.sh`
+  use it.
+- **CI:** `repository-checks.yml` checks the relative links in every Markdown
+  file and runs `bash -n` and ShellCheck on the shell scripts.
+- **Diagrams:** the README shows what the installer puts in place and what a
+  session loads. §16 shows what runs each test and check.
+- The repository has a license: [MIT](../LICENSE).
+
+### Fixed
+
+- **`profile.d` snippets:** one that throws or doesn't parse gives a warning
+  with its filename, and later snippets still load.
 - **Installer:** existing `profile.d\*.example` files are kept, including
   your notes in them; before, an update overwrote them. A script that is
   already current still has its Mark of the Web removed (`would unblock`
   with `-WhatIf`). Declining a backup stops the installation. Two runs for
   the same Documents folder can't overlap.
-- **`profile.d` snippets:** one that throws or doesn't parse gives a warning
-  with its filename, and later snippets still load. `$ProfileFailFast = $true`
-  stops at the first failure; the installer sets it while building the
-  completion cache.
-- **Completion cache:** `Update-ProfileCompletion -WhatIf` runs no generator
-  and changes no files, and reports `would cache` or
-  `would remove stale cache`. At startup, only cached scripts for tools in
-  `$ProfileCompletionTools` are registered, after the `profile.d` snippets
-  have run.
+- **`Update-ProfileCompletion -WhatIf`** runs no generator and changes no
+  files. It reports `would cache` or `would remove stale cache`.
 - **Tab completion** no longer changes `$LASTEXITCODE`, which the prompt
   shows. The git completer asks for remotes and branches only for
   subcommands that take them, and a missing program gives no error.
-- **Diagrams:** the README shows what the installer puts in place and what a
-  session loads. §16 shows what runs each test and check.
-- **`AllSigned` and the completion cache:** §4 said the cached scripts aren't
-  registered. They are; the first Tab for each tool is refused, and that tool
-  completes file names for the rest of the session. §4, §18, and the cheat
-  sheet now say so, and no longer suggest `Update-ProfileCompletion`, which
-  writes another unsigned script. A new test covers it.
-- `Invoke-Tests.ps1 -RequireAnalyzer` fails the run if PSScriptAnalyzer is
-  missing, instead of skipping lint with a warning. CI and `run-on-vm.sh`
-  use it.
 - **Running the tests from your own prompt** no longer changes that session.
   Before, `Invoke-Tests.ps1` loaded the profile into it and left PSReadLine's
   history pointing at a deleted test folder. It now starts a fresh process
   when the session is interactive.
-- **Keeping your own profile:** §5 shows how to load this profile from an
-  existing one instead of replacing it. A new test covers it.
-- `Powershell-Script-Guide.md` (r1.6.1) says that its examples come from a
-  backup script that isn't in this repository.
-- The repository has a license: [MIT](../LICENSE).
-- **CI:** a new workflow, `repository-checks.yml`, checks the relative links
-  in every Markdown file and runs `bash -n` and ShellCheck on the shell
-  scripts.
+- **Docs:** §4 said that cached completion scripts aren't registered under
+  `AllSigned`. They are; the first Tab for each tool is refused, and that tool
+  completes file names for the rest of the session. §4, §18, and the cheat
+  sheet no longer suggest `Update-ProfileCompletion` for this, which writes
+  another unsigned script.
+- **Docs:** the profile's prompt is described as the main prompt rather than
+  a fallback for Starship, which stays in the repository only as a source of
+  ideas. `Powershell-Script-Guide.md` (r1.6.1) says that its examples come
+  from a backup script that isn't in this repository.
 
-- `rm` takes GNU-style `-r`, `-f`, `-rf`, and `-fr` as well as
-  `Remove-Item`'s parameters. Without those flags it behaves as plain
-  `Remove-Item`, asking before deleting a non-empty folder. The built-in
-  `rm` alias is removed for that; `del`, `ri`, `erase`, `rd`, and `rmdir`
-  are unchanged.
+### Verified
 
-- `cd`, `..`, and `...` list the folder they enter when typed at the prompt
-  (`Enter-Location` and `Show-ProfileLocation`; scripts and functions that
-  use them stay quiet; `$ProfileCdList = $false` turns it off). `mcd` is an
-  alias for `mkcd`.
+- **win11lab** (PowerShell 7.7.1, Windows PowerShell 5.1.26100.10248,
+  Pester 6.3.0, PSScriptAnalyzer 1.25.0): all 151 tests passed in each
+  edition, with 0 analyzer findings, at this version.
+- **Interactive sessions** on win11lab, in both editions: `cd`, `..`, `...`, `mcd`,
+  and `rm -rf` typed at the prompt; `Invoke-Tests.ps1` run from the prompt left
+  the history path and `PROFILE_COMPLETION_CACHE` unchanged.
+- **`AllSigned`:** set for a test process after the profile had loaded. The
+  unsigned cached script was refused on the first Tab and not tried again.
+- **Diagrams:** rendered with Mermaid 12.3.0, under ELK and dagre, on light
+  and dark backgrounds, with no crossings.
 
-- The profile's prompt is described as the main prompt rather than a
-  fallback for Starship (§2, §12, §18, the cheat sheet's Quick fixes, and a
-  comment in `profile.ps1`). Starship stays in the repository only as a
-  source of ideas.
+### Not verified
+
+- Two installer runs at the same time, and declining a backup.
+- `-Uninstall` on win11lab's real installation (the tests use scratch
+  Documents folders).
+- The diagrams as GitHub itself draws them.
 
 ## r1.3.0 — 2026-12-11
 
