@@ -258,10 +258,12 @@ trusted in the machine's Root and TrustedPublisher stores:
   Re-sign after every edit, including after `Install-Profile.ps1` updates it.
 - **Every `profile.d` snippet must be signed too.** An unsigned one is
   refused with `is not digitally signed`; the rest of the profile still loads.
-- **The completion cache is skipped under `AllSigned`.** The cached scripts
-  are generated, unsigned files, so `profile.ps1` doesn't register them
-  (§10). The other completers are defined in the signed profile and still
-  work.
+- **Cached completion scripts are refused under `AllSigned`.** They are
+  generated, unsigned files. The profile still registers them at startup, but
+  the first Tab for a tool can't load its script, so that tool completes file
+  names for the rest of the session, with no message (§10).
+  `Update-ProfileCompletion` doesn't help: it writes another unsigned file.
+  The other completers are defined in the signed scripts and still work.
 - **The Microsoft Store build of PowerShell 7 doesn't work under
   `AllSigned`.** On the reference VM (7.7.0 from the Store), even
   `-NoProfile` sessions failed to load built-in format and type files from
@@ -811,7 +813,8 @@ Things found while building this, all on the reference VM:
 - **cobra-based tools (gh, kubectl, helm, docker) add a space after each
   completed word**, as bash does. That's their design, not a bug.
 - **Under `AllSigned`** the cached files (generated, unsigned) are refused on
-  the first Tab, and those tools fall back to file names. Nothing prints. The
+  the first Tab, and those tools fall back to file names for the rest of the
+  session. Nothing prints, and the script isn't tried again. The
   other completers are part of the signed profile and keep working (§4).
 
 ### Checking a completer
@@ -1086,7 +1089,7 @@ powershell -NoProfile -File .\tests\Invoke-Tests.ps1
 
 | File | What it checks |
 | -- | -- |
-| `tests\Profile.Tests.ps1` | ASCII-only and parse checks; prompt path abbreviation and depth, the space that stops `~>` and similar ligatures, virtual environment, Git branch (repository, worktree, detached HEAD), duration, running jobs, exit code, and the Windows Terminal folder report; `$ProfileVersion` equals the guide's `Version` and the changelog's top entry; the Part 1/Part 2 split in a fresh `-NoProfile` process; PSReadLine options and the history handler; every function name resolves and clashes with no built-in alias; each command's behavior in a scratch folder and git repository; `cd`, `..`, and `...` listing only when typed at the prompt, in a child process; `rm` with `-rf`, `-fr`, `-r -f`, `-r -fo`, `-WhatIf`, pipeline input, and plain `Remove-Item` behavior without flags, in a child process; every completer through `TabExpansion2`; `Update-ProfileCompletion` and the stand-in, for each installed tool |
+| `tests\Profile.Tests.ps1` | ASCII-only and parse checks; prompt path abbreviation and depth, the space that stops `~>` and similar ligatures, virtual environment, Git branch (repository, worktree, detached HEAD), duration, running jobs, exit code, and the Windows Terminal folder report; `$ProfileVersion` equals the guide's `Version` and the changelog's top entry; the Part 1/Part 2 split in a fresh `-NoProfile` process; PSReadLine options and the history handler; every function name resolves and clashes with no built-in alias; each command's behavior in a scratch folder and git repository; `cd`, `..`, and `...` listing only when typed at the prompt, in a child process; `rm` with `-rf`, `-fr`, `-r -f`, `-r -fo`, `-WhatIf`, pipeline input, and plain `Remove-Item` behavior without flags, in a child process; every completer through `TabExpansion2`; `Update-ProfileCompletion` and the stand-in, for each installed tool; one refused attempt per session for an unsigned cached script under `AllSigned` |
 | `tests\Install-Profile.Tests.ps1` | `-WhatIf` changes nothing; install, re-run (idempotent), backup and `-Uninstall` restore, a foreign loader, Mark of the Web removal, `-SkipLoader`, the loader working in real 5.1, building the completion cache, rollback after a completion-only update, rollback after a failed update and a retry, and preservation of working completions after a failed refresh |
 | `tests\Invoke-Tests.ps1` | Runs both with Pester, then PSScriptAnalyzer over the scripts. The exit code is the number of failures plus findings, capped at 255. A Pester run that returns no result counts as a failure. `-ReportPath` also writes a JUnit XML report |
 | `tests\PSScriptAnalyzerSettings.psd1` | The analyzer rules that are excluded, each with its reason |
@@ -1251,7 +1254,8 @@ ______________________________________________________________________
 | Removed something from the profile but it's still there | It's still defined in the open session | Open a new tab. Reloading doesn't remove definitions (§9). |
 | `Install-Profile.ps1 cannot be loaded ... not digitally signed` | The folder came from a ZIP download (Mark of the Web) | Read the scripts, then `Get-ChildItem -Recurse \| Unblock-File` in the folder (§5). |
 | `ssh <Tab>` offers files, not hosts | No `~/.ssh/config`, or only `Host *` patterns in it | `Get-SshConfigHost` shows what was found (§10). |
-| `gh <Tab>` (or kubectl, uv...) offers files | Not cached yet, or the session runs under `AllSigned` | Run `Update-ProfileCompletion`, then open a new tab (§10). |
+| `gh <Tab>` (or kubectl, uv...) offers files | Not cached yet | Run `Update-ProfileCompletion`, then open a new tab (§10). |
+| `gh <Tab>` offers files, and `Get-ExecutionPolicy` says `AllSigned` | The cached script is unsigned, so it's refused | Expected. Refreshing the cache doesn't help (§4). |
 | `gh <Tab>` works in 7 but not in 5.1 | `$ErrorActionPreference = 'Stop'` set somewhere | Leave it at `Continue` in interactive sessions (§10). |
 | PowerShell 7 errors about format or type files under `AllSigned` | The Microsoft Store build of PowerShell 7 | Use the MSI or WinGet build on `AllSigned` machines (§4). |
 | Profile refused after editing under `AllSigned` | The edit invalidated the signature | Sign it again with `Set-AuthenticodeSignature` (§4). |

@@ -11,6 +11,8 @@ collected in [References](#references).
 
 ## Unreleased
 
+- Quick fixes: refreshing the completion cache doesn't help under `AllSigned`.
+
 - Basics: `rm` accepts `-rf`, `-fr`, `-r -f`, and `-r -fo`; plain `rm` still
   asks before deleting a non-empty folder.
 

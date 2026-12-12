@@ -1,6 +1,6 @@
 ---
 Title: Changelog — PowerShell Profile Guide
-Updated: 2026-12-12
+Updated: 2026-12-11
 Companion: powershell-profile-guide
 ---
 
@@ -18,7 +18,7 @@ are collected in [References](#references).
   installed hashes and backup names. `-Uninstall` undoes the latest one. It
   restores a backup even if the installed file was deleted, and stops before
   changing anything if you edited a managed file. Without a receipt (an
-  installation from r1.3.0 or earlier), it only restores missing files from
+  installation made before this change), it only restores missing files from
   their dated backups and leaves existing files alone.
 - **Installer:** existing `profile.d\*.example` files are kept, including
   your notes in them; before, an update overwrote them. A script that is
@@ -38,6 +38,11 @@ are collected in [References](#references).
   shows. The git completer asks for remotes and branches only for
   subcommands that take them, and a missing program gives no error.
 - The README has an architecture diagram.
+- **`AllSigned` and the completion cache:** §4 said the cached scripts aren't
+  registered. They are; the first Tab for each tool is refused, and that tool
+  completes file names for the rest of the session. §4, §18, and the cheat
+  sheet now say so, and no longer suggest `Update-ProfileCompletion`, which
+  writes another unsigned script. A new test covers it.
 
 - `rm` takes GNU-style `-r`, `-f`, `-rf`, and `-fr` as well as
   `Remove-Item`'s parameters. Without those flags it behaves as plain

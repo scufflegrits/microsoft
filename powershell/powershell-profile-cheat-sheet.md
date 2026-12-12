@@ -261,7 +261,7 @@ ______________________________________________________________________
 | Red `NativeCommandError` from git in 5.1 | Only when output is redirected (`2>&1`). Harmless; PowerShell 7 doesn't do it |
 | Prompt isn't `user@HOST ~\path>` | A prompt tool set up in `Microsoft.PowerShell_profile.ps1` replaced the profile's; remove its line and open a new tab |
 | Duplicate tab opens in the home folder | The tab runs an older profile or another prompt; check `$ProfileVersion`, then open a new tab |
-| `ssh <Tab>` or `gh <Tab>` offers files | No hosts in `~/.ssh/config`; or run `Update-ProfileCompletion` for gh and friends |
+| `ssh <Tab>` or `gh <Tab>` offers files | No hosts in `~/.ssh/config`; or run `Update-ProfileCompletion` for gh and friends (no help under `AllSigned`, which refuses the unsigned cached scripts) |
 | `gh <Tab>` works in 7, not in 5.1 | Something set `$ErrorActionPreference = 'Stop'`; leave it at `Continue` |
 | `Install-Profile.ps1 ... is not digitally signed` | The folder came from a ZIP: `Get-ChildItem -Recurse \| Unblock-File` |
 | Installer lists a tool as `failed` | Its previous cache is preserved. Retry with `Update-ProfileCompletion`, then open a new tab. |

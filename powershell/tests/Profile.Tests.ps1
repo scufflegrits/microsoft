@@ -969,6 +969,34 @@ Import-Module PSReadLine
         Get-Completion $Line | Should -Contain $Expect
         Get-Completion $Line | Should -Contain $Expect   # second Tab: the real completer
     }
+    It 'tries an unsigned cached script once under AllSigned, then falls back silently' {
+        $dir = New-Item -ItemType Directory -Path (Join-Path $TestDrive 'allsigned') -Force
+        $marker = Join-Path $dir.FullName 'cache-ran'
+        Set-Content -LiteralPath (Join-Path $dir.FullName 'fixturesigned.ps1') -Value @(
+            "Set-Content -LiteralPath '$marker' -Value ran"
+            'Register-ArgumentCompleter -Native -CommandName fixturesigned -ScriptBlock { "fixture-result" }')
+        # The policy is set after the (unsigned) profile has loaded, for this child process only.
+        $child = @"
+`$env:PROFILE_COMPLETION_CACHE = '$($dir.FullName)'
+Import-Module PSReadLine
+. '$ProfilePath'
+Register-ProfileCachedCompletion -Path '$($dir.FullName)\fixturesigned.ps1'
+Set-ExecutionPolicy -Scope Process -ExecutionPolicy POLICY -Force -ErrorAction SilentlyContinue
+'policy ' + (Get-ExecutionPolicy)
+'before ' + `$ProfileCompletionScripts.ContainsKey('fixturesigned')
+'first ' + (@((TabExpansion2 'fixturesigned f' 15).CompletionMatches | ForEach-Object CompletionText) -contains 'fixture-result')
+'after ' + `$ProfileCompletionScripts.ContainsKey('fixturesigned')
+'second ' + (@((TabExpansion2 'fixturesigned f' 15).CompletionMatches | ForEach-Object CompletionText) -contains 'fixture-result')
+"@
+        # Control: the same script loads when the policy allows it.
+        Invoke-Child $child.Replace('POLICY', 'Bypass') |
+            Should -Be @('policy Bypass', 'before True', 'first True', 'after False', 'second True')
+        $marker | Should -Exist
+        Remove-Item -LiteralPath $marker
+        Invoke-Child $child.Replace('POLICY', 'AllSigned') |
+            Should -Be @('policy AllSigned', 'before True', 'first False', 'after False', 'second False')
+        $marker | Should -Not -Exist
+    }
     It 'previews cache writes and stale removals without running the generator or changing files' {
         $previousCache = $env:PROFILE_COMPLETION_CACHE
         $env:PROFILE_COMPLETION_CACHE = Join-Path $TestDrive 'cache-whatif'
