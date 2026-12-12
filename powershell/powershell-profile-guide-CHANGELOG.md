@@ -54,6 +54,7 @@ are collected in [References](#references).
   existing one instead of replacing it. A new test covers it.
 - `Powershell-Script-Guide.md` (r1.6.1) says that its examples come from a
   backup script that isn't in this repository.
+- The repository has a license: [MIT](../LICENSE).
 - **CI:** a new workflow, `repository-checks.yml`, checks the relative links
   in every Markdown file and runs `bash -n` and ShellCheck on the shell
   scripts.
