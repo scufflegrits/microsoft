@@ -24,6 +24,95 @@ Install: `.\Install-Profile.ps1` from this folder (see the
 how to do it by hand, is in
 [§5 of the guide](powershell-profile-guide.md#5-install-the-profile).
 
+## Architecture
+
+The installer deploys a shared profile for PowerShell 7 and Windows PowerShell 5.1. Interactive sessions load local configuration and register completion scripts for configured tools.
+
+```mermaid
+---
+config:
+  theme: base
+  look: classic
+  layout: elk
+  themeVariables:
+    darkMode: false
+    background: "#ffffff"
+    primaryColor: "#eff6ff"
+    primaryTextColor: "#0f172a"
+    primaryBorderColor: "#2563eb"
+    lineColor: "#64748b"
+    edgeLabelBackground: "#ffffff"
+    clusterBkg: "#f8fafc"
+    clusterBorder: "#64748b"
+---
+flowchart TB
+  %% White card keeps the diagram readable on dark pages.
+  subgraph SG_CARD[" "]
+    direction TB
+  subgraph SG_REPOSITORY["Repository"]
+    direction TB
+    REPO_INSTALL["Install-Profile.ps1"]
+    REPO_SOURCE["Profile, completion script,<br/>and example template"]
+    REPO_TESTS["Pester tests and<br/>PSScriptAnalyzer"]
+    REPO_RUNNERS["GitHub Actions and<br/>remote VM harness"]
+  end
+
+  subgraph SG_DOCUMENTS["User Documents"]
+    direction TB
+    USER_LOADER["Windows PowerShell 5.1 loader"]
+    USER_PROFILE["Shared profile.ps1"]
+    USER_COMPLETION["profile-completion.ps1"]
+    USER_EXAMPLE["profile.d example"]
+    USER_SNIPPETS["profile.d local snippets"]
+    USER_STATE["Install receipts<br/>and dated backups"]
+  end
+
+  subgraph SG_COMPLETION["Completion cache"]
+    direction TB
+    NATIVE_TOOLS["Installed tools"]
+    CACHED_SCRIPTS["Generated completion scripts"]
+  end
+
+  SESSION["Interactive PowerShell session"]
+
+  %% Installation and recovery
+  REPO_SOURCE -->|"source files"| REPO_INSTALL
+  REPO_INSTALL -->|"installs"| USER_PROFILE
+  REPO_INSTALL -->|"installs"| USER_COMPLETION
+  REPO_INSTALL -->|"copies if missing"| USER_EXAMPLE
+  REPO_INSTALL -->|"writes"| USER_LOADER
+  REPO_INSTALL -->|"records"| USER_STATE
+  USER_EXAMPLE -.->|"user copies and edits"| USER_SNIPPETS
+
+  %% Startup and completion
+  USER_LOADER -->|"loads in 5.1"| USER_PROFILE
+  USER_PROFILE -->|"interactive sessions"| USER_COMPLETION
+  USER_PROFILE -->|"dot-sources in name order"| USER_SNIPPETS
+  USER_SNIPPETS -->|"configures tools"| USER_COMPLETION
+  USER_COMPLETION -->|"registers completers"| SESSION
+  USER_COMPLETION -->|"generates cache"| NATIVE_TOOLS
+  NATIVE_TOOLS -->|"emits PowerShell"| CACHED_SCRIPTS
+  SESSION -->|"first Tab loads configured script"| CACHED_SCRIPTS
+
+  %% Validation
+  REPO_RUNNERS -->|"runs in both editions"| REPO_TESTS
+  REPO_TESTS -->|"checks"| REPO_SOURCE
+  REPO_TESTS -->|"checks"| REPO_INSTALL
+
+  end
+
+  classDef card fill:#ffffff,stroke:none
+  classDef code fill:#eff6ff,stroke:#2563eb,color:#1e3a8a,stroke-width:2px
+  classDef data fill:#f5f3ff,stroke:#7c3aed,color:#4c1d95,stroke-width:2px
+  classDef actor fill:#ecfeff,stroke:#0e7490,color:#164e63,stroke-width:2px
+  classDef group fill:#f8fafc,stroke:#64748b,stroke-width:1px
+  class REPO_INSTALL,REPO_SOURCE,REPO_TESTS,REPO_RUNNERS,USER_LOADER,USER_PROFILE,USER_COMPLETION,USER_EXAMPLE,USER_SNIPPETS code
+  class USER_STATE,CACHED_SCRIPTS data
+  class NATIVE_TOOLS,SESSION actor
+  class SG_CARD card
+  class SG_REPOSITORY,SG_DOCUMENTS,SG_COMPLETION group
+```
+
 ## Files installed on Windows
 
 A default install places four files under the current user's Documents
@@ -40,8 +129,12 @@ find that folder, including when OneDrive redirects it.
 The installer also builds `%LOCALAPPDATA%\PowerShellProfile\completions\<tool>.ps1`
 for each supported tool whose completion script builds successfully. Set
 `PROFILE_COMPLETION_CACHE` to choose another cache directory, or pass
-`-SkipCompletionCache` to skip generation. Dated `.bak` files appear beside
-existing scripts when the installer backs them up.
+`-SkipCompletionCache` to skip generation. At startup, only cached tools listed
+in `$ProfileCompletionTools` are registered, after local `profile.d` snippets
+load. Treat generated scripts and the cache directory as trusted code. See
+[guide §10](powershell-profile-guide.md#10-tab-completion) for custom tools and
+cache behavior. Dated `.bak` files appear beside existing scripts when the
+installer backs them up.
 
 ## Credits
 
