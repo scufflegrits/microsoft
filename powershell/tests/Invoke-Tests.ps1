@@ -4,6 +4,9 @@
     edition. Exit code: number of failed tests, blocks, and test files plus
     analyzer findings, capped at 255 (ssh passes only 8 bits, so 256 would
     read as 0). A Pester run that returns no result counts as one failure.
+.PARAMETER RequireAnalyzer
+    Counts a missing PSScriptAnalyzer as one failure. Without it, a missing
+    analyzer gives a warning and lint is skipped. CI and run-on-vm.sh use it.
 .PARAMETER ReportPath
     Optional. Writes Pester's results as JUnit XML to this file, relative to
     the current directory. Creates the parent folder and replaces an existing
@@ -24,8 +27,13 @@ param(
     [ValidateSet('None', 'Normal', 'Detailed', 'Diagnostic')]
     [string]$Output = 'Normal',
     [switch]$SkipAnalyzer,
+    [switch]$RequireAnalyzer,
     [string]$ReportPath
 )
+if ($SkipAnalyzer -and $RequireAnalyzer) {
+    Write-Host 'Use -SkipAnalyzer or -RequireAnalyzer, not both.'
+    exit 1
+}
 # No script-wide $ErrorActionPreference = 'Stop': the completers under test
 # must run with the console's default, Continue (gh's completion script fails
 # in 5.1 under Stop; see the guide's Tab completion section).
@@ -75,6 +83,10 @@ if (-not $SkipAnalyzer) {
         $findings | Format-Table -AutoSize Severity, RuleName, ScriptName, Line, Message | Out-String -Width 220 | Write-Host
         Write-Host ("PSScriptAnalyzer: {0} finding(s)" -f $findings.Count)
         $failures += $findings.Count
+    }
+    elseif ($RequireAnalyzer) {
+        Write-Host 'PSScriptAnalyzer is not installed, and -RequireAnalyzer needs it.'
+        $failures++
     }
     else { Write-Warning 'PSScriptAnalyzer is not installed: lint skipped.' }
 }

@@ -43,6 +43,9 @@ are collected in [References](#references).
   completes file names for the rest of the session. §4, §18, and the cheat
   sheet now say so, and no longer suggest `Update-ProfileCompletion`, which
   writes another unsigned script. A new test covers it.
+- `Invoke-Tests.ps1 -RequireAnalyzer` fails the run if PSScriptAnalyzer is
+  missing, instead of skipping lint with a warning. CI and `run-on-vm.sh`
+  use it.
 
 - `rm` takes GNU-style `-r`, `-f`, `-rf`, and `-fr` as well as
   `Remove-Item`'s parameters. Without those flags it behaves as plain

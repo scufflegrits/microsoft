@@ -56,7 +56,7 @@ jobs:
       - name: Run tests
         shell: pwsh
         run: |
-          & ${{ matrix.shell }} -NoProfile -ExecutionPolicy Bypass -File powershell\tests\Invoke-Tests.ps1 -Output Detailed -ReportPath "reports\${{ matrix.shell }}.xml"
+          & ${{ matrix.shell }} -NoProfile -ExecutionPolicy Bypass -File powershell\tests\Invoke-Tests.ps1 -RequireAnalyzer -Output Detailed -ReportPath "reports\${{ matrix.shell }}.xml"
           exit $LASTEXITCODE
 
       - name: Keep the test report

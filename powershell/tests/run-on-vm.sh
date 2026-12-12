@@ -50,7 +50,7 @@ for edition in pwsh powershell; do
     report_arg=""
     # The remote path has no spaces; the local folder never reaches the remote command.
     if [[ -n $report_dir ]]; then report_arg=" -ReportPath $remote\\reports\\$edition.xml"; fi
-    ssh "${opts[@]}" "$vm" "$edition -NoProfile -ExecutionPolicy Bypass -File $remote\\tests\\Invoke-Tests.ps1 -Output $verbosity$report_arg" || status=1
+    ssh "${opts[@]}" "$vm" "$edition -NoProfile -ExecutionPolicy Bypass -File $remote\\tests\\Invoke-Tests.ps1 -RequireAnalyzer -Output $verbosity$report_arg" || status=1
     if [[ -n $report_dir ]]; then
         # Download beside the final name, then rename, so a failed transfer
         # never leaves a partial file under the final name.

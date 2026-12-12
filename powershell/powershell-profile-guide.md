@@ -1105,7 +1105,9 @@ not failed. Things the tests can't do for real (`open`, `admin`, `tail -f`,
 with the right arguments. A fixture editor also records the arguments passed
 for quoted editor and profile paths.
 
-**Requirements:** Pester 5 or later and PSScriptAnalyzer. Windows PowerShell
+**Requirements:** Pester 5 or later and PSScriptAnalyzer. If PSScriptAnalyzer
+is missing, the runner warns and skips linting; with `-RequireAnalyzer`, which
+CI and `run-on-vm.sh` use, that counts as a failure. Windows PowerShell
 5.1 ships Pester 3.4, which is too old. Install both once, elevated, into the
 folder both editions read:
 
