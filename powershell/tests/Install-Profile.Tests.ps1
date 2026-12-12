@@ -275,6 +275,33 @@ Describe 'Install-Profile.ps1' {
         (Get-Item (Join-Path $docs 'PowerShell\profile.ps1') -Stream *).Stream | Should -Not -Contain 'Zone.Identifier'
     }
 
+    It 'unblocks identical installed scripts only on a real run and creates no backups' {
+        $docs = New-Docs
+        $null = Install $docs
+        $paths = @{
+            'profile' = Join-Path $docs 'PowerShell/profile.ps1'
+            'completion script' = Join-Path $docs 'PowerShell/profile-completion.ps1'
+        }
+        $hashes = @{}
+        foreach ($path in $paths.Values) {
+            $hashes[$path] = (Get-FileHash -LiteralPath $path).Hash
+            Set-Content -LiteralPath $path -Stream Zone.Identifier -Value "[ZoneTransfer]`r`nZoneId=3"
+        }
+        foreach ($preview in $true, $false) {
+            $steps = Install $docs @{ WhatIf = $preview }
+            foreach ($item in $paths.Keys) {
+                $path = $paths[$item]
+                $action = ($steps | Where-Object Item -eq $item).Action
+                if ($preview) { $action | Should -Match 'would unblock$' }
+                else { $action | Should -Match 'unblocked$' }
+                ('Zone.Identifier' -in (Get-Item -LiteralPath $path -Stream *).Stream) | Should -Be $preview
+                (Get-FileHash -LiteralPath $path).Hash | Should -Be $hashes[$path]
+            }
+            @(Get-ChildItem -LiteralPath $docs -Recurse -Filter '*.bak').Count | Should -Be 0
+            @(Get-ChildItem -LiteralPath $docs -Recurse -Filter 'profile-install-*.json').Count | Should -Be 1
+        }
+    }
+
     It 'skips the loader with -SkipLoader' {
         $docs = New-Docs
         $steps = Install $docs @{ SkipLoader = $true }

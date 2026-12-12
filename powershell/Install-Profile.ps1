@@ -82,6 +82,20 @@ function Write-Step {
     [pscustomobject]@{ Item = $Item; Action = $Action; Path = $Path }
 }
 
+function Unblock-CurrentScript {
+    [CmdletBinding(SupportsShouldProcess)]
+    param([string]$Item, [string]$Path, [string]$Action)
+    if ('Zone.Identifier' -in (Get-Item -LiteralPath $Path -Stream *).Stream) {
+        if ($PSCmdlet.ShouldProcess($Path, 'Remove Mark of the Web')) {
+            Unblock-File -LiteralPath $Path -Confirm:$false
+            $Action += '; unblocked'
+        }
+        elseif ($WhatIfPreference) { $Action += '; would unblock' }
+        else { $Action += '; unblock skipped' }
+    }
+    Write-Step $Item $Action $Path
+}
+
 function Get-ProfileFileVersion {
     param([string]$Path)
     if (-not (Test-Path -LiteralPath $Path)) { return $null }
@@ -228,7 +242,7 @@ try {
     # Deploy the dependency first so a fresh profile can load immediately.
     if ($usesCompletion) {
         if ($completionMatches) {
-            Write-Step 'completion script' 'up to date' $completionTarget
+            Unblock-CurrentScript -Item 'completion script' -Path $completionTarget -Action 'up to date'
         }
         else {
             if ($PSCmdlet.ShouldProcess($completionTarget, 'Install completion script')) {
@@ -244,7 +258,7 @@ try {
     # 2. The profile.
     $oldVersion = Get-ProfileFileVersion -Path $target
     if ($profileMatches) {
-        Write-Step 'profile' "up to date ($newVersion)" $target
+        Unblock-CurrentScript -Item 'profile' -Path $target -Action "up to date ($newVersion)"
     }
     else {
         if ($PSCmdlet.ShouldProcess($target, "Install profile $newVersion")) {

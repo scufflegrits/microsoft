@@ -305,8 +305,9 @@ What it does, in order:
 1. **Installs `profile-completion.ps1`** beside the shared profile, backing up a different copy and unblocking the installed file.
 1. **Copies `profile.ps1`** to `$PROFILE.CurrentUserAllHosts` (PowerShell 7),
    after making a dated backup (`profile.ps1.yyyyMMdd-HHmmss.bak`) of any
-   different file already there, and removes the Mark of the Web. If the file
-   is already identical, it says `up to date` and changes nothing.
+   different file already there, and removes the Mark of the Web. If either installed script already matches its source, the installer
+   removes any remaining Mark of the Web without copying the file or creating
+   a backup. With `-WhatIf`, it reports `would unblock` and leaves the mark in place.
 1. **Copies missing `profile.d\*.example`** next to it (§13). It preserves existing examples, including any notes you added. It never touches a real
    `profile.d\*.ps1`.
 1. **Writes the 5.1 loader** (§6), backing up any other file it replaces.
