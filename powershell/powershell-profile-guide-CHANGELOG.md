@@ -11,7 +11,7 @@ Changes to `powershell-profile-guide.md`, `profile.ps1`, `Install-Profile.ps1`,
 Each entry says what changed, the evidence, and what was not verified. Sources
 are collected in [References](#references).
 
-## Unreleased
+## r2.0.1 — 2026-12-12
 
 - **The installer's report is back when it runs with `pwsh -File`.** In
   r2.0.0, `-Undo` and its preview printed nothing that way, and an install
@@ -22,6 +22,17 @@ are collected in [References](#references).
   folder, as the real run does.
 - With `pwsh -File`, a run that fails still prints its warning and exits 1,
   but may not list the steps it finished before the failure.
+
+### Verified
+
+- PowerShell 7.7.1 on Windows 11 passed all 201 tests with zero analyzer
+  findings. The new tests for both fixes failed against r2.0.0 first.
+- The Windows CI run on PowerShell 7.6.10 passed 198 tests with zero
+  analyzer findings. Three tests were skipped, as for r2.0.0.
+
+### Not verified
+
+The r2.0.0 gaps remain. The fixes were not rerun on PowerShell 7.4.
 
 ## r2.0.0 — 2026-12-12
 
