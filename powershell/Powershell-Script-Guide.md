@@ -1,18 +1,20 @@
 ---
 Title: PowerShell Script Guide
-Version: r1.6.0
-Updated: 2026-09-08
+Version: r1.6.1
+Updated: 2026-12-11
 Scope: Windows PowerShell 5.1 and PowerShell 7 scripting
 Topics: Get-Help, comment-based help, native command arguments, Robocopy, console output, RawUI, pinned footer, Write-Progress, Get-ChildItem -Exclude, Windows Terminal
 ---
 
 # PowerShell Script Guide
 
-A living reference for PowerShell scripting concepts that come up while working in
-this project. Versioned in the front matter above so it can grow over time — each new
-topic bumps the revision. This is a human-readable companion to `CLAUDE.md`; `CLAUDE.md` tells
-Claude Code the operational rules for this repo, this guide explains the underlying
-PowerShell concepts those rules are built on.
+A living reference for PowerShell scripting concepts. Versioned in the front matter
+above so it can grow over time — each new topic bumps the revision.
+
+> **Where the examples come from:** this guide was written alongside a separate
+> Robocopy backup script, `Backup-Profile.ps1`. That script and its functions
+> (`Invoke-FolderMirror`, `Show-BackupFooter`, and others) are not in this repository,
+> and "this project" below means that one. The concepts apply to any script.
 
 ## Get-Help and comment-based help
 

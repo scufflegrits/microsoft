@@ -17,7 +17,7 @@ reference.
 | [`tests/`](tests/) | Pester tests for the profile and the installer, PSScriptAnalyzer settings, and `run-on-vm.sh` to run both editions over SSH; the same suite runs on GitHub's Windows runners for every change ([guide §16](powershell-profile-guide.md#16-test-the-profile)) |
 | [`powershell-profile-guide-CHANGELOG.md`](powershell-profile-guide-CHANGELOG.md) | Changes and test evidence for the guide and `profile.ps1` |
 | [`powershell-profile-cheat-sheet-CHANGELOG.md`](powershell-profile-cheat-sheet-CHANGELOG.md) | Changes to the cheat sheet |
-| [`Powershell-Script-Guide.md`](Powershell-Script-Guide.md) | Scripting concepts: comment-based help, native-command arguments, Robocopy, console output, progress bars |
+| [`Powershell-Script-Guide.md`](Powershell-Script-Guide.md) | Scripting concepts: comment-based help, native-command arguments, Robocopy, console output, progress bars. Its examples come from a backup script that isn't in this repository |
 
 Install: `.\Install-Profile.ps1` from this folder (see the
 [cheat sheet](powershell-profile-cheat-sheet.md#install)). What it does, and
