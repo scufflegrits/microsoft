@@ -920,6 +920,34 @@ Describe 'Other completers' {
 }
 
 Describe 'Cached completion scripts' {
+    It 'registers configured built-in and custom caches after local snippets, leaving other files inactive' {
+        $dir = Join-Path $TestDrive 'configured-cache'
+        $cache = New-Item -ItemType Directory -Path (Join-Path $dir 'cache') -Force
+        $snippets = New-Item -ItemType Directory -Path (Join-Path $dir 'profile.d') -Force
+        Copy-Item -LiteralPath $ProfilePath, (Join-Path $Root 'profile-completion.ps1') -Destination $dir
+        Set-Content -LiteralPath (Join-Path $snippets.FullName '90-local.ps1') -Value "`$ProfileCompletionTools['fixturecustom'] = @()"
+        foreach ($tool in 'fixturecustom', 'fixtureremoved') {
+            Set-Content -LiteralPath (Join-Path $dir "$tool.cmd") -Value '@exit /b 0'
+        }
+        Set-Content -LiteralPath (Join-Path $cache.FullName 'gh.ps1') -Value '# built-in cache'
+        Set-Content -LiteralPath (Join-Path $cache.FullName 'fixturecustom.ps1') -Value 'Register-ArgumentCompleter -Native -CommandName fixturecustom -ScriptBlock { "fixture-result" }'
+        $marker = Join-Path $dir 'removed-ran'
+        Set-Content -LiteralPath (Join-Path $cache.FullName 'fixtureremoved.ps1') -Value "Set-Content -LiteralPath '$($marker.Replace("'", "''"))' -Value ran"
+        $profileCopy = (Join-Path $dir 'profile.ps1').Replace("'", "''")
+        $cachePath = $cache.FullName.Replace("'", "''")
+        $binPath = $dir.Replace("'", "''")
+        $out = Invoke-Child @"
+`$env:PROFILE_COMPLETION_CACHE = '$cachePath'
+`$env:PATH = '$binPath;' + `$env:PATH
+Import-Module PSReadLine
+. '$profileCopy'
+@(`$ProfileCompletionScripts.Keys | Sort-Object) -join ','
+@((TabExpansion2 'fixturecustom f' 15).CompletionMatches | ForEach-Object CompletionText) -join ','
+`$null = TabExpansion2 'fixtureremoved f' 16
+[bool](Test-Path -LiteralPath '$($marker.Replace("'", "''"))')
+"@
+        $out | Should -Be @('fixturecustom,gh', 'fixture-result', 'False')
+    }
     BeforeAll {
         $script:Results = Update-ProfileCompletion
         $script:Cached = @($Results | Where-Object Status -eq 'cached' | ForEach-Object Tool)

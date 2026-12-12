@@ -345,10 +345,3 @@ function Register-ProfileCachedCompletion {
     $ProfileCompletionScripts[$tool] = $Path
     Register-ArgumentCompleter -Native -CommandName $tool -ScriptBlock $ProfileCompletionStandIn
 }
-# Register a stand-in for each cached script found at startup.
-$__profileCache = Get-ProfileCompletionCache
-if (Test-Path -LiteralPath $__profileCache) {
-    foreach ($__profileSnippet in Get-ChildItem -LiteralPath $__profileCache -Filter *.ps1 | Where-Object Extension -eq '.ps1') {
-        Register-ProfileCachedCompletion -Path $__profileSnippet.FullName
-    }
-}

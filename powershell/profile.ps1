@@ -625,7 +625,19 @@ if (Test-Path -LiteralPath $__profileDir) {
     }
 }
 
+# Local snippets may add completion tools. Load only cache entries for tools
+# configured in this session, after those snippets have run.
+$__profileCache = Get-ProfileCompletionCache
+if (Test-Path -LiteralPath $__profileCache) {
+    foreach ($__profileSnippet in Get-ChildItem -LiteralPath $__profileCache -Filter *.ps1 | Where-Object Extension -eq '.ps1') {
+        $__profileTool = [IO.Path]::GetFileNameWithoutExtension($__profileSnippet.Name)
+        if ($ProfileCompletionTools.Contains($__profileTool)) {
+            Register-ProfileCachedCompletion -Path $__profileSnippet.FullName
+        }
+    }
+}
+
 # --- Cleanup ----------------------------------------------------------------
 # Keep the load time for "Startup time" checks; drop the helpers.
 $global:ProfileLoadMs = $__profileTimer.ElapsedMilliseconds
-Remove-Variable -Name __profileTimer, __profileBin, __profilePsrl, __profilePsrlOptions, __profileDir, __profileSnippet, __profileHostCompleter, __profileCache -ErrorAction SilentlyContinue
+Remove-Variable -Name __profileTimer, __profileBin, __profilePsrl, __profilePsrlOptions, __profileDir, __profileSnippet, __profileTool, __profileHostCompleter, __profileCache -ErrorAction SilentlyContinue

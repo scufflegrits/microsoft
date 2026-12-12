@@ -772,8 +772,10 @@ some scripts are large: on the reference VM, `uv`'s is 750 KB and takes 110 ms
    failed tool. Run `Update-ProfileCompletion -Verbose` to retry. A refresh
    removes the cached script when its tool is no longer installed.
 
-1. **At startup**, the profile only registers a shared *stand-in* completer
-   for each cached tool. No tool runs and no script is read. On the first
+1. **At startup**, the profile registers a shared *stand-in* completer for
+   cached tools listed in `$ProfileCompletionTools`, after loading local
+   `profile.d` snippets. Other cache files are left inactive. No tool runs
+   and no script is read. On the first
    `gh <Tab>` of a session, the stand-in loads `gh.ps1`, which replaces the
    stand-in with gh's real completer, and the line is completed again. So the
    first Tab is slightly slower and every later one is direct.
@@ -784,6 +786,11 @@ To add a tool, put a line in a `profile.d` snippet, then run
 ```powershell
 $ProfileCompletionTools['terraform-docs'] = @('completion', 'powershell')
 ```
+
+Generated completion scripts are PowerShell code that runs on first Tab. Trust
+the installed tool that generates each script and the cache directory, including
+any directory selected through `PROFILE_COMPLETION_CACHE`. Removing a tool from
+`$ProfileCompletionTools` stops its cached script from loading in new sessions.
 
 Things found while building this, all on the reference VM:
 
