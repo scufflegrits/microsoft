@@ -39,15 +39,21 @@ BeforeAll {
         @((TabExpansion2 -inputScript $Line -cursorColumn $Line.Length).CompletionMatches | ForEach-Object { $_.CompletionText.TrimEnd() })
     }
 
+    # Invoke-Tests.ps1 isolates an interactive session in a child process. For
+    # a direct Invoke-Pester, put back at least the settings that point into
+    # TestDrive, which is deleted afterwards.
+    $script:CallerCache = $env:PROFILE_COMPLETION_CACHE
     $env:PROFILE_COMPLETION_CACHE = Join-Path $TestDrive 'cache'
     Import-Module PSReadLine
+    $script:CallerHistoryFile = (Get-PSReadLineOption).HistorySavePath
     $script:HistoryFile = Join-Path $TestDrive 'history.txt'
     Set-PSReadLineOption -HistorySavePath $HistoryFile
     . $ProfilePath
 }
 
 AfterAll {
-    Remove-Item Env:PROFILE_COMPLETION_CACHE -ErrorAction SilentlyContinue
+    $env:PROFILE_COMPLETION_CACHE = $CallerCache   # $null removes it
+    Set-PSReadLineOption -HistorySavePath $CallerHistoryFile
 }
 
 Describe 'Static checks' {

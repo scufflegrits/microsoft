@@ -19,6 +19,10 @@
 .EXAMPLE
     pwsh -NoProfile -File .\tests\Invoke-Tests.ps1 -ReportPath '.\reports\pwsh.xml'
 .NOTES
+    Run from an interactive session, it starts a fresh -NoProfile process of
+    the same edition: the tests load the profile and change PSReadLine's
+    history path, options, and keys, which could not all be put back.
+
     Needs Pester 5 or later and (for linting) PSScriptAnalyzer, installed
     where both editions can see them, for example (elevated):
       Save-PSResource Pester, PSScriptAnalyzer -Path 'C:\Program Files\WindowsPowerShell\Modules' -TrustRepository
@@ -33,6 +37,15 @@ param(
 if ($SkipAnalyzer -and $RequireAnalyzer) {
     Write-Host 'Use -SkipAnalyzer or -RequireAnalyzer, not both.'
     exit 1
+}
+# PSReadLine is loaded only in interactive sessions, as profile.ps1 relies on.
+if (Get-Module -Name PSReadLine) {
+    $childArgs = @('-NoProfile', '-File', $PSCommandPath, '-Output', $Output)
+    if ($SkipAnalyzer) { $childArgs += '-SkipAnalyzer' }
+    if ($RequireAnalyzer) { $childArgs += '-RequireAnalyzer' }
+    if ($ReportPath) { $childArgs += '-ReportPath', $ReportPath }
+    & (Get-Process -Id $PID).Path @childArgs
+    exit $LASTEXITCODE
 }
 # No script-wide $ErrorActionPreference = 'Stop': the completers under test
 # must run with the console's default, Continue (gh's completion script fails

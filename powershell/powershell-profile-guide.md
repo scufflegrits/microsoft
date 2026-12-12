@@ -1095,6 +1095,12 @@ powershell -NoProfile -File .\tests\Invoke-Tests.ps1
 | `tests\PSScriptAnalyzerSettings.psd1` | The analyzer rules that are excluded, each with its reason |
 | `tests\run-on-vm.sh` | From Linux: copies this folder to a Windows machine over SSH, runs `Invoke-Tests.ps1` in both editions, cleans up |
 
+You can run `.\tests\Invoke-Tests.ps1` from your own prompt: in an
+interactive session it starts a fresh `-NoProfile` process, so the tests don't
+change that session's history path, keys, or completers. `Invoke-Pester` run
+directly does load the profile into the current session; it puts back only the
+history path and `PROFILE_COMPLETION_CACHE`.
+
 Nothing in the tests touches your real profile, history, or cache. The
 installer tests install into a scratch Documents folder (`-DocumentsPath`),
 history goes to a scratch file, and the cache to

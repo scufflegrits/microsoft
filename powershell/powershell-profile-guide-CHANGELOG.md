@@ -46,6 +46,10 @@ are collected in [References](#references).
 - `Invoke-Tests.ps1 -RequireAnalyzer` fails the run if PSScriptAnalyzer is
   missing, instead of skipping lint with a warning. CI and `run-on-vm.sh`
   use it.
+- **Running the tests from your own prompt** no longer changes that session.
+  Before, `Invoke-Tests.ps1` loaded the profile into it and left PSReadLine's
+  history pointing at a deleted test folder. It now starts a fresh process
+  when the session is interactive.
 - **CI:** a new workflow, `repository-checks.yml`, checks the relative links
   in every Markdown file and runs `bash -n` and ShellCheck on the shell
   scripts.
