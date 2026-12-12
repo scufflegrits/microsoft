@@ -26,92 +26,134 @@ how to do it by hand, is in
 
 ## Architecture
 
-The installer deploys a shared profile for PowerShell 7 and Windows PowerShell 5.1. Interactive sessions load local configuration and register completion scripts for configured tools.
+`Install-Profile.ps1` puts one shared profile in your Documents folder for
+both editions. An interactive session then loads it, with your own `profile.d`
+settings and the Tab completers. How changes are tested is a separate diagram,
+in [guide §16](powershell-profile-guide.md#16-test-the-profile).
 
 ```mermaid
 ---
+# Explicit class colors at the bottom supplement the theme; changing only
+# the theme will not recolor those classes. Light default: export on white.
 config:
+  # The only built-in theme meant to be customized.
   theme: base
+  # Stabilize the selector/shape contract; Mermaid 12 defaults to neo.
   look: classic
+  # ELK is the default; also check a dagre copy, which Mermaid 11 hosts
+  # without ELK draw instead. No curve is set: ELK ignores it.
   layout: elk
+  # Hex colors are quoted: an unquoted # starts a YAML comment.
+  # Set every variable the diagram relies on: hosts such as VS Code pass their
+  # own theme colors, and front matter overrides only the keys it names.
   themeVariables:
     darkMode: false
     background: "#ffffff"
     primaryColor: "#eff6ff"
     primaryTextColor: "#0f172a"
     primaryBorderColor: "#2563eb"
+    secondaryColor: "#f1f5f9"
+    tertiaryColor: "#f8fafc"
+    mainBkg: "#eff6ff"
+    nodeBorder: "#2563eb"
+    textColor: "#0f172a"
+    titleColor: "#0f172a"
     lineColor: "#64748b"
     edgeLabelBackground: "#ffffff"
     clusterBkg: "#f8fafc"
     clusterBorder: "#64748b"
+    noteBkgColor: "#fefce8"
+    noteTextColor: "#0f172a"
+    noteBorderColor: "#a16207"
+  flowchart:
+    nodeSpacing: 35
+    rankSpacing: 55
+    # The default, 200, breaks file names at their hyphens.
+    wrappingWidth: 300
 ---
+%% What Install-Profile.ps1 puts on a machine, and what an interactive session
+%% loads. Sources: Install-Profile.ps1, profile.ps1 sections 2.9 and 2.12, and
+%% profile-completion.ps1. Update this diagram when they change.
 flowchart TB
-  %% White card keeps the diagram readable on dark pages.
+  %% 0. White card behind everything, so the diagram reads on a dark page.
   subgraph SG_CARD[" "]
     direction TB
-  subgraph SG_REPOSITORY["Repository"]
-    direction TB
-    REPO_INSTALL["Install-Profile.ps1"]
-    REPO_SOURCE["Profile, completion script,<br/>and example template"]
-    REPO_TESTS["Pester tests and<br/>PSScriptAnalyzer"]
-    REPO_RUNNERS["GitHub Actions and<br/>remote VM harness"]
+
+    %% 1. What you run and what it reads.
+    REPO_FILES_01["Checkout of this folder<br/>profile, completion script, example"]
+    REPO_INSTALL_01["Install-Profile.ps1"]
+
+    %% 2. Installed files. Untitled group: edges enter it from above, and would
+    %% run through a title (MMD-LAYOUT-09). The legend names it.
+    subgraph SG_DOCUMENTS[" "]
+      direction TB
+      DOC_RECEIPT_01[("Receipts and<br/>dated backups")]
+      DOC_EXAMPLE_01["90-local.ps1.example"]
+      DOC_SNIPPET_01["Your profile.d\*.ps1"]
+      DOC_COMPLETION_01["profile-completion.ps1"]
+      DOC_PROFILE_01["PowerShell\profile.ps1<br/>shared by both editions"]
+      DOC_LOADER_01["WindowsPowerShell\profile.ps1<br/>5.1 loader"]
+    end
+
+    %% 3. Completion cache, outside Documents (%LOCALAPPDATA% by default).
+    CACHE_UPDATE_01["Update-ProfileCompletion"]
+    CACHE_SCRIPT_01[("Cached completion<br/>scripts")]
+
+    SESSION_TAB_01["Interactive session"]
+
+    %% 4. Install.
+    REPO_FILES_01 edge_repo_files_install@--> REPO_INSTALL_01
+    REPO_INSTALL_01 edge_install_receipt@-->|"records"| DOC_RECEIPT_01
+    REPO_INSTALL_01 edge_install_example@-->|"copies if missing"| DOC_EXAMPLE_01
+    REPO_INSTALL_01 edge_install_completion@-->|"installs"| DOC_COMPLETION_01
+    REPO_INSTALL_01 edge_install_profile@-->|"installs<br/>or updates"| DOC_PROFILE_01
+    REPO_INSTALL_01 edge_install_loader@-->|"writes"| DOC_LOADER_01
+    REPO_INSTALL_01 edge_install_cache@-->|"runs"| CACHE_UPDATE_01
+    CACHE_UPDATE_01 edge_cache_update_script@-->|"saves each installed<br/>tool's script"| CACHE_SCRIPT_01
+
+    %% 5. A manual step: the installer never creates or edits a snippet.
+    DOC_EXAMPLE_01 edge_example_snippet_manual@-.->|"you copy and edit"| DOC_SNIPPET_01
+
+    %% 6. Startup: arrows point from the file to what loads it.
+    DOC_COMPLETION_01 edge_completion_profile@-->|"Tab completers"| DOC_PROFILE_01
+    DOC_SNIPPET_01 edge_snippet_profile@-->|"your settings"| DOC_PROFILE_01
+    DOC_PROFILE_01 edge_profile_session@-->|"PowerShell 7"| SESSION_TAB_01
+    DOC_PROFILE_01 edge_profile_loader@-->|"dot-sourced by"| DOC_LOADER_01
+    DOC_LOADER_01 edge_loader_session@-->|"Windows<br/>PowerShell 5.1"| SESSION_TAB_01
+    CACHE_SCRIPT_01 edge_cache_session@-->|"on a tool's<br/>first Tab"| SESSION_TAB_01
   end
 
-  subgraph SG_DOCUMENTS["User Documents"]
-    direction TB
-    USER_LOADER["Windows PowerShell 5.1 loader"]
-    USER_PROFILE["Shared profile.ps1"]
-    USER_COMPLETION["profile-completion.ps1"]
-    USER_EXAMPLE["profile.d example"]
-    USER_SNIPPETS["profile.d local snippets"]
-    USER_STATE["Install receipts<br/>and dated backups"]
-  end
+  %% 7. Node roles: pale fill, dark text, mid-tone border (template colors).
+  classDef nodeScript fill:#eff6ff,stroke:#2563eb,color:#1e3a8a,stroke-width:2px
+  classDef nodeStorage fill:#f5f3ff,stroke:#7c3aed,color:#4c1d95,stroke-width:2px
+  classDef nodeSession fill:#ecfeff,stroke:#0e7490,color:#164e63,stroke-width:2px
 
-  subgraph SG_COMPLETION["Completion cache"]
-    direction TB
-    NATIVE_TOOLS["Installed tools"]
-    CACHED_SCRIPTS["Generated completion scripts"]
-  end
+  %% Edge meaning: the manual step is dotted, so it reads without color.
+  classDef edgeFlow stroke:#64748b,stroke-width:2px
+  classDef edgeManual stroke:#0e7490,stroke-width:2px
+  classDef groupCard fill:#ffffff,stroke:none
+  classDef groupDocuments fill:#f8fafc,stroke:#64748b,stroke-width:1px
 
-  SESSION["Interactive PowerShell session"]
+  %% 8. Assignments: keep these synchronized when renaming elements.
+  class REPO_FILES_01,REPO_INSTALL_01,CACHE_UPDATE_01 nodeScript
+  class DOC_EXAMPLE_01,DOC_SNIPPET_01,DOC_COMPLETION_01,DOC_PROFILE_01,DOC_LOADER_01 nodeScript
+  class DOC_RECEIPT_01,CACHE_SCRIPT_01 nodeStorage
+  class SESSION_TAB_01 nodeSession
+  class SG_CARD groupCard
+  class SG_DOCUMENTS groupDocuments
 
-  %% Installation and recovery
-  REPO_SOURCE -->|"source files"| REPO_INSTALL
-  REPO_INSTALL -->|"installs"| USER_PROFILE
-  REPO_INSTALL -->|"installs"| USER_COMPLETION
-  REPO_INSTALL -->|"copies if missing"| USER_EXAMPLE
-  REPO_INSTALL -->|"writes"| USER_LOADER
-  REPO_INSTALL -->|"records"| USER_STATE
-  USER_EXAMPLE -.->|"user copies and edits"| USER_SNIPPETS
-
-  %% Startup and completion
-  USER_LOADER -->|"loads in 5.1"| USER_PROFILE
-  USER_PROFILE -->|"interactive sessions"| USER_COMPLETION
-  USER_PROFILE -->|"dot-sources in name order"| USER_SNIPPETS
-  USER_SNIPPETS -->|"configures tools"| USER_COMPLETION
-  USER_COMPLETION -->|"registers completers"| SESSION
-  USER_COMPLETION -->|"generates cache"| NATIVE_TOOLS
-  NATIVE_TOOLS -->|"emits PowerShell"| CACHED_SCRIPTS
-  SESSION -->|"first Tab loads configured script"| CACHED_SCRIPTS
-
-  %% Validation
-  REPO_RUNNERS -->|"runs in both editions"| REPO_TESTS
-  REPO_TESTS -->|"checks"| REPO_SOURCE
-  REPO_TESTS -->|"checks"| REPO_INSTALL
-
-  end
-
-  classDef card fill:#ffffff,stroke:none
-  classDef code fill:#eff6ff,stroke:#2563eb,color:#1e3a8a,stroke-width:2px
-  classDef data fill:#f5f3ff,stroke:#7c3aed,color:#4c1d95,stroke-width:2px
-  classDef actor fill:#ecfeff,stroke:#0e7490,color:#164e63,stroke-width:2px
-  classDef group fill:#f8fafc,stroke:#64748b,stroke-width:1px
-  class REPO_INSTALL,REPO_SOURCE,REPO_TESTS,REPO_RUNNERS,USER_LOADER,USER_PROFILE,USER_COMPLETION,USER_EXAMPLE,USER_SNIPPETS code
-  class USER_STATE,CACHED_SCRIPTS data
-  class NATIVE_TOOLS,SESSION actor
-  class SG_CARD card
-  class SG_REPOSITORY,SG_DOCUMENTS,SG_COMPLETION group
+  class edge_repo_files_install,edge_install_receipt,edge_install_example edgeFlow
+  class edge_install_completion,edge_install_profile,edge_install_loader edgeFlow
+  class edge_install_cache,edge_cache_update_script,edge_cache_session edgeFlow
+  class edge_completion_profile,edge_snippet_profile,edge_profile_session edgeFlow
+  class edge_profile_loader,edge_loader_session edgeFlow
+  class edge_example_snippet_manual edgeManual
 ```
+
+**Legend:** blue boxes are scripts, purple cylinders are saved data, and the
+cyan box is your session. The grey area is your Documents folder. Solid arrows
+are automatic; the dotted arrow is the one step you do by hand. Below the
+installer, arrows point from a file to whatever loads it.
 
 ## Files installed on Windows
 

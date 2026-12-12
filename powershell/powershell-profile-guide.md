@@ -1112,6 +1112,110 @@ pwsh -NoProfile -File .\tests\Invoke-Tests.ps1
 powershell -NoProfile -File .\tests\Invoke-Tests.ps1
 ```
 
+The same script runs the tests everywhere. A separate, quick check covers the
+links and the shell script:
+
+```mermaid
+---
+# Explicit class colors at the bottom supplement the theme; changing only
+# the theme will not recolor those classes. Light default: export on white.
+config:
+  # The only built-in theme meant to be customized.
+  theme: base
+  # Stabilize the selector/shape contract; Mermaid 12 defaults to neo.
+  look: classic
+  # ELK is the default; also check a dagre copy, which Mermaid 11 hosts
+  # without ELK draw instead. No curve is set: ELK ignores it.
+  layout: elk
+  # Hex colors are quoted: an unquoted # starts a YAML comment.
+  # Set every variable the diagram relies on: hosts such as VS Code pass their
+  # own theme colors, and front matter overrides only the keys it names.
+  themeVariables:
+    darkMode: false
+    background: "#ffffff"
+    primaryColor: "#eff6ff"
+    primaryTextColor: "#0f172a"
+    primaryBorderColor: "#2563eb"
+    secondaryColor: "#f1f5f9"
+    tertiaryColor: "#f8fafc"
+    mainBkg: "#eff6ff"
+    nodeBorder: "#2563eb"
+    textColor: "#0f172a"
+    titleColor: "#0f172a"
+    lineColor: "#64748b"
+    edgeLabelBackground: "#ffffff"
+    clusterBkg: "#f8fafc"
+    clusterBorder: "#64748b"
+    noteBkgColor: "#fefce8"
+    noteTextColor: "#0f172a"
+    noteBorderColor: "#a16207"
+  flowchart:
+    nodeSpacing: 35
+    rankSpacing: 55
+    # The default, 200, breaks file names at their hyphens.
+    wrappingWidth: 300
+---
+%% How changes are tested: three ways to start the profile tests, and the
+%% separate repository check. Sources: the two files in .github/workflows,
+%% tests/run-on-vm.sh, and tests/Invoke-Tests.ps1. Update it with them.
+flowchart TB
+  %% 0. White card behind everything, so the diagram reads on a dark page.
+  subgraph SG_CARD[" "]
+    direction TB
+
+    %% 1. What starts a check.
+    START_PROMPT_01["You, at a<br/>Windows prompt"]
+    START_LINUX_01["You, on Linux"]
+    START_PUSH_01["Push to main<br/>or pull request"]
+
+    %% 2. What runs it. Untitled groups would add nothing: labels name the files.
+    RUN_VM_01["run-on-vm.sh<br/>both editions over SSH"]
+    RUN_WINDOWS_01["powershell-tests.yml<br/>both editions on GitHub"]
+    RUN_REPO_01["repository-checks.yml<br/>Linux, on GitHub"]
+    RUN_TESTS_01["Invoke-Tests.ps1<br/>one edition per run"]
+
+    %% 3. The checks, and what each one reads.
+    CHECK_PESTER_01["Pester<br/>profile and installer tests"]
+    CHECK_LINT_01["PSScriptAnalyzer<br/>lint of the scripts"]
+    CHECK_LINKS_01["check-links.py<br/>links in every Markdown file"]
+    CHECK_SHELL_01["bash -n and ShellCheck<br/>run-on-vm.sh"]
+
+    %% 4. Profile tests: every route runs the same script.
+    START_PROMPT_01 edge_prompt_tests@--> RUN_TESTS_01
+    START_LINUX_01 edge_linux_vm@--> RUN_VM_01
+    RUN_VM_01 edge_vm_tests@--> RUN_TESTS_01
+    START_PUSH_01 edge_push_windows@-->|"if powershell\ or<br/>this workflow changed"| RUN_WINDOWS_01
+    RUN_WINDOWS_01 edge_windows_tests@--> RUN_TESTS_01
+    RUN_TESTS_01 edge_tests_pester@--> CHECK_PESTER_01
+    RUN_TESTS_01 edge_tests_lint@--> CHECK_LINT_01
+
+    %% 5. Repository check: no Windows needed.
+    START_PUSH_01 edge_push_repo@-->|"always"| RUN_REPO_01
+    RUN_REPO_01 edge_repo_links@--> CHECK_LINKS_01
+    RUN_REPO_01 edge_repo_shell@--> CHECK_SHELL_01
+  end
+
+  %% 6. Node roles: pale fill, dark text, mid-tone border (template colors).
+  classDef nodeStart fill:#ecfeff,stroke:#0e7490,color:#164e63,stroke-width:2px
+  classDef nodeScript fill:#eff6ff,stroke:#2563eb,color:#1e3a8a,stroke-width:2px
+  classDef nodeCheck fill:#f0fdfa,stroke:#0f766e,color:#134e4a,stroke-width:2px
+  classDef edgeFlow stroke:#64748b,stroke-width:2px
+  classDef groupCard fill:#ffffff,stroke:none
+
+  %% 7. Assignments: keep these synchronized when renaming elements.
+  class START_PROMPT_01,START_LINUX_01,START_PUSH_01 nodeStart
+  class RUN_VM_01,RUN_WINDOWS_01,RUN_REPO_01,RUN_TESTS_01 nodeScript
+  class CHECK_PESTER_01,CHECK_LINT_01,CHECK_LINKS_01,CHECK_SHELL_01 nodeCheck
+  class SG_CARD groupCard
+
+  class edge_prompt_tests,edge_linux_vm,edge_vm_tests,edge_push_windows edgeFlow
+  class edge_windows_tests,edge_tests_pester,edge_tests_lint edgeFlow
+  class edge_push_repo,edge_repo_links,edge_repo_shell edgeFlow
+```
+
+**Legend:** cyan boxes start a check, blue boxes are the scripts and workflows
+that run it, and green boxes are the checks, each with what it covers.
+
 | File | What it checks |
 | -- | -- |
 | `tests\Profile.Tests.ps1` | ASCII-only and parse checks; prompt path abbreviation and depth, the space that stops `~>` and similar ligatures, virtual environment, Git branch (repository, worktree, detached HEAD), duration, running jobs, exit code, and the Windows Terminal folder report; `$ProfileVersion` equals the guide's `Version` and the changelog's top entry; the Part 1/Part 2 split in a fresh `-NoProfile` process; PSReadLine options and the history handler; every function name resolves and clashes with no built-in alias; each command's behavior in a scratch folder and git repository; `cd`, `..`, and `...` listing only when typed at the prompt, in a child process; `rm` with `-rf`, `-fr`, `-r -f`, `-r -fo`, `-WhatIf`, pipeline input, and plain `Remove-Item` behavior without flags, in a child process; every completer through `TabExpansion2`; `Update-ProfileCompletion` and the stand-in, for each installed tool; one refused attempt per session for an unsigned cached script under `AllSigned` |

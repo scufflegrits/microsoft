@@ -37,7 +37,8 @@ are collected in [References](#references).
 - **Tab completion** no longer changes `$LASTEXITCODE`, which the prompt
   shows. The git completer asks for remotes and branches only for
   subcommands that take them, and a missing program gives no error.
-- The README has an architecture diagram.
+- **Diagrams:** the README shows what the installer puts in place and what a
+  session loads. §16 shows what runs each test and check.
 - **`AllSigned` and the completion cache:** §4 said the cached scripts aren't
   registered. They are; the first Tab for each tool is refused, and that tool
   completes file names for the rest of the session. §4, §18, and the cheat
