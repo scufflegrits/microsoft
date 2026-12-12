@@ -1,41 +1,31 @@
 #Requires -Version 7.4
 <#
 .SYNOPSIS
-    Install, update, or remove the annotated PowerShell profile (profile.ps1).
-
+    Install or update the PowerShell profile, undo one update, or uninstall.
 .DESCRIPTION
-    Install (the default):
-      1. Warns if the execution policy would block the profile.
-      2. Places profile-completion.ps1 and profile.ps1 under Documents\PowerShell
-         and unblocks the installed scripts. On update, dated backups preserve
-         the previous shared scripts for rollback. If steps
-         2 to 3 fail, the files are put back as they were and the error is
-         rethrown, so a retry starts from the previous installation.
-      3. Copies missing profile.d\*.example files next to it.
-      4. Builds the completion cache (Update-ProfileCompletion) in a child
-         pwsh process.
-    -Uninstall undoes the latest recorded installation and preserves edited
-    files. profile.d\ and the completion cache are left in place.
-
-    Run it from a checkout of this folder. If the folder came from a ZIP
-    download, first:  Get-ChildItem -Recurse | Unblock-File
-    Requires PowerShell 7.4 or later.
-
+    Run from a checkout on Windows. Both profile.ps1 and profile-completion.ps1
+    are installed together. Numbered copies in PowerShell\profile-backups
+    preserve the previous files. Recovery retains these copies and stops on
+    edits. Move an edited file somewhere safe before retrying recovery.
+    A retry can finish an interrupted install using the staged files even
+    after the checkout moves. A further install still requires both sources.
+    Examples and the completion cache are left in place during recovery.
+.PARAMETER Source
+    Profile script. The completion script and profile.d are beside this file.
 .PARAMETER DocumentsPath
-    The Documents folder to install into. Defaults to the real one (which
-    follows OneDrive redirection); the tests point it at a scratch folder.
-
+    Override the current user's Documents location, for example for testing.
+.PARAMETER SkipCompletionCache
+    Skip building the cache in a fresh pwsh process.
+.PARAMETER Undo
+    Reverse the most recent active install or update.
+.PARAMETER Uninstall
+    Return both files to their state before the first active installation.
 .EXAMPLE
     .\Install-Profile.ps1 -WhatIf
-    Shows what would change, changing nothing.
-
 .EXAMPLE
-    .\Install-Profile.ps1
-    Installs or updates; prints one line per step.
-
+    .\Install-Profile.ps1 -Undo
 .EXAMPLE
     .\Install-Profile.ps1 -Uninstall
-    Puts back what was there before.
 #>
 [CmdletBinding(SupportsShouldProcess, DefaultParameterSetName = 'Install')]
 param(
@@ -47,6 +37,9 @@ param(
     [Parameter(ParameterSetName = 'Install')]
     [switch]$SkipCompletionCache,
 
+    [Parameter(ParameterSetName = 'Undo', Mandatory)]
+    [switch]$Undo,
+
     [Parameter(ParameterSetName = 'Uninstall', Mandatory)]
     [switch]$Uninstall
 )
@@ -55,27 +48,18 @@ $ErrorActionPreference = 'Stop'
 
 $DocumentsPath = $ExecutionContext.SessionState.Path.GetUnresolvedProviderPathFromPSPath($DocumentsPath)
 $target = Join-Path $DocumentsPath 'PowerShell\profile.ps1'
-$completionName = 'profile-completion.ps1'
-$completionTarget = Join-Path (Split-Path -Parent $target) $completionName
 $installDir = Split-Path -Parent $target
-$paths = [ordered]@{ profile = $target; 'completion script' = $completionTarget }
+$backupDir = Join-Path $installDir 'profile-backups'
+# Install the dependency before its consumer. Receipt fields never supply paths.
+$files = @(
+    @{ Item = 'completion script'; Leaf = 'profile-completion.ps1' }
+    @{ Item = 'profile'; Leaf = 'profile.ps1' }
+)
+foreach ($file in $files) { $file.Path = Join-Path $installDir $file.Leaf }
+
 function Write-Step {
     param([string]$Item, [string]$Action, [string]$Path)
     [pscustomobject]@{ Item = $Item; Action = $Action; Path = $Path }
-}
-
-function Unblock-CurrentScript {
-    [CmdletBinding(SupportsShouldProcess)]
-    param([string]$Item, [string]$Path, [string]$Action)
-    if ('Zone.Identifier' -in (Get-Item -LiteralPath $Path -Stream *).Stream) {
-        if ($PSCmdlet.ShouldProcess($Path, 'Remove Mark of the Web')) {
-            Unblock-File -LiteralPath $Path -Confirm:$false
-            $Action += '; unblocked'
-        }
-        elseif ($WhatIfPreference) { $Action += '; would unblock' }
-        else { $Action += '; unblock skipped' }
-    }
-    Write-Step $Item $Action $Path
 }
 
 function Get-ProfileFileVersion {
@@ -85,31 +69,540 @@ function Get-ProfileFileVersion {
     if ($m) { $m.Matches[0].Groups[1].Value } else { 'unversioned' }
 }
 
-# The ending names the owner, so these files can't be confused with other .bak
-# files. Through r1.4.0 the ending was .bak; -Uninstall accepts both.
-$backupExtension = '.profile-backup'
-function Get-BackupPattern {
-    # Regex for the names of this installer's backups of Path.
-    param([string]$Path)
-    '^' + [regex]::Escape((Split-Path -Leaf $Path)) + '\.\d{8}-\d{6}(z\d+)?\.(profile-backup|bak)$'
+# A staged copy can inherit ReadOnly from the source. Delete only validated
+# installer-owned files, keeping the original attribute if deletion fails.
+function Remove-OwnedFile($Path) {
+    $entry = [IO.FileInfo]::new($Path)
+    if (-not $entry.Exists) { return }
+    if ($entry.LinkTarget) { throw "Unexpected link: $Path" }
+    $readOnly = $entry.IsReadOnly
+    if ($readOnly) { $entry.IsReadOnly = $false }
+    try { $entry.Delete() }
+    catch {
+        if ($readOnly) { $entry.IsReadOnly = $true }
+        throw
+    }
 }
 
-function Backup-File {
-    # Copies Path to Path.<timestamp>.profile-backup and returns the backup's path.
+function Get-Digest($Path) {
+    if (-not (Test-Path -LiteralPath $Path)) { return '' }
+    $entry = Get-Item -LiteralPath $Path -Force
+    if ($entry.PSIsContainer -or $entry.LinkType) { throw "Expected a regular file at $Path" }
+    (Get-FileHash -LiteralPath $Path -Algorithm SHA256).Hash
+}
+
+function Assert-Digest($Path, $Expected) {
+    if ((Get-Digest $Path) -ne $Expected) { throw "Missing or changed file: $Path" }
+}
+
+function Get-LiveState {
+    $state = @{}
+    foreach ($file in $files) { $state[$file.Item] = Get-Digest $file.Path }
+    $state
+}
+
+function Read-Record($Folder, $Name) {
+    $path = Join-Path $Folder.Path $Name
+    try {
+        $rows = ConvertFrom-Json -InputObject ([IO.File]::ReadAllText($path)) -NoEnumerate
+        if ($Name -eq 'staging.json') {
+            if ($rows -is [array] -or $rows.Folder -isnot [string] -or $rows.Folder -cne $Folder.Name) { throw 'Folder mismatch' }
+            $rows = $rows.Files
+        }
+        if ($rows -isnot [array] -or $rows.Count -ne 2) { throw 'Expected two records' }
+        $index = @{}
+        foreach ($row in $rows) {
+            if ($row -isnot [pscustomobject] -or $row.Item -isnot [string] -or $row.Item -notin $files.ForEach({ $_.Item }) -or $index.ContainsKey($row.Item) -or
+                $row.InstalledHash -isnot [string] -or $row.InstalledHash -notmatch '^[a-f0-9]{64}\z' -or
+                $row.PreviousHash -isnot [string] -or $row.PreviousHash -notmatch '^(?:[a-f0-9]{64})?\z') {
+                throw 'Invalid item or hash'
+            }
+            $index[$row.Item] = $row
+        }
+        $Folder.Rows = $index
+    } catch { throw "Invalid record $path. $($_.Exception.Message)" }
+}
+
+function Publish-File($Path, $Content = '') {
+    $temp = "$Path.partial"
+    if (Test-Path -LiteralPath $temp) { Remove-OwnedFile $temp }
+    $stream = [IO.File]::Open($temp, 'CreateNew', 'Write')
+    try { $stream.Write([Text.Encoding]::UTF8.GetBytes($Content)) }
+    finally { $stream.Dispose() }
+    [IO.File]::Move($temp, $Path)
+}
+
+function Assert-Copies($Folder, [switch]$Incoming) {
+    foreach ($file in $files) {
+        $row = $Folder.Rows[$file.Item]
+        Assert-Digest (Join-Path $Folder.Path $file.Leaf) $row.PreviousHash
+        if ($Incoming) {
+            Assert-Digest (Join-Path $Folder.Path "incoming\$($file.Leaf)") $row.InstalledHash
+        }
+    }
+}
+
+function Get-TemporaryPath($File, $Folder, $Operation) {
+    "$($File.Path).$($Folder.Name).$Operation.partial"
+}
+
+function Set-LiveFile($File, $Folder, $Operation, $From, $Expected, $Current) {
+    $path = $File.Path
+    [void][IO.Directory]::CreateDirectory($installDir)
+    $temp = Get-TemporaryPath $File $Folder $Operation
+    Remove-OwnedFile $temp
+    try {
+        if ($Expected) {
+            Copy-Item -LiteralPath $From -Destination $temp -Confirm:$false
+            Assert-Digest $temp $Expected
+            if ($Operation -eq 'install') {
+                $copy = [IO.FileInfo]::new($temp)
+                if ($copy.IsReadOnly) { $copy.IsReadOnly = $false }
+                Unblock-File -LiteralPath $temp -Confirm:$false
+            }
+        }
+        Assert-Digest $path $Current
+        $original = [IO.FileInfo]::new($path)
+        $readOnly = $original.Exists -and $original.IsReadOnly
+        if ($readOnly) { $original.IsReadOnly = $false }
+        try {
+            if ($Expected) { [IO.File]::Move($temp, $path, $true) }
+            else { [IO.File]::Delete($path) }
+        } catch {
+            $failure = $_
+            if ($readOnly) {
+                try {
+                    Assert-Digest $path $Current
+                    $original.IsReadOnly = $true
+                } catch { Write-Warning "Could not restore read-only attribute on $path. $_" }
+            }
+            throw $failure
+        }
+    } finally {
+        if ([IO.File]::Exists($temp)) { Remove-OwnedFile $temp }
+    }
+}
+
+# Check every entry before cleanup. Never descend through links or recursively
+# delete a directory, even when the receipt is already authoritative.
+function Assert-Layout($Folder, [switch]$Published) {
+    $allowed = $files.Leaf + @('staging.json','staging.json.partial','ready','ready.partial','install.json.partial')
+    if ($Published) { $allowed += 'install.json','undone.json','uninstalled','uninstalled.partial' }
+    foreach ($entry in Get-ChildItem -LiteralPath $Folder.Path -Force) {
+        if ($entry.Attributes -band [IO.FileAttributes]::ReparsePoint) { throw "Unexpected link: $($entry.FullName)" }
+        if ($entry.PSIsContainer -and $entry.Name -eq 'incoming') {
+            foreach ($child in Get-ChildItem -LiteralPath $entry.FullName -Force) {
+                if ($child.PSIsContainer -or $child.LinkType -or $child.Name -notin $files.Leaf) {
+                    throw "Unexpected entry: $($child.FullName)"
+                }
+            }
+        } elseif ($entry.PSIsContainer -or $entry.Name -notin $allowed) {
+            throw "Unexpected entry: $($entry.FullName)"
+        }
+    }
+}
+
+function Remove-Staging($Folder, [switch]$Discard) {
+    $dir = $Folder.Path
+    Assert-Layout $Folder -Published:(-not $Discard)
+    if ($Discard -and $Folder.Rows) {
+        foreach ($file in $files) { Assert-Digest $file.Path $Folder.Rows[$file.Item].PreviousHash }
+    }
+    # Without ready, interruption during discard is incomplete preparation.
+    # Leave the manifest until the folder is otherwise empty.
+    Remove-OwnedFile "$dir\ready"
+    foreach ($file in $files) {
+        foreach ($operation in 'install','rollback') {
+            Remove-OwnedFile (Get-TemporaryPath $file $Folder $operation)
+        }
+        if ([IO.Directory]::Exists("$dir\incoming")) { Remove-OwnedFile "$dir\incoming\$($file.Leaf)" }
+    }
+    if ([IO.Directory]::Exists("$dir\incoming")) { [IO.Directory]::Delete("$dir\incoming") }
+    if ($Discard) {
+        foreach ($file in $files) { Remove-OwnedFile "$dir\$($file.Leaf)" }
+    }
+    foreach ($leaf in 'ready.partial','install.json.partial','staging.json.partial','staging.json') {
+        Remove-OwnedFile "$dir\$leaf"
+    }
+    if ($Discard) { [IO.Directory]::Delete($dir) }
+}
+
+function Clear-PublishedStaging($Folder) {
+    try { Remove-Staging $Folder }
+    catch { Write-Warning "Cleanup pending in $($Folder.Path). $_" }
+}
+
+function Complete-Installation($Folder) {
+    $rows = foreach ($file in $files) {
+        $row = $Folder.Rows[$file.Item]
+        Assert-Digest $file.Path $row.InstalledHash
+        $row
+    }
+    Publish-File "$($Folder.Path)\install.json" (ConvertTo-Json -InputObject $rows)
+    Clear-PublishedStaging $Folder
+}
+
+function Get-HistoryIndex {
+    $folders = @()
+    if (Test-Path -LiteralPath $backupDir) {
+        if ((Get-Item -LiteralPath $backupDir -Force).LinkType) { throw "Unexpected link: $backupDir" }
+        $folders = @(foreach ($dir in Get-ChildItem -LiteralPath $backupDir -Force -Directory) {
+            if ($dir.Name -notmatch '^(\d+)_') { continue }
+            if ($dir.LinkType) { throw "Unexpected link: $($dir.FullName)" }
+            [pscustomobject]@{ Path=$dir.FullName; Name=$dir.Name; Number=[long]$Matches[1]; Rows=$null }
+        })
+    }
+    $duplicates = @($folders | Group-Object Number | Where-Object Count -gt 1)
+    if ($duplicates) { throw "Duplicate backup numbers: $($duplicates.Group.Path -join ', ')" }
+    $active = @()
+    $unfinished = @()
+    $cleanup = @()
+    $last = 0
+    $previous = 0
+    foreach ($folder in $folders | Sort-Object Number) {
+        $previous = $last
+        $last = $folder.Number
+        $dir = $folder.Path
+        $names = @(Get-ChildItem -LiteralPath $dir -Force -Name)
+        $installed = 'install.json' -in $names
+        $undone = 'undone.json' -in $names
+        if ($installed -and $undone) { throw "Conflicting receipts in $dir" }
+        if ($installed) { $active += $folder }
+        if ('uninstalled' -in $names) {
+            if (-not $installed -or -not [IO.File]::Exists("$dir\uninstalled")) { throw "Invalid cutoff in $dir" }
+            $active = @()
+        }
+        if (-not ($installed -or $undone)) { $unfinished += $folder }
+        elseif ($names -match '^(staging\.json|ready|incoming|install\.json\.partial)') {
+            $cleanup += $folder
+        }
+    }
+    if ($unfinished.Count -gt 1 -or ($unfinished.Count -and $unfinished[0].Number -ne $last)) {
+        throw "Ambiguous unfinished folders: $($unfinished.Path -join ', ')"
+    }
+    @{Active=$active; Pending=$unfinished[0]; Last=$last; Previous=$previous; Cleanup=$cleanup}
+}
+
+# Planning is read-only. Project the active receipts and live bytes before
+# deciding whether recovery can proceed, without consulting the checkout.
+function Get-Reconciliation($Folder, $Live) {
+    $dir = $Folder.Path
+    Assert-Layout $Folder
+    if (-not [IO.File]::Exists("$dir\staging.json")) {
+        if (Get-ChildItem -LiteralPath $dir -Force | Where-Object Name -ne 'staging.json.partial') {
+            throw "Missing manifest in $dir. Recovery copies may remain."
+        }
+        return 'discard'
+    }
+    Read-Record $Folder staging.json
+    if (-not [IO.File]::Exists("$dir\ready")) {
+        foreach ($file in $files) {
+            $row = $Folder.Rows[$file.Item]
+            $copy = Get-Digest "$dir\$($file.Leaf)"
+            if ($copy -and -not $row.PreviousHash) { throw "Unexpected copy of $($file.Leaf) in $dir" }
+            if ($Live[$file.Item] -ne $row.PreviousHash) {
+                $detail = if ($copy -and $copy -eq $row.PreviousHash) { 'Earlier bytes verified' } else { 'Copy incomplete' }
+                throw "$detail in $dir. $($file.Path) no longer matches its recorded state."
+            }
+        }
+        return 'discard'
+    }
+    Assert-Copies $Folder -Incoming
+    $previous = $true
+    $installed = $true
+    foreach ($file in $files) {
+        $row = $Folder.Rows[$file.Item]
+        $current = $Live[$file.Item]
+        if ($current -notin @($row.PreviousHash,$row.InstalledHash)) {
+            throw "Edited file $($file.Path) during install in $dir. Preserve your changes before retrying."
+        }
+        if ($current -ne $row.PreviousHash) { $previous = $false }
+        if ($current -ne $row.InstalledHash) { $installed = $false }
+    }
+    if ($previous) { return 'discard' }
+    if ($installed) { return 'publish' }
+    'finish'
+}
+
+function Invoke-Reconciliation($Folder, $Action) {
+    if ($Action -eq 'discard') { Remove-Staging $Folder -Discard; return }
+    foreach ($file in $files) {
+        $row = $Folder.Rows[$file.Item]
+        $current = Get-Digest $file.Path
+        if ($current -eq $row.InstalledHash) { continue }
+        if ($current -ne $row.PreviousHash) { throw "Edited file $($file.Path) during recovery of $($Folder.Path)" }
+        Set-LiveFile $file $Folder install "$($Folder.Path)\incoming\$($file.Leaf)" $row.InstalledHash $current
+    }
+    Complete-Installation $Folder
+}
+
+function Undo-FailedWrite($Folder, $Started) {
+    $complete = $true
+    foreach ($file in $Started) {
+        $row = $Folder.Rows[$file.Item]
+        try {
+            $current = Get-Digest $file.Path
+            if ($current -eq $row.PreviousHash) { continue }
+            if ($current -ne $row.InstalledHash) { throw 'Unexpected edit or deletion' }
+            Set-LiveFile $file $Folder rollback "$($Folder.Path)\$($file.Leaf)" $row.PreviousHash $current
+        } catch {
+            $complete = $false
+            Write-Warning "Rollback stopped for $($file.Path). $_"
+        }
+    }
+    if ($complete) {
+        try { Remove-Staging $Folder -Discard; return }
+        catch { Write-Warning "Rollback verification or cleanup failed. $_" }
+    }
+    Write-Warning "Incomplete rollback. Retained $($Folder.Path)"
+}
+
+function Install-Update($Number, $Live) {
+    $name = '{0:D4}_{1:yyyyMMdd-HHmmss}' -f $Number,(Get-Date)
+    $dir = Join-Path $backupDir $name
+    $folder = @{Path=$dir; Name=$name}
+    $rows = foreach ($file in $files) {
+        @{Item=$file.Item; PreviousHash=$Live[$file.Item]; InstalledHash=$file.Hash}
+    }
+    $null = New-Item -ItemType Directory -Path $dir -Confirm:$false
+    Publish-File "$dir\staging.json" (ConvertTo-Json -InputObject @{Folder=$name; Files=$rows} -Depth 4)
+    Read-Record $folder staging.json
+    [void][IO.Directory]::CreateDirectory("$dir\incoming")
+    foreach ($file in $files) {
+        if ($Live[$file.Item]) { [IO.File]::Copy($file.Path, "$dir\$($file.Leaf)") }
+        [IO.File]::Copy($file.Source, "$dir\incoming\$($file.Leaf)")
+    }
+    Assert-Copies $folder -Incoming
+    foreach ($file in $files) { Assert-Digest $file.Path $Live[$file.Item] }
+    Publish-File "$dir\ready"
+    $started = @()
+    $edited = $false
+    try {
+        foreach ($file in $files) {
+            $current = Get-Digest $file.Path
+            if ($current -notin @($Live[$file.Item], $file.Hash)) {
+                $edited = $true
+                throw "Edited file $($file.Path). Retained $dir"
+            }
+            $started += $file
+            Set-LiveFile $file $folder install "$dir\incoming\$($file.Leaf)" $file.Hash $current
+        }
+        Complete-Installation $folder
+    } catch {
+        $failure = $_
+        if (-not $edited -and -not [IO.File]::Exists("$dir\install.json")) {
+            Undo-FailedWrite $folder $started
+        }
+        throw $failure
+    }
+}
+
+function Get-RecoveryPlan($Active, $Live) {
+    $latest = $Active[-1]
+    $restore = if ($Undo) { $latest } else { $Active[0] }
+    foreach ($folder in $latest,$restore) {
+        if (-not $folder.Rows) { Read-Record $folder install.json }
+    }
+    Assert-Copies $restore
+    $actions = foreach ($file in $files) {
+        $current = $Live[$file.Item]
+        $prior = $restore.Rows[$file.Item].PreviousHash
+        $action = if ($current -eq $prior) { 'already restored' }
+        elseif ($current -and $current -ne $latest.Rows[$file.Item].InstalledHash) {
+            throw "Edited file $($file.Path). Move it somewhere safe and retry. Backups: $($restore.Path)"
+        } elseif ($prior) { 'restore' } else { 'remove' }
+        @{File=$file; Action=$action; Current=$current; Prior=$prior; From="$($restore.Path)\$($file.Leaf)"}
+    }
+    @{Latest=$latest; Actions=$actions}
+}
+
+function Invoke-Recovery($Plan, $Operation) {
+    $folder = $Plan.Latest
+    foreach ($step in $Plan.Actions) {
+        $file = $step.File
+        if ($step.Action -eq 'already restored') {
+            Remove-OwnedFile (Get-TemporaryPath $file $folder $Operation)
+        } else {
+            Set-LiveFile $file $folder $Operation $step.From $step.Prior $step.Current
+        }
+        Write-Step $file.Item $step.Action $file.Path
+    }
+    foreach ($step in $Plan.Actions) { Assert-Digest $step.File.Path $step.Prior }
+    if ($Undo) {
+        [IO.File]::Move("$($folder.Path)\install.json","$($folder.Path)\undone.json")
+    } else {
+        Publish-File "$($folder.Path)\uninstalled"
+        Write-Step 'backups' 'retained' $backupDir
+    }
+}
+
+function Invoke-ApprovedCleanup($Folders) {
+    foreach ($folder in $Folders) {
+        try {
+            $receipt = if ([IO.File]::Exists("$($folder.Path)\install.json")) { 'install.json' } else { 'undone.json' }
+            Read-Record $folder $receipt
+            Clear-PublishedStaging $folder
+        } catch { Write-Warning "Cleanup skipped for $($folder.Path). $_" }
+    }
+}
+
+function Invoke-ProfileSetup {
     [CmdletBinding(SupportsShouldProcess)]
-    param([string]$Path)
-    $prefix = '{0}.{1}' -f $Path, (Get-Date -Format 'yyyyMMdd-HHmmss')
-    $backup = $prefix + $backupExtension
-    $sequence = 0
-    while (Test-Path -LiteralPath $backup) {
-        $sequence++
-        $backup = '{0}z{1:D6}{2}' -f $prefix, $sequence, $backupExtension
+    param()
+    $index = Get-HistoryIndex
+    $pending = $index.Pending
+    $active = $index.Active
+    $live = Get-LiveState
+    $reconcile = ''
+    if ($pending) {
+        $reconcile = Get-Reconciliation $pending $live
+        if ($reconcile -ne 'discard') {
+            $active += $pending
+            foreach ($file in $files) { $live[$file.Item] = $pending.Rows[$file.Item].InstalledHash }
+        }
     }
-    if ($PSCmdlet.ShouldProcess($Path, "Back up to $backup")) {
-        Copy-Item -LiteralPath $Path -Destination $backup
+    $description = if ($pending) { "$reconcile interrupted install in $($pending.Path)" }
+    if ($Undo -or $Uninstall) {
+        $operation = if ($Undo) { 'undo' } else { 'uninstall' }
+        $plan = if ($active.Count) { Get-RecoveryPlan $active $live }
+        $summary = @($description)
+        if ($plan) {
+            $summary += foreach ($step in $plan.Actions) { "$($step.Action) $($step.File.Path)" }
+            $summary += "$operation using $($plan.Latest.Path)"
+        }
+        if ($index.Cleanup) { $summary += 'clean up staging leftovers' }
+        if ($pending -or $plan -or $index.Cleanup) {
+            if ($WhatIfPreference) {
+                if ($pending) { Write-Step 'reconciliation' "would $description" $pending.Path }
+                foreach ($step in $plan.Actions) {
+                    Write-Step $step.File.Item "would $($step.Action)" $step.File.Path
+                }
+                Write-Step 'history' "would $operation" $backupDir
+                return
+            }
+            if (-not $PSCmdlet.ShouldProcess($installDir, ($summary -join ', '))) { return }
+            if ($pending) { Invoke-Reconciliation $pending $reconcile }
+            Invoke-ApprovedCleanup $index.Cleanup
+            if ($plan) { Invoke-Recovery $plan $operation; return }
+        }
+        $text = if ($Undo) { 'nothing to undo' } else { 'nothing to restore' }
+        Write-Step 'history' $text $backupDir
+        foreach ($file in $files) {
+            if ($live[$file.Item]) { Write-Step $file.Item 'left alone' $file.Path }
+        }
+        return
     }
-    elseif (-not $WhatIfPreference) { throw "Backup declined for $Path. Installation stopped." }
-    $backup
+
+    # The interrupted attempt has its own approval and never depends on Source.
+    if ($pending) {
+        if ($WhatIfPreference) { Write-Step 'reconciliation' "would $description" $pending.Path }
+        elseif ($PSCmdlet.ShouldProcess($pending.Path, $description)) {
+            Invoke-Reconciliation $pending $reconcile
+            Write-Step 'reconciliation' $reconcile $pending.Path
+        } else { return }
+    }
+
+    $Source = $ExecutionContext.SessionState.Path.GetUnresolvedProviderPathFromPSPath($Source)
+    $changed = $false
+    $marked = @()
+    foreach ($file in $files) {
+        $file.Source = if ($file.Item -eq 'profile') { $Source } else { Join-Path (Split-Path $Source -Parent) $file.Leaf }
+        $file.Hash = Get-Digest $file.Source
+        if (-not $file.Hash) {
+            $outcome = if ($pending) {
+                if ($reconcile -eq 'discard') { 'discarded' } else { 'published' }
+            }
+            if ($WhatIfPreference -and $pending) { $outcome = "would be $outcome" }
+            $prefix = if ($pending) { "$($pending.Path) $outcome. " }
+            throw "$($prefix)Missing source $($file.Source). No new update was made."
+        }
+        if ($live[$file.Item] -ne $file.Hash) { $changed = $true }
+        elseif ([IO.File]::Exists($file.Path) -and 'Zone.Identifier' -in (Get-Item -LiteralPath $file.Path -Stream *).Stream) {
+            $marked += $file.Path
+        }
+    }
+
+    # Execution policy: report only; changing it is the user's decision.
+    $policy = Get-ExecutionPolicy
+    if ($policy -in 'Restricted', 'AllSigned', 'Undefined') {
+        Write-Warning ("Execution policy is $policy, which blocks an unsigned profile. " +
+            'Run: Set-ExecutionPolicy RemoteSigned -Scope CurrentUser.')
+    }
+    $version = Get-ProfileFileVersion $Source
+    $tasks = @()
+    if ($changed) { $tasks += "Back up and install $($files.Leaf -join ', ') and publish receipt" }
+    elseif ($marked) { $tasks += "Unblock $($marked -join ', ')" }
+    if ($index.Cleanup) { $tasks += 'clean up staging leftovers' }
+    if ($WhatIfPreference -and $tasks) {
+        Write-Step 'plan' ($tasks -join ', ') $installDir
+    }
+    if ($tasks -and -not $WhatIfPreference) {
+        if (-not $PSCmdlet.ShouldProcess($installDir, ($tasks -join ', '))) { return }
+        Invoke-ApprovedCleanup $index.Cleanup
+        if ($changed) {
+            $last = if ($reconcile -eq 'discard') { $index.Previous } else { $index.Last }
+            Install-Update ($last + 1) $live
+        }
+    }
+    foreach ($file in $files) {
+        $action = if ($changed) {
+            if ($WhatIfPreference) { 'would install' } else { 'installed' }
+        } elseif ($file.Path -in $marked) {
+            if ($WhatIfPreference) { 'up to date, would unblock' }
+            else {
+                Assert-Digest $file.Path $file.Hash
+                Unblock-File -LiteralPath $file.Path -Confirm:$false
+                'up to date, unblocked'
+            }
+        } else { 'up to date' }
+        if ($file.Item -eq 'profile' -and $changed) { $action += " $version" }
+        Write-Step $file.Item $action $file.Path
+    }
+
+    # profile.d examples (never a real *.ps1: those are the user's).
+    $exampleDir = Join-Path (Split-Path -Parent $Source) 'profile.d'
+    $targetDir = Join-Path (Split-Path -Parent $target) 'profile.d'
+    foreach ($example in Get-ChildItem -LiteralPath $exampleDir -Filter '*.example' -ErrorAction SilentlyContinue) {
+        $dest = Join-Path $targetDir $example.Name
+        if (Test-Path -LiteralPath $dest) {
+            Write-Step 'profile.d example' 'kept existing example' $dest
+            continue
+        }
+        if ($PSCmdlet.ShouldProcess($dest, 'Copy example')) {
+            New-Item -ItemType Directory -Confirm:$false -Force -Path $targetDir | Out-Null
+            [IO.File]::Copy($example.FullName, $dest, $false)
+            Write-Step 'profile.d example' 'copied' $dest
+        } elseif ($WhatIfPreference) { Write-Step 'profile.d example' 'would copy' $dest }
+    }
+
+    # Completion cache, built by the installed profile in a clean child process.
+    $pwsh = Get-Command -Name pwsh -CommandType Application -ErrorAction SilentlyContinue | Select-Object -First 1
+    if ($SkipCompletionCache) {
+        Write-Step 'completion cache' 'skipped' ''
+    }
+    elseif (-not $pwsh) {
+        Write-Step 'completion cache' 'skipped (pwsh not found)' ''
+    }
+    elseif ($PSCmdlet.ShouldProcess('completion cache', 'Update-ProfileCompletion')) {
+        $command = "try { `$ProfileFailFast = `$true; Import-Module PSReadLine -ErrorAction Stop; . '$($target.Replace("'", "''"))'; " +
+            "Update-ProfileCompletion -ErrorAction Stop | ForEach-Object { '{0}={1}' -f `$_.Tool, `$_.Status } } " +
+            "catch { Write-Output `$_.Exception.Message; exit 1 }"
+        $result = & $pwsh.Source -NoProfile -NonInteractive -Command $command
+        if ($LASTEXITCODE -ne 0) {
+            $failure = [InvalidOperationException]::new("Completion cache process failed (exit $LASTEXITCODE): $($result -join ', ')")
+            $PSCmdlet.ThrowTerminatingError([Management.Automation.ErrorRecord]::new(
+                $failure, 'CompletionCacheFailed', 'InvalidOperation', $target))
+        }
+        $cached = @($result | Where-Object { $_ -like '*=cached' } | ForEach-Object { ($_ -split '=')[0] })
+        $failed = @($result | Where-Object { $_ -like '*=failed' } | ForEach-Object { ($_ -split '=')[0] })
+        $summary = 'cached: ' + $(if ($cached) { $cached -join ', ' } else { 'none' })
+        if ($failed) { $summary += '; failed: ' + ($failed -join ', ') }
+        Write-Step 'completion cache' $summary ''
+    }
+
+    if (-not $WhatIfPreference) {
+        Write-Host 'Done. Open a new tab, then check $ProfileVersion and $ProfileLoadMs.'
+    }
 }
 
 # Serialize installer runs for this Documents folder, including backup selection.
@@ -121,242 +614,18 @@ try {
 finally { $hash.Dispose() }
 $mutex = [Threading.Mutex]::new($false, $mutexName)
 try {
-try { $locked = $mutex.WaitOne(0) }
-catch [Threading.AbandonedMutexException] { $locked = $true }
-if (-not $locked) { throw 'Another profile installation or uninstall is running.' }
-
-# One receipt per update keeps earlier rollback points available. Publish it
-# only after the scripts are in place. An idempotent run adds no receipt.
-$latest = Get-ChildItem -LiteralPath $installDir -Filter 'profile-install-*.json' -File -ErrorAction SilentlyContinue |
-    Where-Object Name -Match '^profile-install-[0-9]{10}\.json$' | Sort-Object Name | Select-Object -Last 1
-if ($Uninstall) {
-    if ($latest) {
-        $entries = Get-Content -LiteralPath $latest.FullName -Raw | ConvertFrom-Json
-        $pending = @()
-        foreach ($entry in $entries) {
-            $path = $paths[$entry.Item]
-            if (-not $path -or $entry.Hash -notmatch '^[a-f0-9]{64}$') { throw "Invalid installation receipt: $latest" }
-            $current = if (Test-Path -LiteralPath $path) { (Get-FileHash -LiteralPath $path).Hash }
-            $backup = $null
-            if ($entry.Backup) {
-                if ($entry.Backup -notmatch (Get-BackupPattern $path)) { throw "Invalid backup name in $latest" }
-                $backup = Join-Path (Split-Path -Parent $path) $entry.Backup
-                if (-not (Test-Path -LiteralPath $backup)) {
-                    if ($current -and $current -eq $entry.PreviousHash) { continue } # already restored on a prior attempt
-                    throw "Cannot restore $path because its recorded backup is missing: $backup"
-                }
-                if ((Get-FileHash -LiteralPath $backup).Hash -ne $entry.PreviousHash) { throw "Backup has changed: $backup" }
-            }
-            if ($current -and $current -ne $entry.Hash) {
-                Write-Warning "Uninstall paused. Preserve or move your edited file before retrying: $path"
-                Write-Step $entry.Item 'left alone (edited)' $path
-                exit 1   # nothing was undone; callers must not read this as success
-            }
-            $pending += [pscustomobject]@{ Item = $entry.Item; Path = $path; Backup = $backup; Exists = [bool]$current }
-        }
-        if ($PSCmdlet.ShouldProcess($DocumentsPath, "Undo installation recorded in $($latest.Name)")) {
-            foreach ($file in $pending) {
-                if ($file.Backup) {
-                    Move-Item -LiteralPath $file.Backup -Destination $file.Path -Force
-                    Write-Step $file.Item "restored $(Split-Path -Leaf $file.Backup)" $file.Path
-                }
-                elseif ($file.Exists) {
-                    Remove-Item -LiteralPath $file.Path
-                    Write-Step $file.Item 'removed' $file.Path
-                }
-            }
-            Remove-Item -LiteralPath $latest.FullName
-        }
-        elseif ($WhatIfPreference) {
-            foreach ($file in $pending) {
-                if ($file.Backup) { Write-Step $file.Item "would restore $(Split-Path -Leaf $file.Backup)" $file.Path }
-                elseif ($file.Exists) { Write-Step $file.Item 'would remove' $file.Path }
-            }
-        }
+    try { $locked = $mutex.WaitOne(0) }
+    catch [Threading.AbandonedMutexException] { $locked = $true }
+    if (-not $locked) { throw 'Another profile installation or uninstall is running.' }
+    if ($PSCmdlet.ParameterSetName -ne 'Install' -and -not ($Undo -or $Uninstall)) {
+        throw 'Specify -Undo or -Uninstall to recover files.'
     }
-    else {
-        # Legacy installations do not prove ownership of a surviving target.
-        $survivors = @()
-        foreach ($item in $paths.Keys) {
-            $path = $paths[$item]
-            $leaf = Split-Path -Leaf $path
-            $pattern = Get-BackupPattern $path
-            $backup = Get-ChildItem -LiteralPath (Split-Path -Parent $path) -Filter "$leaf.*" -File -ErrorAction SilentlyContinue |
-                Where-Object Name -Match $pattern | Sort-Object Name | Select-Object -Last 1
-            if ($backup -and -not (Test-Path -LiteralPath $path)) {
-                if ($PSCmdlet.ShouldProcess($path, "Restore $($backup.Name)")) {
-                    Move-Item -LiteralPath $backup.FullName -Destination $path
-                    Write-Step $item "restored $($backup.Name)" $path
-                }
-                elseif ($WhatIfPreference) { Write-Step $item "would restore $($backup.Name)" $path }
-            }
-            elseif (Test-Path -LiteralPath $path) {
-                $survivors += $path
-                Write-Step $item 'left alone (no install record)' $path
-            }
-            else { Write-Step $item 'not installed' $path }
-        }
-        if ($survivors) {
-            Write-Warning ("No install record is left to undo, so these files stay. " +
-                "If you don't need them, delete them yourself (guide section 5, 'Removing the profile completely'): " +
-                ($survivors -join ', '))
-        }
-    }
-    Write-Step 'profile.d, completion cache' 'left in place' (Join-Path $installDir 'profile.d')
-    return
-}
-
-# --- Install --------------------------------------------------------------------
-if (-not (Test-Path -LiteralPath $Source)) { throw "Source profile not found: $Source" }
-$newVersion = Get-ProfileFileVersion -Path $Source
-
-# 1. Execution policy: report only; changing it is the user's decision.
-$policy = Get-ExecutionPolicy
-if ($policy -in 'Restricted', 'AllSigned', 'Undefined') {
-    Write-Warning ("Execution policy is $policy, which blocks an unsigned profile. " +
-        'Run: Set-ExecutionPolicy RemoteSigned -Scope CurrentUser.')
-}
-
-$profileMatches = (Test-Path -LiteralPath $target) -and
-    (Get-FileHash -LiteralPath $target).Hash -eq (Get-FileHash -LiteralPath $Source).Hash
-$completionSource = Join-Path (Split-Path -Parent (Get-Item -LiteralPath $Source).FullName) $completionName
-if (-not (Test-Path -LiteralPath $completionSource)) { throw "Missing completion script: $completionSource" }
-$completionMatches = (Test-Path -LiteralPath $completionTarget) -and
-    (Get-FileHash -LiteralPath $completionSource).Hash -eq (Get-FileHash -LiteralPath $completionTarget).Hash
-
-$backups = @{}
-# Files this run may write, and whether each was there before, so a failed
-# run can leave the previous installation intact. Otherwise a retry would
-# back up a half-updated set, and -Uninstall would restore that mix.
-$written = @($target, $completionTarget)
-$changed = @{}
-$existed = @{}
-foreach ($path in $written) { $existed[$path] = Test-Path -LiteralPath $path }
-
-try {
-    if (-not $profileMatches -or -not $completionMatches) {
-        if (Test-Path -LiteralPath $target) { $backups[$target] = Backup-File -Path $target }
-        if ((Test-Path -LiteralPath $completionTarget)) { $backups[$completionTarget] = Backup-File -Path $completionTarget }
-    }
-
-    # Deploy the dependency first so a fresh profile can load immediately.
-    if ($completionMatches) {
-        Unblock-CurrentScript -Item 'completion script' -Path $completionTarget -Action 'up to date'
-    }
-    else {
-        if ($PSCmdlet.ShouldProcess($completionTarget, 'Install completion script')) {
-            New-Item -ItemType Directory -Force -Path (Split-Path -Parent $target) | Out-Null
-            Copy-Item -LiteralPath $completionSource -Destination $completionTarget -Force
-            Unblock-File -LiteralPath $completionTarget
-            $changed[$completionTarget] = $true
-        }
-        Write-Step 'completion script' 'installed' $completionTarget
-    }
-
-    # 2. The profile.
-    $oldVersion = Get-ProfileFileVersion -Path $target
-    if ($profileMatches) {
-        Unblock-CurrentScript -Item 'profile' -Path $target -Action "up to date ($newVersion)"
-    }
-    else {
-        if ($PSCmdlet.ShouldProcess($target, "Install profile $newVersion")) {
-            New-Item -ItemType Directory -Force -Path (Split-Path -Parent $target) | Out-Null
-            Copy-Item -LiteralPath $Source -Destination $target -Force
-            Unblock-File -LiteralPath $target
-            $changed[$target] = $true
-        }
-        $action = if ($oldVersion -eq $newVersion) { "updated (edited copy of $newVersion replaced)" }
-                  elseif ($oldVersion) { "updated $oldVersion -> $newVersion" }
-                  else { "installed $newVersion" }
-        Write-Step 'profile' $action $target
-    }
-
-    # 3. profile.d examples (never a real *.ps1: those are the user's).
-    $exampleDir = Join-Path (Split-Path -Parent $Source) 'profile.d'
-    $targetDir = Join-Path (Split-Path -Parent $target) 'profile.d'
-    foreach ($example in Get-ChildItem -LiteralPath $exampleDir -Filter '*.example' -ErrorAction SilentlyContinue) {
-        $dest = Join-Path $targetDir $example.Name
-        if (Test-Path -LiteralPath $dest) {
-            Write-Step 'profile.d example' 'kept existing example' $dest
-            continue
-        }
-        if ($PSCmdlet.ShouldProcess($dest, 'Copy example')) {
-            New-Item -ItemType Directory -Force -Path $targetDir | Out-Null
-            [IO.File]::Copy($example.FullName, $dest, $false)
-        }
-        Write-Step 'profile.d example' 'copied' $dest
-    }
-
-    if ($changed.Count) {
-        $entries = foreach ($item in $paths.Keys) {
-            $path = $paths[$item]
-            if (-not $changed[$path] -and -not $backups[$path]) { continue }
-            $backup = $backups[$path]
-            if ($backup -and -not (Test-Path -LiteralPath $backup)) { throw "Missing installation backup: $backup" }
-            $backupName = if ($backup) { Split-Path -Leaf $backup }
-            $previousHash = if ($backup) { (Get-FileHash -LiteralPath $backup).Hash }
-            [pscustomobject]@{
-                Item = $item
-                Hash = (Get-FileHash -LiteralPath $path).Hash
-                Backup = [string]$backupName
-                PreviousHash = [string]$previousHash
-            }
-        }
-        $sequence = if ($latest) { 1 + [long]($latest.BaseName.Substring('profile-install-'.Length)) } else { 1 }
-        $receipt = Join-Path $installDir ('profile-install-{0:D10}.json' -f $sequence)
-        $tempReceipt = Join-Path $installDir ([IO.Path]::GetRandomFileName())
-        try {
-            [IO.File]::WriteAllText($tempReceipt, (ConvertTo-Json -InputObject @($entries)))
-            [IO.File]::Move($tempReceipt, $receipt)
-        }
-        finally { if ([IO.File]::Exists($tempReceipt)) { [IO.File]::Delete($tempReceipt) } }
-    }
-}
-catch {
-    # Put back this run's backups and remove files it created, then fail.
-    $failure = $_
-    foreach ($path in $backups.Keys) {
-        try {
-            if (Test-Path -LiteralPath $backups[$path]) { Move-Item -LiteralPath $backups[$path] -Destination $path -Force }
-        }
-        catch { Write-Warning "Could not restore $path from $($backups[$path]): $($_.Exception.Message)" }
-    }
-    foreach ($path in $written) {
-        try {
-            if (-not $existed[$path] -and (Test-Path -LiteralPath $path)) { Remove-Item -LiteralPath $path }
-        }
-        catch { Write-Warning "Could not remove $($path): $($_.Exception.Message)" }
-    }
-    Write-Warning 'Install failed. The previous profile and completion script were put back.'
-    throw $failure
-}
-
-# 4. Completion cache, built by the installed profile in a clean child process.
-$pwsh = Get-Command -Name pwsh -CommandType Application -ErrorAction SilentlyContinue | Select-Object -First 1
-if ($SkipCompletionCache) {
-    Write-Step 'completion cache' 'skipped' ''
-}
-elseif (-not $pwsh) {
-    Write-Step 'completion cache' 'skipped (pwsh not found)' ''
-}
-elseif ($PSCmdlet.ShouldProcess('completion cache', 'Update-ProfileCompletion')) {
-    $command = "try { `$ProfileFailFast = `$true; Import-Module PSReadLine -ErrorAction Stop; . '$($target.Replace("'", "''"))'; " +
-        "Update-ProfileCompletion -ErrorAction Stop | ForEach-Object { '{0}={1}' -f `$_.Tool, `$_.Status } } " +
-        "catch { Write-Output `$_.Exception.Message; exit 1 }"
-    $result = & $pwsh.Source -NoProfile -NonInteractive -Command $command
-    if ($LASTEXITCODE -ne 0) {
-        throw "Completion cache process failed (exit $LASTEXITCODE): $($result -join ', ')"
-    }
-    $cached = @($result | Where-Object { $_ -like '*=cached' } | ForEach-Object { ($_ -split '=')[0] })
-    $failed = @($result | Where-Object { $_ -like '*=failed' } | ForEach-Object { ($_ -split '=')[0] })
-    $summary = 'cached: ' + $(if ($cached) { $cached -join ', ' } else { 'none' })
-    if ($failed) { $summary += '; failed: ' + ($failed -join ', ') }
-    Write-Step 'completion cache' $summary ''
-}
-
-if (-not $WhatIfPreference) {
-    Write-Host 'Done. Open a new tab, then check $ProfileVersion and $ProfileLoadMs.'
-}
+    Invoke-ProfileSetup
+    exit 0
+} catch {
+    if ($_.FullyQualifiedErrorId -like 'CompletionCacheFailed,*') { throw }
+    Write-Warning $_.Exception.Message
+    exit 1
 }
 finally {
     if ($locked) { $mutex.ReleaseMutex() }

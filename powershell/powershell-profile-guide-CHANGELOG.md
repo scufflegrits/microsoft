@@ -17,25 +17,16 @@ are collected in [References](#references).
   from r1.4.0, remove `Documents\WindowsPowerShell\profile.ps1` only if it
   is this project's loader. Otherwise it would try to load the new profile
   in Windows PowerShell 5.1.
-
-- **Backups end in `.profile-backup`**, not `.bak`, so they can't be confused
-  with other programs' files. Existing `.bak` backups keep their names, and
-  `-Uninstall` restores either kind. The installer from r1.4.0 or earlier
-  can't undo an install made with the new names: it stops with
-  `Invalid backup name` and changes nothing. Use the newer installer.
-- The README covers only the installer and the profile; testing details are
-  in §16.
-- **`-Uninstall`:** `-WhatIf` lists what would happen to each file. When no
-  install record is left, it names the files that stay instead of saying
-  `not ours, or absent`. Stopping for an edited file now exits with code 1,
-  not 0. §5 explains how to remove the profile completely.
-- `-Uninstall` was tried on win11lab's real installation at r1.4.0, which that
-  release listed as not verified: a preview, an edited profile, a deleted
-  profile, two undos in a row (one from 5.1), none left, and a reinstall. Each
-  did what §5 says, and the profile loaded in both editions after each undo.
-- The complete removal steps in §5 were followed on win11lab: new sessions in
-  both editions then started without the profile. The installation was
-  restored afterwards.
+- Updates save both scripts in numbered `profile-backups` folders.
+  `-Undo` reverses one update. `-Uninstall` restores the files from before
+  the first active install and keeps the backups. Preview either with
+  `-WhatIf`. Recovery stops when it detects an edit.
+- **Upgrading from r1.4.0**. Keep your dated `*.bak` backups and
+  `profile-install-*.json` receipts until you have checked for personal
+  files you need. The new installer ignores them and any unreleased
+  `*.profile-backup` copies. The first r2 update that changes a script
+  saves the files it finds. Uninstall returns to those files, which may
+  include r1. It cannot reconstruct the state before r1 was installed.
 
 ## r1.4.0 — 2026-12-11
 

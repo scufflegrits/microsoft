@@ -37,18 +37,18 @@ ______________________________________________________________________
 From a checkout of this folder, in PowerShell 7.4 or later:
 
 ```powershell
-Set-ExecutionPolicy RemoteSigned -Scope CurrentUser   # once per edition, if scripts are blocked
+Set-ExecutionPolicy RemoteSigned -Scope CurrentUser   # if your policy allows it
 .\Install-Profile.ps1 -WhatIf                         # preview
 .\Install-Profile.ps1                                 # install or update
-.\Install-Profile.ps1 -Uninstall                      # undo the latest install or update
+.\Install-Profile.ps1 -Undo                           # reverse one install or update
+.\Install-Profile.ps1 -Uninstall                      # restore the pre-install files
 ```
 
-The installer backs up existing scripts as needed, installs the shared profile
-and completion script, copies the local-settings example,
-and builds the completion cache. For a ZIP download, run
+Both commands keep `Documents\PowerShell\profile-backups`. Add `-WhatIf`
+to preview either command. If recovery reports an edit, move the edited
+file somewhere safe and retry. See [recovery and cleanup](powershell-profile-guide.md#removing-the-profile-completely).
+For a ZIP download, review the scripts and run
 `Get-ChildItem -Recurse | Unblock-File` in the extracted folder first.
-`-Uninstall` goes back one step at a time; to remove everything, see
-[the guide](powershell-profile-guide.md#removing-the-profile-completely).
 To keep a profile you already have, load this one from it instead
 ([how](powershell-profile-guide.md#keeping-your-own-profile)).
 

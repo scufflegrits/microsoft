@@ -12,7 +12,7 @@ reference.
 | [`powershell-profile-cheat-sheet.md`](powershell-profile-cheat-sheet.md) | One-page quick reference: install, every command the profile adds, keys, and everyday tasks |
 | [`profile.ps1`](profile.ps1) | The annotated profile itself: the master copy to install as `$PROFILE.CurrentUserAllHosts` |
 | [`profile-completion.ps1`](profile-completion.ps1) | Interactive Tab completers and completion-cache commands, loaded by the profile |
-| [`Install-Profile.ps1`](Install-Profile.ps1) | Installs, updates (`-WhatIf` to preview), or removes (`-Uninstall`) the profile, with backups; builds the completion cache |
+| [`Install-Profile.ps1`](Install-Profile.ps1) | Installs or updates both scripts and builds the completion cache. Preview with `-WhatIf`, reverse one update with `-Undo` or restore the original files with `-Uninstall` |
 | [`profile.d/90-local.ps1.example`](profile.d/90-local.ps1.example) | Starting point for machine-only settings; copy to `90-local.ps1` |
 | [`tests/`](tests/) | Tests for the profile and the installer |
 | [`powershell-profile-guide-CHANGELOG.md`](powershell-profile-guide-CHANGELOG.md) | Changes and test evidence for the guide and `profile.ps1` |
@@ -86,7 +86,7 @@ flowchart TB
     %% run through a title (MMD-LAYOUT-09). The legend names it.
     subgraph SG_DOCUMENTS[" "]
       direction TB
-      DOC_RECEIPT_01[("Receipts and<br/>dated backups")]
+      DOC_RECEIPT_01[("profile-backups<br/>Numbered copies")]
       DOC_EXAMPLE_01["90-local.ps1.example"]
       DOC_SNIPPET_01["Your profile.d\*.ps1"]
       DOC_COMPLETION_01["profile-completion.ps1"]
@@ -151,12 +151,13 @@ installer, arrows point from a file to whatever loads it.
 
 ## Files installed on Windows
 
-A default install places four files under the current user's Documents
+A default install places the following files and folders under the current user's Documents
 folder. Run `[Environment]::GetFolderPath('MyDocuments')` in PowerShell to
 find that folder, including when OneDrive redirects it.
 
 | Path relative to Documents | Purpose |
 | -- | -- |
+| `PowerShell\profile-backups\` | Numbered backup folders and install records. Undo and uninstall keep them. |
 | `PowerShell\profile.ps1` | Profile for PowerShell 7.4 or later. |
 | `PowerShell\profile-completion.ps1` | Tab completion and cache-management commands for interactive sessions. |
 | `PowerShell\profile.d\90-local.ps1.example` | Inactive template. Copy it to `90-local.ps1` in the same folder to enable machine-specific settings. |
@@ -168,8 +169,9 @@ for each supported tool whose completion script builds successfully. Set
 in `$ProfileCompletionTools` are registered, after local `profile.d` snippets
 load. Treat generated scripts and the cache directory as trusted code. See
 [guide §10](powershell-profile-guide.md#10-tab-completion) for custom tools and
-cache behavior. When the installer replaces a script, it keeps a dated
-`.profile-backup` copy beside it (`.bak` through r1.4.0).
+cache behavior. An update saves both existing scripts in `profile-backups`.
+An unchanged installation creates no new folder. See the
+[recovery instructions](powershell-profile-guide.md#undo-one-update).
 
 ## Working on this project
 

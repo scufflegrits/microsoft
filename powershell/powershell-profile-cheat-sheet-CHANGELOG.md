@@ -15,9 +15,16 @@ collected in [References](#references).
   from r1.4.0, remove `Documents\WindowsPowerShell\profile.ps1` only if it
   is this project's loader. Otherwise it would try to load the new profile
   in Windows PowerShell 5.1.
-
-- Install: `-Uninstall` undoes one install or update; links to the steps for
-  removing everything.
+- Updates save both scripts in numbered `profile-backups` folders.
+  `-Undo` reverses one update. `-Uninstall` restores the files from before
+  the first active install and keeps the backups. Preview either with
+  `-WhatIf`. Recovery stops when it detects an edit.
+- **Upgrading from r1.4.0**. Keep your dated `*.bak` backups and
+  `profile-install-*.json` receipts until you have checked for personal
+  files you need. The new installer ignores them and any unreleased
+  `*.profile-backup` copies. The first r2 update that changes a script
+  saves the files it finds. Uninstall returns to those files, which may
+  include r1. It cannot reconstruct the state before r1 was installed.
 
 ## r1.3.0 — 2026-12-11
 

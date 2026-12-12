@@ -278,89 +278,90 @@ profile.d example copied                        C:\Users\you\Documents\PowerShel
 completion cache  cached: gh, starship, uv
 ```
 
-What it does, in order:
+The installer checks execution policy and warns if it could block the
+profile. If you downloaded a ZIP, review its contents before unblocking the
+scripts in the extracted folder with `Get-ChildItem -Recurse | Unblock-File`.
 
-1. **Checks the execution policy** and warns if it would block an unsigned
-   profile (§4). It doesn't change the policy: that's your decision.
-1. **Installs `profile-completion.ps1`** beside the profile, backing up a different copy and unblocking the installed file.
-1. **Copies `profile.ps1`** to `$PROFILE.CurrentUserAllHosts` (PowerShell 7),
-   after making a dated backup (`profile.ps1.yyyyMMdd-HHmmss.profile-backup`) of any
-   different file already there, and removes the Mark of the Web. If either installed script already matches its source, the installer
-   removes any remaining Mark of the Web without copying the file or creating
-   a backup. With `-WhatIf`, it reports `would unblock` and leaves the mark in place.
-1. **Copies missing `profile.d\*.example`** next to it (§13). It preserves existing examples, including any notes you added. It never touches a real
-   `profile.d\*.ps1`.
-1. **Builds the completion cache** (§10) by running `Update-ProfileCompletion`
-   in a fresh `pwsh -NoProfile` process. `-SkipCompletionCache` skips this.
+The installer manages `profile.ps1` and `profile-completion.ps1` together.
+Keep both source files in the same folder. When either changes, the installer
+saves the previous files in a numbered folder under
+`Documents\PowerShell\profile-backups` and verifies the copies. It records
+which files were absent. It installs the completion script first, then the
+profile, and removes the Mark of the Web from the installed scripts.
 
-When only completion changes, the installer also backs up the profile
-so rollback restores a working set.
+If the files already match, running the installer again creates no backup.
+It still unblocks marked scripts, copies missing `profile.d\*.example` files
+and builds the completion cache in a fresh `pwsh` process. Existing examples,
+your own snippets and `Microsoft.PowerShell_profile.ps1` stay in place.
+`-SkipCompletionCache` skips the build. A cache error leaves the installation
+in place. In a new tab, run `Update-ProfileCompletion` to retry that step.
 
-If copying the files fails partway, for example after the new completion
-script is in place but before the new profile is, the installer moves that
-run's backups back, removes any file the run created, and reports the
-error. The previous installation stays intact, so a retry backs up that
-installation rather than a mix of old and new files, and one `-Uninstall`
-after a successful retry restores it. Examples already copied stay. A
-failure while building the completion cache comes after the files are in
-place and doesn't undo them.
+#### Undo one update
 
-To undo: `.\Install-Profile.ps1 -Uninstall`. It undoes the latest recorded install or
-update. Keep the `profile-install-*.json` receipts beside the installed profile
-with its dated backups. Uninstall restores a backup even if the installed file
-was deleted. It removes a file created by the installer if its contents still
-match. If you edited a managed file, uninstall stops before changing
-anything and exits with code 1. Move your edited copy somewhere safe and retry.
-For older installations without a receipt, uninstall restores missing files
-from dated backups, leaves existing files in place, and names them in a
-warning. Examples and the completion cache stay. Add `-WhatIf` to see what
-would happen to each file.
+```powershell
+.\Install-Profile.ps1 -Undo -WhatIf
+.\Install-Profile.ps1 -Undo
+```
+
+Each undo restores the state just before the latest active update. For
+example, if you installed A, updated to B and then C, one undo takes you
+back to B. A second takes you back to A. Undoing A restores the files that
+were there before A, or removes the scripts if you started with none.
 
 #### Removing the profile completely
 
-Each `-Uninstall` goes back **one** install or update, so after several updates
-it brings back an older copy of this profile, not an empty folder.
+Run `.\Install-Profile.ps1 -Uninstall` once. To preview it, add `-WhatIf`.
+This restores the files present before the first installation in the
+current history, even after several updates. If you started with a personal
+profile, open a new tab to check that it loads. If you upgraded from r1,
+the restored profile may be r1 itself. See the
+[upgrade note](powershell-profile-guide-CHANGELOG.md#unreleased).
 
-1. To get back a profile you had before this one, run `-Uninstall` again until
-   the warning says that no install record is left.
-1. Open the files it names. If they are still this project's, delete them:
-   `Documents\PowerShell\profile.ps1`,
-   `Documents\PowerShell\profile-completion.ps1`. Your own
-   earlier profile may be in the oldest backup beside them.
-1. Optionally delete the leftovers:
-   - The installer's backups in the profile folder: `*.profile-backup`. Through
-     r1.4.0 they ended in `.bak`, with a date, as in
-     `profile.ps1.20261211-183615.bak`; `.bak` files without one aren't the
-     installer's.
-   - `Documents\PowerShell\profile.d`, after checking it for your own snippets.
-   - The completion cache, `%LOCALAPPDATA%\PowerShellProfile`.
+Uninstall prints the backup path and keeps the numbered folders. A future
+install starts a new history. Keep the folder intact while you need recovery.
+After uninstall, you can optionally remove old backups, unused snippets in
+`profile.d` and the cache under `%LOCALAPPDATA%\PowerShellProfile` after
+checking for files you want to keep.
 
-New tabs then start without the profile.
+#### Edits and interrupted runs
 
-If the folder came from a ZIP download rather than `git clone`, the scripts
-carry the Mark of the Web, and `RemoteSigned` refuses to run the installer.
-Read them, then unblock the folder first:
-`Get-ChildItem -Recurse | Unblock-File`.
+Both recovery commands check both files and the required backups first.
+If you edited a managed file, recovery stops with exit code 1. Move the edited
+file somewhere safe and retry. A missing file can be restored. A file already
+at the requested contents needs no further write. Recovery verifies the file
+bytes and presence. It cannot guarantee restoration of every file attribute.
 
-Leave `Microsoft.PowerShell_profile.ps1` as it is. If it holds settings that
-should apply in every host, move them into `profile.ps1` or a `profile.d`
-snippet. Then open a new Windows Terminal tab and run the checks in §17.
+If an update fails, the installer attempts to put the original files back.
+If interrupted, run the same command again. The installer can discard an
+unused backup or finish the interrupted installation from its saved copies.
+If it finds an unexpected edit or damaged recovery data, it stops and names
+the affected path. Preserve the files and the backup folder for inspection.
+
+With `-Confirm`, settling an interrupted install and applying another update
+are separate decisions. Declining the second leaves the first completed.
+Even if the source checkout has moved, the interrupted step can finish.
+The command then reports a missing source and exits 1 without another update.
+Undo and uninstall need no checkout beyond the installer itself. Each checks
+and confirms the interrupted step and recovery together. Use `-WhatIf` to
+preview the outcome without changing files.
 
 ### Installing by hand
 
-The same steps without the script, in PowerShell 7:
+Manual copies stay in a separate `manual-<date-time>` folder. The installer
+ignores these folders. Restore them by hand if needed.
 
 ```powershell
 $source = 'C:\path\to\microsoft\powershell\profile.ps1'
 $target = $PROFILE.CurrentUserAllHosts
 New-Item -ItemType Directory -Force -Path (Split-Path -Parent $target) | Out-Null
-if (Test-Path -LiteralPath $target) {
-    Copy-Item -LiteralPath $target -Destination "$target.$(Get-Date -Format yyyyMMdd-HHmmss).profile-backup"
-}
 $completionSource = Join-Path (Split-Path -Parent $source) 'profile-completion.ps1'
 $completionTarget = Join-Path (Split-Path -Parent $target) 'profile-completion.ps1'
-if (Test-Path -LiteralPath $completionTarget) {
-    Copy-Item -LiteralPath $completionTarget -Destination "$completionTarget.$(Get-Date -Format yyyyMMdd-HHmmss).profile-backup"
+$manual = Join-Path (Split-Path -Parent $target) "profile-backups\manual-$(Get-Date -Format yyyyMMdd-HHmmss)"
+New-Item -ItemType Directory -Path $manual -ErrorAction Stop | Out-Null
+foreach ($path in $target, $completionTarget) {
+    if (Test-Path -LiteralPath $path) {
+        Copy-Item -LiteralPath $path -Destination $manual -ErrorAction Stop
+    }
 }
 Copy-Item -LiteralPath $completionSource -Destination $completionTarget
 Unblock-File -LiteralPath $completionTarget
@@ -1143,7 +1144,7 @@ that run it, and green boxes are the checks, each with what it covers.
 | File | What it checks |
 | -- | -- |
 | `tests\Profile.Tests.ps1` | Parse checks; prompt path abbreviation and depth, the space that stops `~>` and similar ligatures, virtual environment, Git branch (repository, worktree, detached HEAD), duration, running jobs, exit code, and the Windows Terminal folder report; `$ProfileVersion` equals the guide's `Version` and the changelog's top entry; the Part 1/Part 2 split in a fresh `-NoProfile` process; PSReadLine options and the history handler; every function name resolves and clashes with no built-in alias; each command's behavior in a scratch folder and git repository; `cd`, `..`, and `...` listing only when typed at the prompt, in a child process; `rm` with `-rf`, `-fr`, `-r -f`, `-r -fo`, `-WhatIf`, pipeline input, and plain `Remove-Item` behavior without flags, in a child process; every completer through `TabExpansion2`; `Update-ProfileCompletion` and the stand-in, for each installed tool; one refused attempt per session for an unsigned cached script under `AllSigned` |
-| `tests\Install-Profile.Tests.ps1` | `-WhatIf` changes nothing; install, re-run (idempotent), backup and `-Uninstall` restore, Mark of the Web removal, minimum version enforcement, building the completion cache, rollback after a completion-only update, rollback after a failed update and a retry, and preservation of working completions after a failed refresh |
+| `tests\Install-Profile.Tests.ps1` | `-WhatIf` changes nothing; install, re-run (idempotent), numbered backups, `-Undo` and `-Uninstall`, interrupted writes and recovery, Mark of the Web removal, minimum version enforcement, building the completion cache, rollback after a completion-only update, rollback after a failed update and a retry, and preservation of working completions after a failed refresh |
 | `tests\Invoke-Tests.ps1` | Runs both with Pester, then PSScriptAnalyzer over the scripts. The exit code is the number of failures plus findings, capped at 255. A Pester run that returns no result counts as a failure. `-ReportPath` also writes a JUnit XML report |
 | `tests\PSScriptAnalyzerSettings.psd1` | The analyzer rules that are excluded, each with its reason |
 | `tests\run-on-vm.sh` | From Linux: copies this folder to a Windows machine over SSH, runs `Invoke-Tests.ps1` in PowerShell 7, cleans up |

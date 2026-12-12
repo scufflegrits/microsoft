@@ -19,6 +19,73 @@ BeforeAll {
         param([string]$Docs, [hashtable]$Extra = @{})
         & $Installer -DocumentsPath $Docs -SkipCompletionCache @Extra 3>$null 6>$null
     }
+
+    # Generate byte-distinct pairs, including a NUL and no final newline.
+    function Set-Pair($Dir, $Value) {
+        [void][IO.Directory]::CreateDirectory($Dir)
+        foreach ($name in 'profile.ps1','profile-completion.ps1') {
+            [IO.File]::WriteAllText("$Dir\$name", "# $Value`0$name")
+        }
+    }
+    function Get-State($Dir) {
+        @(Get-ChildItem -LiteralPath $Dir -Force -Recurse | Sort-Object FullName | ForEach-Object {
+            $digest = if (-not $_.PSIsContainer) { (Get-FileHash -LiteralPath $_.FullName).Hash }
+            "$($_.FullName) $($_.Attributes) $digest"
+        }) -join ';'
+    }
+    function Assert-Pair($Dir, $Value) {
+        foreach ($name in 'profile.ps1','profile-completion.ps1') {
+            if ($Value) { [IO.File]::ReadAllText("$Dir\$name") | Should -BeExactly "# $Value`0$name" }
+            else { "$Dir\$name" | Should -Not -Exist }
+        }
+    }
+    function Invoke-Setup($Options = @{}, $Code = 0) {
+        if (-not ($Options.Undo -or $Options.Uninstall)) {
+            $Options.Source = $pkg
+            $Options.SkipCompletionCache = $true
+        }
+        $global:LASTEXITCODE = 0
+        $output = & $Installer -DocumentsPath $docs @Options 3>&1 6>&1
+        $LASTEXITCODE | Should -Be $Code -Because "$output"
+        $output
+    }
+    function Assert-Stopped($Options) {
+        $before = Get-State $docs
+        $message = Invoke-Setup $Options 1
+        (Get-State $docs) | Should -BeExactly $before
+        "$message" | Should -Not -Match 'delete the folder'
+        "$message"
+    }
+    function Add-Update($Value) {
+        Set-Pair $package $Value
+        $null = Invoke-Setup
+        Assert-Pair $live $Value
+    }
+    function Get-Folder($Number) {
+        $dirs = @(Get-ChildItem -LiteralPath $historyDir -Directory | Where-Object Name -Match ("^0*" + $Number + "_"))
+        $dirs.Count | Should -Be 1
+        $dirs[0].FullName
+    }
+    # Assemble interrupted states independently of installer internals.
+    function New-Stage($Number = 1, $State = 'mixed') {
+        $folder = Join-Path $historyDir ('{0:D4}_20261212-101010' -f $Number)
+        Set-Pair "$folder\incoming" 'B'
+        $entries = foreach ($item in 'profile','completion script') {
+            $leaf = if ($item -eq 'profile') { 'profile.ps1' } else { 'profile-completion.ps1' }
+            $prior = ''
+            if (Test-Path "$live\$leaf") {
+                Copy-Item "$live\$leaf" $folder
+                $prior = (Get-FileHash "$folder\$leaf").Hash
+            }
+            $hash = (Get-FileHash "$folder\incoming\$leaf").Hash
+            @{ Item = $item; PreviousHash = $prior; InstalledHash = $hash }
+        }
+        @{Folder = Split-Path $folder -Leaf; Files = $entries} | ConvertTo-Json | Set-Content "$folder\staging.json"
+        if ($State -ne 'preparing') { [IO.File]::WriteAllText("$folder\ready",'') }
+        if ($State -eq 'mixed') { Copy-Item "$folder\incoming\profile-completion.ps1" $live -Force }
+        if ($State -eq 'complete') { Set-Pair $live B }
+        $folder
+    }
 }
 
 Describe 'Install-Profile.ps1' {
@@ -63,140 +130,6 @@ Describe 'Install-Profile.ps1' {
         (Get-FileHash -LiteralPath $example).Hash | Should -Be $hash
     }
 
-    It 'recovers missing targets from their recorded backups' {
-        $docs = New-Docs
-        $paths = 'PowerShell/profile.ps1', 'PowerShell/profile-completion.ps1'
-        foreach ($relative in $paths) {
-            $path = Join-Path $docs $relative
-            New-Item -ItemType Directory -Path (Split-Path $path) -Force | Out-Null
-            Set-Content -LiteralPath $path -Value "# prior $relative"
-        }
-        $null = Install $docs
-        foreach ($relative in $paths) { Remove-Item -LiteralPath (Join-Path $docs $relative) }
-        $null = & $Installer -DocumentsPath $docs -Uninstall -WhatIf
-        foreach ($relative in $paths) { Join-Path $docs $relative | Should -Not -Exist }
-        $null = & $Installer -DocumentsPath $docs -Uninstall
-        foreach ($relative in $paths) {
-            Get-Content -LiteralPath (Join-Path $docs $relative) | Should -Be "# prior $relative"
-        }
-    }
-
-    It 'preserves an edited <Relative> and the rest of the installation' -TestCases @(
-        @{ Relative = 'PowerShell/profile.ps1' }
-        @{ Relative = 'PowerShell/profile-completion.ps1' }
-    ) {
-        param($Relative)
-        $docs = New-Docs
-        $null = Install $docs
-        $edited = Join-Path $docs $Relative
-        Add-Content -LiteralPath $edited -Value '# local edit'
-        $hash = (Get-FileHash -LiteralPath $edited).Hash
-        $global:LASTEXITCODE = 0
-        $null = & $Installer -DocumentsPath $docs -Uninstall 3>$null
-        $LASTEXITCODE | Should -Be 1
-        (Get-FileHash -LiteralPath $edited).Hash | Should -Be $hash
-        foreach ($file in 'PowerShell/profile.ps1', 'PowerShell/profile-completion.ps1') {
-            Join-Path $docs $file | Should -Exist
-        }
-        Remove-Item -LiteralPath $edited
-        $null = & $Installer -DocumentsPath $docs -Uninstall
-        Join-Path $docs 'PowerShell/profile.ps1' | Should -Not -Exist
-    }
-
-    It 'previews what -Uninstall would do to each file' {
-        $docs = New-Docs
-        $target = Join-Path $docs 'PowerShell\profile.ps1'
-        New-Item -ItemType Directory -Path (Split-Path $target) | Out-Null
-        Set-Content -LiteralPath $target -Value '# prior'
-        $null = Install $docs
-        $before = Get-ChildItem -LiteralPath $docs -Recurse -File | ForEach-Object { (Get-FileHash -LiteralPath $_.FullName).Hash }
-        $steps = & $Installer -DocumentsPath $docs -Uninstall -WhatIf
-        ($steps | Where-Object Item -eq 'profile').Action | Should -Match '^would restore profile\.ps1\.\d{8}-\d{6}\.profile-backup$'
-        ($steps | Where-Object Item -eq 'completion script').Action | Should -Be 'would remove'
-        $after = Get-ChildItem -LiteralPath $docs -Recurse -File | ForEach-Object { (Get-FileHash -LiteralPath $_.FullName).Hash }
-        $after | Should -Be $before
-    }
-
-    It 'names the files that stay when no install record is left' {
-        $docs = New-Docs
-        $null = Install $docs
-        Remove-Item -Path (Join-Path $docs 'PowerShell\profile-install-*.json')
-        $target = Join-Path $docs 'PowerShell\profile.ps1'
-        $steps = & $Installer -DocumentsPath $docs -Uninstall -WarningVariable warned 3>$null
-        ($steps | Where-Object Item -eq 'profile').Action | Should -Be 'left alone (no install record)'
-        "$warned" | Should -Match ([regex]::Escape($target))
-        $target | Should -Exist
-
-        $warned = $null
-        $steps = & $Installer -DocumentsPath (New-Docs) -Uninstall -WarningVariable warned 3>$null
-        ($steps | Where-Object Item -eq 'profile').Action | Should -Be 'not installed'
-        $warned | Should -BeNullOrEmpty
-    }
-
-    It 'undoes a new update, then an older one whose receipt names .bak files' {
-        $docs = New-Docs
-        $dir = Join-Path $docs 'PowerShell'
-        $target = Join-Path $dir 'profile.ps1'
-        New-Item -ItemType Directory -Path $dir | Out-Null
-        Set-Content -LiteralPath $target -Value '# first'
-        $null = Install $docs
-        # Turn this installation into one made by r1.4.0.
-        $receipt = Join-Path $dir 'profile-install-0000000001.json'
-        $json = Get-Content -LiteralPath $receipt -Raw
-        $json | Should -Match '\.profile-backup"'
-        Set-Content -LiteralPath $receipt -Value $json.Replace('.profile-backup"', '.bak"')
-        $old = @(Get-ChildItem -LiteralPath $dir -Filter '*.profile-backup')
-        $old.Count | Should -Be 1
-        $old | Rename-Item -NewName { $_.Name -replace '\.profile-backup$', '.bak' }
-        $unrelated = Join-Path $dir 'profile.ps1.mine.bak'
-        Set-Content -LiteralPath $unrelated -Value '# mine'
-
-        Set-Content -LiteralPath $target -Value '# second'
-        $null = Install $docs
-        @(Get-ChildItem -LiteralPath $dir -Filter 'profile.ps1.*.profile-backup').Count | Should -Be 1
-
-        $null = & $Installer -DocumentsPath $docs -Uninstall
-        Get-Content -LiteralPath $target | Should -Be '# second'
-        # The older receipt expects the profile it installed.
-        Copy-Item -LiteralPath $Source -Destination $target -Force
-        $null = & $Installer -DocumentsPath $docs -Uninstall
-        Get-Content -LiteralPath $target | Should -Be '# first'
-        Get-Content -LiteralPath $unrelated | Should -Be '# mine'
-    }
-
-    It 'without a receipt, restores the newest backup whichever ending it has' -ForEach @(
-        @{ Older = '.bak'; Newer = '.profile-backup' }
-        @{ Older = '.profile-backup'; Newer = '.bak' }
-    ) {
-        $docs = New-Docs
-        $dir = Join-Path $docs 'PowerShell'
-        New-Item -ItemType Directory -Path $dir | Out-Null
-        Set-Content (Join-Path $dir "profile.ps1.20260101-090000$Older") '# older'
-        Set-Content (Join-Path $dir "profile.ps1.20260102-090000$Newer") '# newer'
-        Set-Content (Join-Path $dir 'profile.ps1.zzz.bak') '# unrelated'
-        $null = & $Installer -DocumentsPath $docs -Uninstall
-        Get-Content (Join-Path $dir 'profile.ps1') | Should -Be '# newer'
-    }
-
-    It 'recovers a missing legacy target and preserves a surviving unowned file' {
-        $docs = New-Docs
-        $dir = Join-Path $docs 'PowerShell'
-        New-Item -ItemType Directory -Path $dir | Out-Null
-        Set-Content (Join-Path $dir 'profile.ps1.20260101-090000.bak') '# prior'
-        Set-Content (Join-Path $dir 'profile-completion.ps1') '# private'
-        $null = & $Installer -DocumentsPath $docs -Uninstall
-        Get-Content (Join-Path $dir 'profile.ps1') | Should -Be '# prior'
-        Get-Content (Join-Path $dir 'profile-completion.ps1') | Should -Be '# private'
-    }
-
-    It 'is idempotent: a second run reports up to date and makes no backups' {
-        $docs = New-Docs
-        $null = Install $docs
-        $steps = Install $docs
-        ($steps | Where-Object Item -eq 'profile').Action | Should -Be "up to date ($Version)"
-        @(Get-ChildItem -LiteralPath $docs -Recurse -Filter *.profile-backup).Count | Should -Be 0
-    }
-
     It 'restores a working installation after a completion-only update' {
         $docs = New-Docs
         $package = New-Docs
@@ -210,123 +143,11 @@ Describe 'Install-Profile.ps1' {
         $null = Install $docs @{ Source = $profileCopy }
         $installed = Join-Path $docs 'PowerShell\profile-completion.ps1'
         (Get-FileHash $installed).Hash | Should -Be (Get-FileHash $completionCopy).Hash
-        $null = & $Installer -DocumentsPath $docs -Uninstall
+        $null = & $Installer -DocumentsPath $docs -Undo
         (Get-FileHash $installed).Hash | Should -Be $previousHash
         $installedProfile = Join-Path $docs 'PowerShell\profile.ps1'
         $out = & $Exe -NoProfile -NonInteractive -Command "Import-Module PSReadLine; . '$installedProfile'; (Get-Command Update-ProfileCompletion).Name"
         $out | Should -Be 'Update-ProfileCompletion'
-    }
-
-    It 'restores the original installation after a failed update, a retry, and one -Uninstall' {
-        # Packages A and B differ only by a comment in each script.
-        $packages = @{}
-        foreach ($name in 'A', 'B') {
-            $dir = New-Docs
-            Copy-Item $Source (Join-Path $dir 'profile.ps1')
-            Copy-Item (Join-Path $Root 'profile-completion.ps1') (Join-Path $dir 'profile-completion.ps1')
-            Add-Content (Join-Path $dir 'profile.ps1') "# package $name"
-            Add-Content (Join-Path $dir 'profile-completion.ps1') "# package $name"
-            $packages[$name] = $dir
-        }
-        $docs = New-Docs
-        $files = [ordered]@{
-            profile    = Join-Path $docs 'PowerShell\profile.ps1'
-            completion = Join-Path $docs 'PowerShell\profile-completion.ps1'
-        }
-        $known = @{}
-        foreach ($name in 'A', 'B') {
-            $known[(Get-FileHash (Join-Path $packages[$name] 'profile.ps1')).Hash] = "profile $name"
-            $known[(Get-FileHash (Join-Path $packages[$name] 'profile-completion.ps1')).Hash] = "completion $name"
-        }
-        function Get-Label {
-            param([string]$Hash)
-            if (-not $Hash) { 'absent' } elseif ($known.ContainsKey($Hash)) { $known[$Hash] } else { "unknown $Hash" }
-        }
-        function Get-InstalledHash {
-            $h = [ordered]@{}
-            foreach ($key in $files.Keys) { $h[$key] = if (Test-Path -LiteralPath $files[$key]) { (Get-FileHash -LiteralPath $files[$key]).Hash } }
-            $h
-        }
-        function Show-Checkpoint {
-            param([string]$Label)
-            Write-Host "--- checkpoint: $Label"
-            foreach ($path in @($files.Values) + @(Get-ChildItem -Path (Join-Path $docs '*\*.profile-backup') | Sort-Object FullName | ForEach-Object FullName)) {
-                if (-not (Test-Path -LiteralPath $path)) { Write-Host "    (absent) $($path.Substring($docs.Length + 1))"; continue }
-                $hash = (Get-FileHash -LiteralPath $path).Hash
-                Write-Host ("    {0} {1,-12} {2}" -f $hash.Substring(0, 12), (Get-Label $hash), $path.Substring($docs.Length + 1))
-            }
-        }
-
-        # 1-2. Install A.
-        $null = Install $docs @{ Source = (Join-Path $packages.A 'profile.ps1') }
-        $original = Get-InstalledHash
-        Get-Label $original.profile | Should -Be 'profile A'
-        Get-Label $original.completion | Should -Be 'completion A'
-        Show-Checkpoint 'A installed'
-
-        # 3. Update to B; only the copy of B's profile onto the installed profile fails.
-        # Mock bodies and filters do not see this test's variables or the test
-        # file's script scope, so the fault settings live in a global variable.
-        # The mock records the installed hashes at the moment of the fault.
-        try {
-            $profileB = Join-Path $packages.B 'profile.ps1'
-            $global:InstallProfileFault = @{ Armed = $true; Source = $profileB; Target = $files.profile; Watch = $files; Seen = $null }
-            Mock Copy-Item {
-                $global:InstallProfileFault.Seen = @{}
-                foreach ($key in $global:InstallProfileFault.Watch.Keys) { $global:InstallProfileFault.Seen[$key] = (Get-FileHash -LiteralPath $global:InstallProfileFault.Watch[$key]).Hash }
-                throw 'injected profile copy failure'
-            } -ParameterFilter { $global:InstallProfileFault.Armed -and "$LiteralPath" -eq $global:InstallProfileFault.Source -and "$Destination" -eq $global:InstallProfileFault.Target }
-            # Pester 6 rejects calls that no filter matches; send the rest to the real cmdlet.
-            Mock Copy-Item { Microsoft.PowerShell.Management\Copy-Item @PesterBoundParameters }
-            { Install $docs @{ Source = $profileB } } | Should -Throw '*injected profile copy failure*'
-            $global:InstallProfileFault.Seen | Should -Not -BeNullOrEmpty
-            Get-Label $global:InstallProfileFault.Seen.completion | Should -Be 'completion B'
-            Get-Label $global:InstallProfileFault.Seen.profile | Should -Be 'profile A'
-            Show-Checkpoint 'after the failed update'
-            # The installer puts A back and keeps no backups of the half-updated set.
-            $afterFailure = Get-InstalledHash
-            foreach ($key in $files.Keys) {
-                "$key = $(Get-Label $afterFailure[$key])" | Should -Be "$key = $(Get-Label $original[$key])"
-            }
-            @(Get-ChildItem -Path (Join-Path $docs '*\*.profile-backup')).Count | Should -Be 0
-
-            # 4. Retry B against the same Documents folder, keeping every backup.
-            $global:InstallProfileFault.Armed = $false
-            $null = Install $docs @{ Source = $profileB }
-            $retried = Get-InstalledHash
-            Get-Label $retried.profile | Should -Be 'profile B'
-            Get-Label $retried.completion | Should -Be 'completion B'
-            $out = & $Exe -NoProfile -NonInteractive -Command "Import-Module PSReadLine; . '$($files.profile)'; (Get-Command Update-ProfileCompletion).Name"
-            $out | Should -Be 'Update-ProfileCompletion'
-            Show-Checkpoint 'after the retry'
-
-            # 5. One -Uninstall returns the complete A installation.
-            $null = & $Installer -DocumentsPath $docs -Uninstall
-            Show-Checkpoint 'after -Uninstall'
-            $restored = Get-InstalledHash
-            foreach ($key in $files.Keys) {
-                "$key = $(Get-Label $restored[$key])" | Should -Be "$key = $(Get-Label $original[$key])"
-            }
-            $out = & $Exe -NoProfile -NonInteractive -Command "Import-Module PSReadLine; . '$($files.profile)'; (Get-Command Update-ProfileCompletion).Name"
-            $out | Should -Be 'Update-ProfileCompletion'
-        }
-        finally { Remove-Variable -Name InstallProfileFault -Scope Global -ErrorAction SilentlyContinue }
-    }
-
-    It 'backs up a different profile before replacing it, and -Uninstall restores it' {
-        $docs = New-Docs
-        $target = Join-Path $docs 'PowerShell\profile.ps1'
-        New-Item -ItemType Directory -Path (Split-Path $target) | Out-Null
-        Set-Content -LiteralPath $target -Value '# my old profile'
-        $steps = Install $docs
-        ($steps | Where-Object Item -eq 'profile').Action | Should -Be "updated unversioned -> $Version"
-        @(Get-ChildItem (Split-Path $target) -Filter 'profile.ps1.*.profile-backup').Count | Should -Be 1
-
-        $steps = & $Installer -DocumentsPath $docs -Uninstall
-        ($steps | Where-Object Item -eq 'profile').Action | Should -Match '^restored profile\.ps1\.\d{8}-\d{6}\.profile-backup$'
-        Get-Content -LiteralPath $target | Should -Be '# my old profile'
-        Join-Path $docs 'PowerShell\profile-completion.ps1' | Should -Not -Exist
-        Join-Path $docs 'PowerShell\profile.d' | Should -Exist
     }
 
     It 'removes the Mark of the Web from the installed copy' {
@@ -339,7 +160,7 @@ Describe 'Install-Profile.ps1' {
         (Get-Item (Join-Path $docs 'PowerShell\profile.ps1') -Stream *).Stream | Should -Not -Contain 'Zone.Identifier'
     }
 
-    It 'unblocks identical installed scripts only on a real run and creates no backups' {
+    It 'T4 unblocks identical installed scripts only on a real run and creates no backups' {
         $docs = New-Docs
         $null = Install $docs
         $paths = @{
@@ -361,8 +182,7 @@ Describe 'Install-Profile.ps1' {
                 ('Zone.Identifier' -in (Get-Item -LiteralPath $path -Stream *).Stream) | Should -Be $preview
                 (Get-FileHash -LiteralPath $path).Hash | Should -Be $hashes[$path]
             }
-            @(Get-ChildItem -LiteralPath $docs -Recurse -Filter '*.profile-backup').Count | Should -Be 0
-            @(Get-ChildItem -LiteralPath $docs -Recurse -Filter 'profile-install-*.json').Count | Should -Be 1
+            @(Get-ChildItem -LiteralPath $docs -Recurse -Filter 'install.json').Count | Should -Be 1
         }
     }
 
@@ -425,5 +245,360 @@ Describe 'Install-Profile.ps1' {
             }
         }
         finally { Remove-Item Env:PROFILE_COMPLETION_CACHE }
+    }
+}
+
+Describe 'Backup history' {
+    BeforeEach {
+        $docs = New-Docs
+        $live = Join-Path $docs PowerShell
+        $historyDir = Join-Path $live profile-backups
+        $package = New-Docs
+        $pkg = Join-Path $package profile.ps1
+        Set-Pair $package B
+    }
+    It 'T1 T3 records both absences and leaves only published files' {
+        $null = Install $docs
+        $dir = Get-Folder 1
+        Split-Path $dir -Leaf | Should -Match '^0001_\d{8}-\d{6}$'
+        (Get-ChildItem $dir -Force).Name | Should -Be 'install.json'
+        $rows = Get-Content "$dir\install.json" -Raw | ConvertFrom-Json
+        $rows.Count | Should -Be 2
+        foreach ($row in $rows) { $row.PreviousHash | Should -BeExactly '' }
+        (Get-ChildItem $live -Force).Name | Sort-Object | Should -Be @('profile-backups','profile-completion.ps1','profile.d','profile.ps1')
+    }
+    It 'T2 T5 T21 retains exact copies and undoes one update at a time' {
+        Set-Pair $live A
+        foreach ($v in 'B','C','D') { Add-Update $v }
+        foreach ($v in 'C','B','A') {
+            $null = Invoke-Setup @{Undo=$true}
+            Assert-Pair $live $v
+        }
+        Assert-Pair (Get-Folder 1) A
+        @(Get-ChildItem $historyDir -Recurse -Filter undone.json).Count | Should -Be 3
+        (Invoke-Setup @{Undo=$true}).Action | Should -Contain 'nothing to undo'
+        Add-Update E
+        "$(Get-Folder 4)\install.json" | Should -Exist
+    }
+    It 'T6 T7 T8 T9 T18 uninstalls the entire active history once (prior <_>)' -ForEach 'A','absent' {
+        if ($_ -eq 'A') { Set-Pair $live A }
+        $prior = if ($_ -eq 'A') { 'A' }
+        foreach ($v in 'B','C','D') { Add-Update $v }
+        (Invoke-Setup @{Uninstall=$true}).Path | Should -Contain $historyDir
+        Assert-Pair $live $prior
+        @(Get-ChildItem $historyDir -Filter install.json -Recurse).Count | Should -Be 3
+        "$(Get-Folder 3)\uninstalled" | Should -Exist
+        Assert-Pair (Get-Folder 2) B
+        $before = Get-State $docs
+        $null = Invoke-Setup @{Uninstall=$true}
+        $null = Invoke-Setup @{Undo=$true}
+        Get-State $docs | Should -BeExactly $before
+        Set-Pair $live X
+        Add-Update E
+        $null = Invoke-Setup @{Uninstall=$true}
+        "$(Get-Folder 4)\uninstalled" | Should -Exist
+        Assert-Pair $live X
+    }
+    It 'T10 T11 <_> protects edits to either file and recovers deleted files' -ForEach 'Undo','Uninstall' {
+        $mode = @{$_=$true}
+        Set-Pair $live A
+        Add-Update B
+        foreach ($leaf in 'profile.ps1','profile-completion.ps1') {
+            Set-Content "$live\$leaf" '# edit'
+            Assert-Stopped $mode | Should -Match ([regex]::Escape($leaf))
+            Set-Pair $live B
+        }
+        Remove-Item "$live\*.ps1"
+        $null = Invoke-Setup $mode
+        Assert-Pair $live A
+    }
+    It 'T13 previews <_> after a projected reconciliation' -ForEach 'Undo','Uninstall' {
+        Set-Pair $live A
+        $null = New-Stage
+        $before = Get-State $docs
+        $steps = Invoke-Setup @{$_=$true; WhatIf=$true}
+        ($steps | Where-Object Item -eq 'reconciliation').Action | Should -Match 'finish'
+        ($steps | ForEach-Object { $_.Item }) | Should -Contain 'profile'
+        ($steps | ForEach-Object { $_.Item }) | Should -Contain 'completion script'
+        Get-State $docs | Should -BeExactly $before
+    }
+    It 'T15 sorts numeric prefixes, ignores manual directories and reuses a discarded number' {
+        Add-Update A
+        Rename-Item (Get-Folder 1) '9999_x'
+        $null = New-Item -ItemType Directory "$historyDir\manual-date"
+        $null = New-Stage 10000 previous
+        Add-Update C
+        Assert-Pair (Get-Folder 10000) A
+        $null = Invoke-Setup @{Undo=$true}
+        Add-Update D
+        Assert-Pair (Get-Folder 10001) A
+    }
+    It 'T16 checks selected receipts and verifies only the backups it needs' {
+        Set-Pair $live A
+        Add-Update B
+        Add-Update C
+        $latest = Get-Folder 2
+        $receipt = "$latest\install.json"
+        $saved = Get-Content $receipt -Raw
+        foreach ($bad in '{}','[]',($saved.Replace('profile','completion script')),($saved.Replace('InstalledHash','invalid'))) {
+            Set-Content $receipt $bad
+            $null = Assert-Stopped @{Undo=$true}
+            $null = Assert-Stopped @{Uninstall=$true}
+        }
+        Set-Content $receipt $saved
+        Remove-Item "$latest\profile.ps1"
+        $null = Assert-Stopped @{Undo=$true}
+        $null = Invoke-Setup @{Uninstall=$true}
+        Assert-Pair $live A
+    }
+    It 'T17 T28 resumes uninstall before cutoff publication' {
+        Set-Pair $live A
+        Add-Update B
+        Add-Update C
+        $dir = Get-Folder 2
+        Copy-Item "$(Get-Folder 1)\profile.ps1" $live -Force
+        Set-Content "$dir\uninstalled.partial" stale
+        $null = Invoke-Setup @{Uninstall=$true}
+        Assert-Pair $live A
+        "$dir\uninstalled" | Should -Exist
+        "$dir\uninstalled.partial" | Should -Not -Exist
+    }
+    It 'T22 T26 T28 settles <_> with a missing checkout' -ForEach 'preparing','previous','complete','mixed' {
+        $state = $_
+        Set-Pair $live A
+        $folder = New-Stage 1 $state
+        if ($state -eq 'preparing') {
+            Remove-Item "$folder\profile.ps1"
+            Set-Content "$folder\ready.partial" stale
+        }
+        if ($state -eq 'mixed') {
+            Set-Content "$folder\install.json.partial" stale
+            $temp = "$live\profile.ps1.$(Split-Path $folder -Leaf).install.partial"
+            Set-Content $temp stale
+            Set-Content "$temp.mine" keep
+        }
+        Rename-Item $pkg moved.ps1
+        $before = Get-State $docs
+        $null = Invoke-Setup @{WhatIf=$true} 1
+        Get-State $docs | Should -BeExactly $before
+        "$(Invoke-Setup @{} 1)" | Should -Match 'no new update'
+        if ($state -in 'mixed','complete') {
+            Assert-Pair $live B
+            Assert-Pair $folder A
+            "$folder\install.json" | Should -Exist
+            foreach ($name in 'staging.json','ready','incoming','install.json.partial') { "$folder\$name" | Should -Not -Exist }
+        } else {
+            $folder | Should -Not -Exist
+            Assert-Pair $live A
+        }
+        if ($state -eq 'mixed') {
+            $temp | Should -Not -Exist
+            "$temp.mine" | Should -Exist
+        }
+    }
+    It 'T22 T26 refuses <_> without touching recovery data' -ForEach 'bad manifest','wrong name','root','incoming','incomplete','unknown','multiple','older','edited' {
+        Set-Pair $live A
+        $folder = New-Stage
+        switch ($_) {
+            'bad manifest' { Set-Content "$folder\staging.json" '{}' }
+            'wrong name' { Rename-Item $folder 0001_wrong }
+            'root' { Set-Content "$folder\profile.ps1" corrupt }
+            'incoming' { Remove-Item "$folder\incoming\profile.ps1" }
+            'incomplete' { Remove-Item "$folder\ready","$folder\profile-completion.ps1" }
+            'unknown' { Set-Content "$folder\incoming\mine" keep }
+            'multiple' { $null = New-Stage 2 }
+            'older' { $null = New-Item -ItemType Directory "$historyDir\0002_x"; Set-Content "$historyDir\0002_x\undone.json" '[]' }
+            'edited' { Set-Content "$live\profile.ps1" user }
+        }
+        $msg = Assert-Stopped @{}
+        if ($_ -eq 'incomplete') { $msg | Should -Match 'incomplete' }
+    }
+    It 'T23 publishes exact bytes over read-only destinations without disturbing siblings' {
+        Set-Pair $live A
+        Set-Content "$live\profile.ps1.mine" keep
+        Set-Content "$live\profile.ps1" -Stream Zone.Identifier -Value 'ZoneId=3' -Force
+        (Get-Item "$live\profile.ps1").IsReadOnly = $true
+        Add-Update B
+        (Get-Item "$live\profile.ps1" -Stream *).Stream | Should -Not -Contain Zone.Identifier
+        Get-Content "$live\profile.ps1.mine" | Should -Be keep
+        Assert-Pair (Get-Folder 1) A
+        @(Get-ChildItem $live -Filter '*.partial').Count | Should -Be 0
+    }
+    It 'T26 publishes the staged bytes before installing changed sources' {
+        Set-Pair $live A
+        $null = New-Stage
+        Add-Update C
+        Assert-Pair (Get-Folder 1) A
+        Assert-Pair (Get-Folder 2) B
+    }
+    It 'T27 stops projected uninstall on a corrupt first <_>' -ForEach 'receipt','backup' {
+        Set-Pair $live X
+        Add-Update A
+        $folder = New-Stage 2
+        Set-Content "$live\profile.ps1.$(Split-Path $folder -Leaf).install.partial" stale
+        $file = if ($_ -eq 'receipt') { 'install.json' } else { 'profile.ps1' }
+        Set-Content "$(Get-Folder 1)\$file" corrupt
+        $null = Assert-Stopped @{Uninstall=$true}
+    }
+    It 'T28 T29 resumes discard after deleting <_>' -ForEach 'ready','payload','incoming','root','manifest','partial' {
+        $stage = $_
+        Set-Pair $live A
+        $dir = New-Stage 1 previous
+        $paths = 'ready','incoming\profile.ps1','incoming\profile-completion.ps1','incoming','profile.ps1','profile-completion.ps1','staging.json'
+        $count = @{ready=1;payload=2;incoming=4;root=5;manifest=7;partial=7}[$stage]
+        foreach ($path in $paths[0..($count-1)]) { Remove-Item "$dir\$path" }
+        if ($stage -eq 'partial') { Set-Content "$dir\staging.json.partial" stale }
+        Set-Pair $package A
+        $null = Invoke-Setup
+        $dir | Should -Not -Exist
+        Assert-Pair $live A
+    }
+    It 'T29 preserves all staged copies when ready cannot be deleted' {
+        Set-Pair $live A
+        Set-Pair $package A
+        $dir = New-Stage 1 previous
+        $handle = [IO.File]::Open("$dir\ready",'Open','Read','Read')
+        try { $null = Assert-Stopped @{} } finally { $handle.Dispose() }
+        $null = Invoke-Setup
+        $dir | Should -Not -Exist
+    }
+    It 'T29 preserves unknown entries in published folders and retries safe cleanup' {
+        Add-Update A
+        $dir = Get-Folder 1
+        Set-Pair "$dir\incoming" A
+        Set-Content "$dir\incoming\mine" keep
+        "$(Invoke-Setup)" | Should -Match 'mine'
+        Get-Content "$dir\incoming\mine" | Should -Be keep
+        Remove-Item "$dir\incoming\mine"
+        $null = Invoke-Setup
+        "$dir\incoming" | Should -Not -Exist
+        "$dir\install.json" | Should -Exist
+    }
+    It 'T30 refuses <_> without unexpected changes or extra prompts' -ForEach 'settle','update','Undo','Uninstall' {
+        $choice = $_
+        Set-Pair $live A
+        $dir = New-Stage
+        Set-Pair $package C
+        $before = Get-State $docs
+        [string[]]$options = if ($choice -in 'Undo','Uninstall') { @("-$choice") } else { @('-Source',$pkg,'-SkipCompletionCache') }
+        $responses = if ($choice -eq 'update') { 'y','n' } else { 'n' }
+        $null = $responses | & $Exe -NoProfile -ExecutionPolicy Bypass -File $Installer -DocumentsPath $docs @options -Confirm
+        $LASTEXITCODE | Should -Be 0
+        if ($choice -eq 'update') {
+            Assert-Pair $live B
+            "$dir\install.json" | Should -Exist
+            @(Get-ChildItem $historyDir).Count | Should -Be 1
+        } else { Get-State $docs | Should -BeExactly $before }
+    }
+    It 'T32 rejects duplicate numbers including retired <_>' -ForEach '4_y','0004_y' {
+        Add-Update A
+        Rename-Item (Get-Folder 1) '0004_x'
+        $other = New-Item -ItemType Directory "$historyDir\$_"
+        Copy-Item "$historyDir\0004_x\install.json" "$other\undone.json"
+        foreach ($options in @{},@{Undo=$true},@{Uninstall=$true}) {
+            $msg = Assert-Stopped $options
+            $msg | Should -Match '0004_x'
+            $msg | Should -Match $other.Name
+        }
+    }
+    It 'T33 finishes undo after <_> restorations and retires only that receipt' -ForEach 1,2 {
+        $count = $_
+        Set-Pair $live A
+        Add-Update B
+        Add-Update C
+        $dir = Get-Folder 2
+        Copy-Item "$dir\profile.ps1" $live -Force
+        if ($count -eq 2) { Copy-Item "$dir\profile-completion.ps1" $live -Force }
+        $null = Invoke-Setup @{Undo=$true}
+        Assert-Pair $live B
+        Assert-Pair $dir B
+        "$dir\undone.json" | Should -Exist
+        $null = Invoke-Setup @{Undo=$true}
+        Assert-Pair $live A
+    }
+    It 'T14 T19 T31 handles a second-write failure with <_>' -ForEach 'rollback','failed rollback','edit','new edit','deleted','restored' {
+        $kind = $_
+        if ($kind -ne 'new edit') { Set-Pair $live A }
+        $global:InstallProfileFault = @{Kind=$kind; First="$live\profile-completion.ps1"; Hit=$false}
+        try {
+            Mock Copy-Item { Microsoft.PowerShell.Management\Copy-Item @PesterBoundParameters }
+            Mock Copy-Item {
+                $fault = $global:InstallProfileFault
+                $fault.Hit = $true
+                switch ($fault.Kind) {
+                    'deleted' { [IO.File]::Delete($fault.First) }
+                    'restored' { [IO.File]::WriteAllText($fault.First,"# A`0profile-completion.ps1") }
+                    { $_ -like '*edit' } { [IO.File]::WriteAllText($fault.First,'user edit') }
+                }
+                throw 'second write failed'
+            } -ParameterFilter { -not $global:InstallProfileFault.Hit -and $Destination -like '*\profile.ps1.*.install.partial' }
+            Mock Copy-Item { throw 'rollback failed' } -ParameterFilter {
+                $global:InstallProfileFault.Kind -eq 'failed rollback' -and $Destination -like '*.rollback.partial'
+            }
+            $msg = Invoke-Setup @{} 1
+            $global:InstallProfileFault.Hit | Should -BeTrue
+            if ($kind -in 'rollback','restored') {
+                Assert-Pair $live A
+                @(Get-ChildItem $historyDir).Count | Should -Be 0
+                Add-Update B
+                $null = Invoke-Setup @{Undo=$true}
+                Assert-Pair $live A
+            } else {
+                $dir = Get-Folder 1
+                "$msg" | Should -Match ([regex]::Escape($dir))
+                "$dir\ready" | Should -Exist
+                "$dir\staging.json" | Should -Exist
+                Assert-Pair "$dir\incoming" B
+                if ($kind -eq 'failed rollback') {
+                    $null = Invoke-Setup
+                    Assert-Pair $live B
+                    "$dir\install.json" | Should -Exist
+                } else {
+                    if ($kind -like '*edit') { Get-Content "$live\profile-completion.ps1" | Should -Be 'user edit' }
+                    else { "$live\profile-completion.ps1" | Should -Not -Exist }
+                    $null = Assert-Stopped @{}
+                }
+            }
+        } finally { Remove-Variable InstallProfileFault -Scope Global }
+    }
+    It 'T34 restores the read-only bit and removes the temporary file on move failure' {
+        Set-Pair $live A
+        $path = "$live\profile.ps1"
+        (Get-Item $path).IsReadOnly = $true
+        $handle = [IO.File]::Open($path,'Open','Read','Read')
+        try { $null = Invoke-Setup @{} 1 } finally { $handle.Dispose() }
+        (Get-Item $path).IsReadOnly | Should -BeTrue
+        Assert-Pair $live A
+        @(Get-ChildItem $live -Filter '*.partial').Count | Should -Be 0
+    }
+    It 'T34 reports an attribute restoration failure and still cleans up the temporary file' {
+        Set-Pair $live A
+        $path = "$live\profile.ps1"
+        (Get-Item $path).IsReadOnly = $true
+        $handle = [IO.File]::Open($path,'Open','Read','Read')
+        try {
+            # Simulate losing access when checking the original after the move failed.
+            Mock Get-FileHash { Microsoft.PowerShell.Utility\Get-FileHash @PesterBoundParameters }
+            Mock Get-FileHash { throw 'lost access' } -ParameterFilter {
+                $LiteralPath -like '*\PowerShell\profile.ps1' -and -not (Get-Item -LiteralPath $LiteralPath).IsReadOnly
+            }
+            "$(Invoke-Setup @{} 1)" | Should -Match 'Could not restore read-only attribute'
+            @(Get-ChildItem $live -Filter '*.partial').Count | Should -Be 0
+        } finally { $handle.Dispose() }
+    }
+    It 'finishes an interrupted installation before applying <_> without sources' -ForEach 'Undo','Uninstall' {
+        $mode = @{$_=$true}
+        Set-Pair $live A
+        $dir = New-Stage
+        Remove-Item $pkg
+        $null = Invoke-Setup $mode
+        Assert-Pair $live A
+        Assert-Pair $dir A
+        "$dir\incoming" | Should -Not -Exist
+    }
+    It 'requires both sources before creating any directories' {
+        Remove-Item "$package\profile-completion.ps1"
+        Assert-Stopped @{} | Should -Match 'Missing source'
+        $live | Should -Not -Exist
     }
 }
