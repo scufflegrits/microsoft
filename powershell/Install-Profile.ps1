@@ -476,7 +476,8 @@ function Invoke-ProfileSetup {
                 if ($pending) { Write-Step 'reconciliation' "would $description" $pending.Path }
                 if ($plan) {
                     foreach ($step in $plan.Actions) {
-                        Write-Step $step.File.Item "would $($step.Action)" $step.File.Path
+                        $action = if ($step.Action -eq 'already restored') { $step.Action } else { "would $($step.Action)" }
+                        Write-Step $step.File.Item $action $step.File.Path
                     }
                     Write-Step 'history' "would $operation" $backupDir
                     return
@@ -609,16 +610,25 @@ function Invoke-ProfileSetup {
 }
 
 # Serialize installer runs for this Documents folder, including backup selection.
+# Global\ covers every logon session: SSH and the desktop are different ones.
 $hash = [Security.Cryptography.SHA256]::Create()
 try {
     $identity = [IO.Path]::GetFullPath($target).ToUpperInvariant()
-    $mutexName = 'InstallProfile-' + [BitConverter]::ToString($hash.ComputeHash([Text.Encoding]::UTF8.GetBytes($identity)))
+    $mutexName = 'Global\InstallProfile-' + [BitConverter]::ToString($hash.ComputeHash([Text.Encoding]::UTF8.GetBytes($identity)))
 }
 finally { $hash.Dispose() }
-$mutex = [Threading.Mutex]::new($false, $mutexName)
+$mutex = $null
+$locked = $false
 try {
-    try { $locked = $mutex.WaitOne(0) }
+    try {
+        $mutex = [Threading.Mutex]::new($false, $mutexName)
+        $locked = $mutex.WaitOne(0)
+    }
+    # The previous installer was killed. The lock is ours; its work is settled below.
     catch [Threading.AbandonedMutexException] { $locked = $true }
+    catch [UnauthorizedAccessException] {
+        throw 'Could not get the installer lock: access was denied. Another installer may be running with different permissions, for example elevated. Nothing was changed.'
+    }
     if (-not $locked) { throw 'Another profile installation or uninstall is running.' }
     if ($PSCmdlet.ParameterSetName -ne 'Install' -and -not ($Undo -or $Uninstall)) {
         throw 'Specify -Undo or -Uninstall to recover files.'
@@ -634,5 +644,5 @@ try {
 }
 finally {
     if ($locked) { $mutex.ReleaseMutex() }
-    $mutex.Dispose()
+    if ($mutex) { $mutex.Dispose() }
 }

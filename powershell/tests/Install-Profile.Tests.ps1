@@ -366,6 +366,100 @@ Describe 'Backup history' {
         $null = & $Installer -DocumentsPath $docs -Undo
         $LASTEXITCODE | Should -Be 0
     }
+    Context 'Installer lock' {
+        BeforeEach {
+            # Computed here on purpose, so the name can't change unnoticed.
+            # Global\ makes it one lock for SSH, desktop, and other sessions.
+            function Get-LockName($Documents) {
+                $path = [IO.Path]::GetFullPath("$Documents\PowerShell\profile.ps1").ToUpperInvariant()
+                $hash = [Security.Cryptography.SHA256]::HashData([Text.Encoding]::UTF8.GetBytes($path))
+                'Global\InstallProfile-' + [BitConverter]::ToString($hash)
+            }
+            # Always a new process: a mutex can be taken twice by one thread.
+            function Invoke-Apart($Documents, [string[]]$Mode) {
+                $arguments = @(if ($Mode) { $Mode } else { '-Source', $pkg, '-SkipCompletionCache' })
+                $text = & $Exe -NoProfile -NonInteractive -ExecutionPolicy Bypass -File $Installer -DocumentsPath $Documents @arguments 2>&1 | Out-String -Width 400
+                @{ Code = $LASTEXITCODE; Text = $text }
+            }
+            $name = Get-LockName $docs
+        }
+        It 'T39 T45 refuses a second installer for this folder only, and works after release' {
+            Set-Pair $live A
+            $mutex = [Threading.Mutex]::new($true, $name)
+            try {
+                $before = Get-State $docs
+                foreach ($mode in $null, '-Undo', '-Uninstall') {
+                    $run = Invoke-Apart $docs $mode
+                    $run.Code | Should -Be 1 -Because $run.Text
+                    $run.Text | Should -Match 'Another profile installation'
+                    $run.Text | Should -Not -Match 'denied'
+                }
+                Get-State $docs | Should -BeExactly $before
+                $other = New-Docs
+                (Invoke-Apart $other).Code | Should -Be 0
+                Assert-Pair "$other\PowerShell" B
+            } finally { $mutex.ReleaseMutex(); $mutex.Dispose() }
+            (Invoke-Apart $docs).Code | Should -Be 0
+            Assert-Pair $live B
+        }
+        It 'T39 explains a lock it may not open, and works afterwards' {
+            $rule = [Security.AccessControl.MutexAccessRule]::new([Security.Principal.SecurityIdentifier]::new('WD'), 'Synchronize, Modify', 'Deny')
+            $security = [Security.AccessControl.MutexSecurity]::new()
+            $security.AddAccessRule($rule)
+            $created = $false
+            $mutex = [Threading.MutexAcl]::Create($false, $name, [ref]$created, $security)
+            try {
+                $run = Invoke-Apart $docs
+                $run.Code | Should -Be 1 -Because $run.Text
+                $run.Text | Should -Match 'access was denied'
+                $run.Text | Should -Match 'different permissions'
+                @(Get-ChildItem $docs -Force).Count | Should -Be 0
+            } finally { $mutex.Dispose() }
+            (Invoke-Apart $docs).Code | Should -Be 0
+        }
+        It 'T44 takes over a lock whose owner was killed, and finishes its work' {
+            Set-Pair $live A
+            $null = New-Stage
+            $signal = Join-Path $TestDrive ([guid]::NewGuid().ToString('n'))
+            $body = "`$m = [Threading.Mutex]::new(`$true, '$name'); [IO.File]::WriteAllText('$signal', 'held'); Start-Sleep 60"
+            $owner = Start-Process $Exe -PassThru -WindowStyle Hidden -ArgumentList '-NoProfile', '-Command', $body
+            $watcher = $null
+            try {
+                $until = [datetime]::Now.AddSeconds(20)
+                while (-not (Test-Path $signal) -and [datetime]::Now -lt $until) { Start-Sleep -Milliseconds 50 }
+                $signal | Should -Exist
+                # An open handle keeps the abandoned lock in existence.
+                $watcher = [Threading.Mutex]::OpenExisting($name)
+                (Invoke-Apart $docs).Code | Should -Be 1
+                $owner.Kill()
+                $owner.WaitForExit()
+                $run = Invoke-Apart $docs
+                $run.Code | Should -Be 0 -Because $run.Text
+                Assert-Pair $live B
+                @(Get-ChildItem $historyDir -Recurse -Filter install.json).Count | Should -Be 1
+                (Invoke-Apart $docs '-Undo').Code | Should -Be 0
+                Assert-Pair $live A
+            } finally {
+                if (-not $owner.HasExited) { $owner.Kill() }
+                if ($watcher) { $watcher.Dispose() }
+            }
+        }
+    }
+    It 'T38 previews an unchanged file as already restored with <Mode> (<Prior>)' -ForEach @(
+        @{ Mode = 'Undo'; Prior = 'profile before'; Action = 'would restore' }
+        @{ Mode = 'Uninstall'; Prior = 'profile before'; Action = 'would restore' }
+        @{ Mode = 'Undo'; Prior = 'no profile before'; Action = 'would remove' }
+    ) {
+        # The completion script already matches, so only the profile changes.
+        Copy-Item "$package\profile-completion.ps1" (New-Item -ItemType Directory $live)
+        if ($Prior -eq 'profile before') { Set-Content "$live\profile.ps1" '# mine' }
+        $null = Invoke-Setup
+        $before = Get-State $docs
+        $steps = Invoke-Setup @{$Mode=$true; WhatIf=$true}
+        ($steps | Where-Object Item -eq 'completion script').Action | Should -Be 'already restored'
+        ($steps | Where-Object Item -eq 'profile').Action | Should -Be $Action
+        Get-State $docs | Should -BeExactly $before
+    }
     It 'T15 sorts numeric prefixes, ignores manual directories and reuses a discarded number' {
         Add-Update A
         Rename-Item (Get-Folder 1) '9999_x'

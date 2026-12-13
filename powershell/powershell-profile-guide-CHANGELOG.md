@@ -21,6 +21,11 @@ are collected in [References](#references).
   home folder `~#` turned into the `~>` arrow.
 - **A command that continues on the next line shows `> `**, like bash, instead
   of `>>`, which those fonts also join. A `profile.d` snippet can change it.
+- **Two installers can no longer change the same folder from different
+  sessions**, such as SSH and the desktop. The second one stops and changes
+  nothing.
+- `-Undo -WhatIf` and `-Uninstall -WhatIf` say "already restored" for a file
+  that needs no change, instead of "would already restored".
 
 ## r2.0.1 — 2026-12-12
 

@@ -331,6 +331,9 @@ file somewhere safe and retry. A missing file can be restored. A file already
 at the requested contents needs no further write. Recovery verifies the file
 bytes and presence. It cannot guarantee restoration of every file attribute.
 
+Only one installer at a time can change a Documents folder, even from another
+session such as SSH. A second one stops and changes nothing.
+
 If an update fails, the installer attempts to put the original files back.
 If interrupted, run the same command again. The installer can discard an
 unused backup or finish the interrupted installation from its saved copies.
