@@ -1876,8 +1876,8 @@ when there is room, and in the tab's hover.
 "workbench.editor.limit.enabled": true,          // cap open tabs; the least recently used tab closes
 "workbench.editor.limit.value": 12,
 "window.autoDetectColorScheme": true,            // follow the OS light/dark setting...
-"workbench.preferredDarkColorTheme": "Default Dark Modern",
-"workbench.preferredLightColorTheme": "Default Light Modern",
+"workbench.preferredDarkColorTheme": "Dark Modern",    // names as of VS Code 1.150; formerly
+"workbench.preferredLightColorTheme": "Light Modern",  // "Default Dark/Light Modern"
 "terminal.integrated.suggest.enabled": true,     // completion suggestions in the terminal (commands, paths, flags)
 "editor.unicodeHighlight.allowedCharacters": {   // characters you use on purpose: don't flag them (§4)
     "—": true,
