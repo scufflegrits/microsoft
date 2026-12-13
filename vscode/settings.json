@@ -13,6 +13,7 @@
 // symlinking it from your dotfiles repo (§14):
 //
 //   Linux:   ln -sf ~/dotfiles/vscode/settings.json ~/.config/Code/User/settings.json
+//   macOS:   ln -sf ~/dotfiles/vscode/settings.json ~/Library/Application\ Support/Code/User/settings.json
 //   Windows: New-Item -ItemType SymbolicLink -Path "$env:APPDATA\Code\User\settings.json" `
 //                     -Target "$HOME\dotfiles\vscode\settings.json" -Force
 //
@@ -203,8 +204,11 @@
     "window.title": "${remoteName}${separator}${rootName}${separator}${activeEditorShort}${dirty}",
     "window.restoreWindows": "all",
     "window.autoDetectColorScheme": true,            // §18: follow the OS light/dark setting
-    "workbench.preferredDarkColorTheme": "Default Dark Modern",
-    "workbench.preferredLightColorTheme": "Default Light Modern",
+    // Theme names as of VS Code 1.150: formerly "Default Dark Modern" and
+    // "Default Light Modern", which 1.150 flags as invalid. Left unset, 1.150
+    // uses its new defaults, "Dark 2026" and "Light 2026".
+    "workbench.preferredDarkColorTheme": "Dark Modern",
+    "workbench.preferredLightColorTheme": "Light Modern",
 
     // ───────────────────────── Git & diff (§10) ─────────────────────────
     "git.autofetch": false,                          // noisy with many remote windows
@@ -227,10 +231,7 @@
     "update.mode": "manual",                         // nothing updates mid change window
     "update.showReleaseNotes": true,
     "extensions.autoUpdate": "off",                  // review extension updates deliberately
-    "extensions.autoCheckUpdates": true,             // ...but still be told about them
-    // Middle ground instead of "off": auto-update after a 72-hour hold
-    // "extensions.autoUpdateDelay": 72,
-    "chat.disableAIFeatures": true,                  // remove if you use Copilot/chat
+    "extensions.autoCheckUpdates": true, // remove if you use Copilot/chat
     "security.workspace.trust.enabled": true,        // (default) keep it
     "security.workspace.trust.untrustedFiles": "prompt",
 
