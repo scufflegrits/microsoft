@@ -18,6 +18,7 @@ Topics: PowerShell profile, Install-Profile.ps1, aliases, functions, grep, git s
 
 ## Contents
 
+- [Help](#help)
 - [Install](#install)
 - [Files and search](#files-and-search)
 - [System](#system)
@@ -29,6 +30,31 @@ Topics: PowerShell profile, Install-Profile.ps1, aliases, functions, grep, git s
 - [Keys (PSReadLine)](#keys-psreadline)
 - [Profile housekeeping](#profile-housekeeping)
 - [Quick fixes](#quick-fixes)
+
+______________________________________________________________________
+
+## Help
+
+After installing the profile, open a new interactive tab.
+
+| Type | Result |
+| -- | -- |
+| `h` or `aliashelp` | Menu, profile commands and settings |
+| `filehelp` or `h file` | Folders, files and search |
+| `syshelp` or `h sys` | Processes, environment and system |
+| `nethelp` or `h net` | Network and history |
+| `githelp` or `h git` | Git shortcuts |
+| `termhelp` or `h term` | Keys, Tab completion and prompt |
+| `h grep`, `h 'git switch'`, `h '-r'` | Find literal text anywhere in the topics or Profile section |
+| `h '$Profile'` | Find profile variables and settings |
+| `h \| grep git` | Filter just the menu |
+| `$lines = h -Plain`, `h git -Plain > git.txt` | Capture text without terminal colors |
+
+If the right border wraps at 80 columns, use `(h | grep git).Line`.
+
+Use `history -Count 5` for the last five commands. To restore the old
+`h` shortcut, put `Set-Alias h Get-History` in `profile.d\90-local.ps1`.
+Use `aliashelp` to reach the menu afterward.
 
 ______________________________________________________________________
 
@@ -109,7 +135,7 @@ ______________________________________________________________________
 | `flushdns` | `resolvectl flush-caches` | Needs an elevated session |
 | `hist TEXT` | `history \| grep` | Searches the saved history from **every** session. The last 30 matches |
 | `hist` | `history 30` | The last 30 saved lines |
-| `h` / `r N` | `history` / `!N` | Built in: this session's history, and run entry N again |
+| `history` / `r N` | `history` / `!N` | Built in: this session's history, and run entry N again |
 | ` command` (leading space) | `HISTCONTROL=ignorespace` | Not saved to the history file. In 7, Up-arrow still finds it until the tab closes |
 
 ______________________________________________________________________
@@ -239,12 +265,17 @@ ______________________________________________________________________
 | Task | Command |
 | -- | -- |
 | Edit the profile | `Edit-Profile` (uses `$env:EDITOR`, including options such as `code --wait`) |
+| Refresh cached completions | `Update-ProfileCompletion`, then open a new tab |
+| Choose completion generators | Edit `$ProfileCompletionTools` in a local snippet |
+| Disable automatic listings | `$ProfileCdList = $false` |
+| Shorten the prompt path | `$ProfilePromptPathDepth = 3` (0 shows the whole path) |
+| Set help width | `$ProfileHelpWidth = 60` (0 detects the window) |
 | Reload after editing | `. $PROFILE.CurrentUserAllHosts` (a new tab is cleaner) |
 | See which file loaded | `$ProfileSource` |
 | How long it took | `$ProfileLoadMs` |
 | Which revision is installed | `$ProfileVersion` (compare with the guide's `Version`) |
 | Update to the repository's copy | `.\Install-Profile.ps1` (says `up to date` if nothing changed) |
-| Run the tests | `.\tests\Invoke-Tests.ps1`, in `pwsh` and in `powershell` (needs Pester 5+) |
+| Run the tests | `.\tests\Invoke-Tests.ps1`, in `pwsh` 7.6 or later (needs Pester 5+) |
 | Start without any profile | `pwsh -NoProfile` / `powershell -NoProfile` |
 | Machine-only settings | Copy `profile.d\90-local.ps1.example` to `90-local.ps1` and edit it; every `profile.d\*.ps1` loads in name order |
 | All four profile paths | `$PROFILE \| Select-Object *Host* \| Format-List` |

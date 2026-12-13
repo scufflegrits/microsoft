@@ -9,7 +9,7 @@ param()
 
 BeforeDiscovery {
     $script:FunctionNames = @(
-        'll', '..', '...', 'mkcd', 'touch', 'Edit-Profile',
+        'Show-ProfileHelp', 'll', '..', '...', 'mkcd', 'touch', 'Edit-Profile',
         'grep', 'ff', 'lt', 'head', 'tail', 'wc', 'du', 'open',
         'df', 'uptime', 'pgrep', 'pkill', 'env', 'path', 'export', 'admin',
         'ports', 'ipa', 'tn', 'flushdns', 'hist',
@@ -1093,5 +1093,282 @@ Set-ExecutionPolicy -Scope Process -ExecutionPolicy POLICY -Force -ErrorAction S
             $global:ProfileCompletionTools = $previousTools
             $env:PROFILE_COMPLETION_CACHE = $previousCache
         }
+    }
+}
+
+Describe 'Built-in profile help' -Tag ProfileHelp {
+    BeforeAll {
+        $topics = 'file','sys','net','git','term'
+        $helpAliases = @('h','aliashelp') + @($topics | ForEach-Object { "${_}help" })
+        # PowerShell reports '&' as InvocationName for indirect calls.
+        $calls = @{file={FileHelp -Plain}; sys={SysHelp -Plain}; net={NetHelp -Plain}; git={GitHelp -Plain}; term={TermHelp -Plain}}
+        $ProfileHelpWidth = 80
+        $source = Get-Content -Raw -LiteralPath $ProfilePath
+        $trees = foreach ($file in 'profile.ps1','profile-completion.ps1') {
+            [Management.Automation.Language.Parser]::ParseFile((Join-Path $Root $file), [ref]$null, [ref]$null)
+        }
+        $functionAst = $trees[0].Find({param($n) $n -is [Management.Automation.Language.FunctionDefinitionAst] -and $n.Name -eq 'Show-ProfileHelp'}, $true)
+        function Get-HelpAssignment($Name) {
+            $functionAst.Body.Find({param($n)
+                $n -is [Management.Automation.Language.AssignmentStatementAst] -and $n.Left.Extent.Text -eq ('$' + $Name)
+            }, $true).Right
+        }
+        $rows = if ($functionAst) {
+            (Get-HelpAssignment helpData).Expression.Value | ConvertFrom-Csv -Delimiter '|'
+        }
+        $commands = @($rows | Where-Object Kind -eq Command | ForEach-Object { $_.Names -split ',' })
+        function Test-HelpReady {
+            (Get-Alias h).Definition | Should -Be Show-ProfileHelp
+        }
+        function Get-HelpFixture {
+            $dir = New-Item -ItemType Directory -Path (Join-Path $TestDrive ([guid]::NewGuid().ToString()))
+            Copy-Item -LiteralPath $ProfilePath, (Join-Path $Root 'profile-completion.ps1') -Destination $dir
+            $dir.FullName
+        }
+    }
+    It 'H1 covers the public inventory of both scripts' {
+        $internal = 'prompt','Get-PromptGitBranch','Show-ProfileLocation','Enter-Location',
+            'Get-ProfileCompletionLine','Invoke-ProfileCompletionCommand','Get-WslDistribution',
+            'Get-ProfileCompletionCache','Register-ProfileCachedCompletion'
+        $inventory = foreach ($tree in $trees) {
+            foreach ($node in $tree.FindAll({param($n)
+                $n -is [Management.Automation.Language.FunctionDefinitionAst] -or
+                    ($n -is [Management.Automation.Language.CommandAst] -and $n.GetCommandName() -eq 'Set-Alias')
+            }, $true)) {
+                $parent = $node.Parent
+                while ($parent -and $parent -isnot [Management.Automation.Language.FunctionDefinitionAst]) { $parent = $parent.Parent }
+                if ($parent) { continue }
+                if ($node -is [Management.Automation.Language.FunctionDefinitionAst]) { $node.Name }
+                else {
+                    $parts = $node.CommandElements.Extent.Text
+                    $index = [array]::IndexOf($parts, '-Name')
+                    if ($index -lt 0) { $index = 0 }
+                    $parts[$index + 1]
+                }
+            }
+        }
+        foreach ($name in $inventory) {
+            if ($name -notin ($internal + $helpAliases + 'Show-ProfileHelp')) { $commands | Should -Contain $name }
+        }
+        $commands | Should -Contain mkcd
+        $commands | Should -Contain mcd
+    }
+    It 'H2 resolves every command by type and every alias by target' {
+        $commands.Count | Should -BeGreaterThan 0
+        $targets = @{np='notepad.exe'; which='Get-Command'; mcd='mkcd'; cd='Enter-Location'; history='Get-History'; r='Invoke-History'}
+        $builtins = @($rows | Where-Object Kind -eq Builtin | ForEach-Object Names)
+        $builtins | Should -Contain history
+        $builtins | Should -Contain r
+        foreach ($name in ($commands + $builtins)) {
+            $cmd = Get-Command -Name $name -ErrorAction Stop
+            if ($targets.ContainsKey($name)) {
+                $cmd.CommandType | Should -Be Alias
+                $cmd.Definition | Should -Be $targets[$name]
+            }
+            else {
+                $cmd.CommandType | Should -Be Function
+                $cmd.ScriptBlock.File | Should -BeIn @($ProfilePath, (Join-Path $Root 'profile-completion.ps1'))
+            }
+        }
+    }
+    It 'H3 routes menu and topic names' {
+        Test-HelpReady
+        $menu = h -Plain
+        $menu[1] | Should -Match 'POWERSHELL PROFILE HELP'
+        aliashelp -Plain | Should -Be $menu
+        Show-ProfileHelp -Plain | Should -Be $menu
+        h '' -Plain | Should -Be $menu
+        foreach ($topic in $topics) {
+            $name = $topic + 'help'
+            $screen = & $calls[$topic]
+            $screen[0] | Should -Not -Be $menu[0]
+            h $topic -Plain | Should -Be $screen
+            h $name -Plain | Should -Be $screen
+        }
+    }
+    It 'H4 promotes exact groups and keeps each matching row once' {
+        Test-HelpReady
+        $hits = (h grep -Plain) -join "\n"
+        $hits | Should -Match 'Search.*grep PATTERN.*Examples.*grep -r TODO'
+        h 'git switch' -Plain | Out-String | Should -Match 'git switch'
+        h nosuchthing -Plain | Should -Be 'No help for "nosuchthing". Type h for the topics.'
+        $dir = Get-HelpFixture
+        $fixture = @'
+file|First|Example||before|needle
+file|Later|Example||middle|needle
+file|Later|Command|needle|needle|needle
+file|Later|Example||after|needle
+'@
+        $file = Join-Path $dir profile.ps1
+        $source.Replace('Topic|Section|Kind|Names|Usage|Description', "Topic|Section|Kind|Names|Usage|Description`n$fixture") | Set-Content $file
+        $out = Invoke-Child "Import-Module PSReadLine; . '$file'; `$ProfileHelpWidth=80; h needle -Plain"
+        ($out -join ' ') | Should -Match 'Later.*needle.*needle.*middle.*after.*First.*before'
+        @($out -match 'Later|First').Count | Should -Be 2
+        @($out -match 'needle').Count | Should -Be 4
+    }
+    It 'H5 fits every label and description into intact 80-column boxes' {
+        Test-HelpReady
+        foreach ($row in $rows) {
+            if ($row.Usage.Length -gt 26 -or $row.Description.Length -gt 49) { throw "Overflow in $($row.Usage)" }
+        }
+        foreach ($query in (@('') + $topics + @('grep','..','$Profile','ssh'))) {
+            $screen = h $query -Plain
+            foreach ($line in $screen) { if ($line -and $line.Length -ne 80) { throw "Bad width: $line" } }
+            $section = if ($query) { $query } else { 'menu' }
+            foreach ($row in $rows | Where-Object Topic -eq $section) {
+                if (-not ($screen -join ' ').Contains($row.Usage.PadRight(27) + $row.Description)) {
+                    throw "Missing row $($row.Usage)"
+                }
+            }
+        }
+    }
+    It 'H6 sends plain strings downstream and filters actual rows' {
+        Test-HelpReady
+        foreach ($query in '','net','grep') {
+            h $query | ForEach-Object { if ($_ -isnot [string] -or $_.Contains([char]27)) { throw 'Invalid pipeline text' } }
+        }
+        (h | grep git).Line | Out-String | Should -Match 'githelp\s+Git shortcuts'
+        (nethelp | grep ssh).Line | Out-String | Should -Match 'Get-SshConfigHost\s+'
+        (h | grep ProfileHelpWidth).Line | Out-String | Should -Match '\$ProfileHelpWidth\s+Help width'
+        h | grep nosuchthing | Should -BeNullOrEmpty
+        h | Set-Content "$TestDrive/help.txt"
+        Get-Content "$TestDrive/help.txt" | Should -Be (h -Plain)
+    }
+    It 'H7 wraps every screen without losing or reordering words' {
+        Test-HelpReady
+        $ProfileHelpWidth = 60
+        foreach ($topic in (@('menu') + $topics)) {
+            $screen = if ($topic -eq 'menu') { h -Plain } else { h $topic -Plain }
+            $text = ($screen -join ' ') -replace '\s+', ' '
+            $text | Should -Not -Match '[\u2500-\u257f]'
+            $start = 0
+            foreach ($row in $rows | Where-Object Topic -eq $topic) {
+                $start = $text.IndexOf("$($row.Usage) $($row.Description)", $start)
+                if ($start -lt 0) { throw "Missing or misplaced $($row.Usage)" }
+                $start++
+            }
+        }
+    }
+    It 'H8 preserves ASCII, history and a snippet override across reloads' {
+        $source | Should -Not -Match '[^\x00-\x7f]'
+        Test-HelpReady
+        (Get-Alias history).Definition | Should -Be Get-History
+        (Get-Alias r).Definition | Should -Be Invoke-History
+        $dir = Get-HelpFixture
+        $null = New-Item -ItemType Directory "$dir/profile.d"
+        Set-Content "$dir/profile.d/90-local.ps1" 'Set-Alias h Get-History; $ProfileHelpWidth = 81'
+        Invoke-Child @"
+Import-Module PSReadLine
+foreach (`$i in 1,2) {
+    . '$dir/profile.ps1'
+    (Get-Alias h).Definition
+    `$ProfileHelpWidth
+    [bool]((aliashelp -Plain) -match 'POWERSHELL PROFILE HELP')
+}
+"@ | Should -Be @('Get-History','81','True','Get-History','81','True')
+    }
+    It 'H9 leaves help absent without PSReadLine' {
+        Invoke-Child @"
+. '$ProfilePath'
+(Get-Alias h).Definition
+Get-Command aliashelp,filehelp,syshelp,nethelp,githelp,termhelp,Show-ProfileHelp -ErrorAction SilentlyContinue
+Get-Variable ProfileHelpWidth -ErrorAction SilentlyContinue
+"@ | Should -Be 'Get-History'
+    }
+    It 'H10 maps all seven aliases regardless of case' {
+        Test-HelpReady
+        (Get-Command Show-ProfileHelp).CommandType | Should -Be Function
+        foreach ($name in $helpAliases) {
+            (Get-Alias $name).Definition | Should -Be Show-ProfileHelp
+        }
+        AliasHelp -Plain | Should -Be (H -Plain)
+        h GitHelp -Plain | Should -Be (GiThElP -Plain)
+        h GIT -Plain | Should -Be (githelp -Plain)
+    }
+    It 'H11 matches punctuation literally and prioritizes the parent command' {
+        Test-HelpReady
+        (h .. -Plain)[1] | Should -Match '\s\.\.\s'
+        foreach ($q in '$Profile','..','[','[1]','*') {
+            $screen = h $q -Plain
+            $expected = @($rows | Where-Object {
+                ($_.Topic -ne 'menu' -or $_.Section -eq 'Profile') -and
+                    ("$($_.Names) $($_.Usage) $($_.Description)").Contains($q)
+            })
+            if (!$expected) { $screen | Should -Be "No help for `"$q`". Type h for the topics." }
+            else {
+                @($screen -match '^\u2502').Count | Should -Be $expected.Count
+                foreach ($row in $expected) { ($screen -join ' ').Contains($row.Usage.PadRight(27) + $row.Description) | Should -BeTrue }
+            }
+        }
+    }
+    It 'H12 preserves plain output in captures and escapes controls' {
+        Test-HelpReady
+        foreach ($call in {h -Plain},{githelp -Plain},{h grep -Plain}) {
+            $lines = & $call
+            ($lines -join '') | Should -Not -Match '\x1b'
+            & $call > "$TestDrive/plain.txt"
+            Get-Content "$TestDrive/plain.txt" | Should -Be $lines
+            & $call | ForEach-Object { $_ } | Should -Be $lines
+        }
+        $message = h "none`e[31m`r`n" -Plain
+        $message | Should -Not -Match '[\x00-\x1f\x7f-\x9f]'
+        $message | Should -Match '\\u001B.*\\u000D\\u000A'
+    }
+    It 'H13 clamps widths, bypasses the reader and falls back safely' {
+        Test-HelpReady
+        $resolve = (Get-HelpAssignment resolveHelpWidth).Expression.ScriptBlock.GetScriptBlock()
+        $counter = @{Calls=0}
+        $reader = { $counter.Calls++; 51 }
+        foreach ($w in 1,19,20,21,40,60,79,80,81,120) {
+            $ProfileHelpWidth = $w
+            $limit = [Math]::Max(20,[Math]::Min(80,$w))
+            & $resolve $w $reader | Should -Be ([Math]::Max(20,$w))
+            $lines = h -Plain
+            ($lines[0] -match '^\u2554') | Should -Be ($w -ge 80)
+            $long = h ('z' * 200) -Plain
+            ($long -join '' -replace ' ','') | Should -Be ('Nohelpfor"' + ('z'*200) + '".Typehforthetopics.')
+            foreach ($line in ($lines + $long)) { if ($line.Length -gt $limit) { throw "Overflow at $w" } }
+        }
+        $counter.Calls | Should -Be 0
+        foreach ($bad in 0,-1,20.5,'wide',2147483648) { & $resolve $bad $reader | Should -Be 51 }
+        foreach ($w in 1,19,20,79,80,120) { & $resolve 0 { $w } | Should -Be ([Math]::Max(20,$w)) }
+        foreach ($bad in $null,0,-1,'wide') { & $resolve 0 { $bad } | Should -Be 60 }
+        & $resolve 0 { throw 'no console' } | Should -Be 60
+    }
+    It 'H14 binds a single query only on menu entry points' {
+        Test-HelpReady
+        foreach ($call in {h -Count 5},{h -r},{h -o},{h git switch},{githelp grep},{githelp ''},{githelp -Query ''},{githelp -Query grep}) {
+            $call | Should -Throw
+        }
+        h 5 -Plain | Should -Be (h '5' -Plain)
+        h '-r' -Plain | Should -Be (h -Query '-r' -Plain)
+        h -Plain git | Should -Be (githelp -Plain)
+        h -p | Should -Be (h -Plain)
+    }
+    It 'H15 searches maintenance, settings, keys, prompt and all completion families' {
+        Test-HelpReady
+        foreach ($q in 'Edit-Profile','Update-ProfileCompletion','$ProfileVersion','$ProfileLoadMs','$ProfileSource',
+            '$ProfileCdList','$ProfilePromptPathDepth','$ProfileCompletionTools','$ProfileHelpWidth','Ctrl+R','user@HOST') {
+            ((h $q -Plain) -join ' ').Contains($q) | Should -BeTrue
+            ((h $q -Plain) -join ' ') | Should -Not -Match 'No help for'
+        }
+        foreach ($q in ('ssh scp sftp tn Test-NetConnection Enter-PSSession New-PSSession Invoke-Command git gsw gpu gpl gb gd glog pkill pgrep wsl pip pip3 winget dotnet gh kubectl helm docker starship uv rustup' -split ' ')) {
+            $screen = if ($q -eq 'git') { termhelp -Plain } else { h $q -Plain }
+            ($screen -join ' ') | Should -Match ('Tab completion.*?\b' + $q + '\b')
+        }
+    }
+    It 'H16 reloads silently without leaking helpers or state' {
+        Test-HelpReady
+        Invoke-Child @"
+Import-Module PSReadLine
+. '$ProfilePath'
+`$first = h -Plain
+`$names = @(Get-ChildItem Function:,Variable:,Alias: | ForEach-Object Name)
+. '$ProfilePath'
+`$again = h -Plain
+(`$first -join '') -ceq (`$again -join '')
+Get-ChildItem Function:,Variable:,Alias: | Where-Object { `$_.Name -notin (`$names + 'names' + 'again') } | ForEach-Object Name
+(Get-Alias h).Definition
+"@ | Should -Be @('True','Show-ProfileHelp')
     }
 }

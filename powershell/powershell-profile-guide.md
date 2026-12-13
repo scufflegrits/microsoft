@@ -566,6 +566,70 @@ Set-Alias -Name mcd -Value mkcd
 | Network and history (2.7) | `ports`, `ipa`, `tn`, `flushdns`, `hist` |
 | Git (2.8) | `gs`, `ga`, `gd`, `gb`, `gsw`, `glog`, `gpl`, `gpu` |
 
+### Built-in profile help
+
+Type `h` at an interactive prompt. `aliashelp` and `Show-ProfileHelp` open the
+same menu. Try `h file` for files and search, `h sys` for system commands,
+`h net` for networking and history, `h git` for Git or `h term` for keys,
+completion and the prompt. You can also type `filehelp`, `syshelp`,
+`nethelp`, `githelp` or `termhelp` directly. Names ignore case.
+
+`h githelp` opens the Git topic. Other queries search the topics and the
+menu's Profile section for literal text, ignoring case. Exact command
+matches come first. For example, `h ..` puts the parent folder command
+ahead of filenames ending in dots. Each matching row appears once.
+
+```powershell
+h grep                  # search commands and examples
+h 'git switch'          # one quoted phrase
+h '$Profile'            # keep the dollar sign literal
+h '-r'                  # search for a flag
+h | grep git            # filter the menu only
+nethelp | grep ssh      # filter one topic
+$lines = h -Plain       # capture without terminal colors
+h git -Plain > git.txt
+```
+
+Use one query. `h git switch` has an extra argument. `githelp grep`
+and even `githelp ''` are errors because topic shortcuts take no query.
+An unquoted `-r` is an unknown parameter, `-o` is ambiguous and `-p` means
+`-Plain`. For a variable, use `Show-ProfileHelp -Query $topic`. PowerShell
+reports `&` as the invocation name for indirect calls like `& $name`,
+so the function cannot identify a topic alias that way.
+
+Pipelines receive plain strings. In an 80-column window the default display
+of a `grep` match can wrap the right border. Use `(h | grep git).Line`
+or `(nethelp | grep ssh).Line` to display the matched strings directly.
+
+Include `-Plain` when assigning or
+redirecting output because those calls can look like direct display.
+At 80 columns or more the boxes are 80 columns wide. Narrower windows
+get wrapped text with a minimum layout width of 20. The fallback is 60
+if the host cannot supply a width. Set `$ProfileHelpWidth = 60` in
+`profile.d\90-local.ps1` to fix the width. Zero or an invalid setting
+restores automatic detection.
+
+**History shortcut.** In interactive sessions `h 5` searches for 5 and
+`h -Count 5` errors. Use `history 5` to see entry 5, `history -Count 5`
+for the last five entries and `r N` to run entry N again. To keep `h` for
+history, put `Set-Alias h Get-History` in `profile.d\90-local.ps1`.
+`aliashelp` still works. Without PSReadLine the profile leaves `h` alone.
+
+**Maintaining the table.** `Show-ProfileHelp` reads its pipe-delimited
+table only when called. Add one line in the appropriate section. For
+example, the two names for creating a folder share this row.
+
+```text
+file|Folders|Command|mkcd,mcd|mkcd / mcd DIR|Create a folder and enter it
+```
+
+The fields are topic, section, kind, command names, usage and description.
+Double-quote fields containing a pipe. Allow 26 columns for usage and 49
+for the description. Keep examples and optional completion tools separate
+from commands. Add new functions to the test inventory and check alias
+targets. Classify internal helpers explicitly. Cached suggestions require
+installed tools and a refresh as described in §10.
+
 ### Choosing names that don't clash
 
 PowerShell decides which command a name runs in this order: **alias, then
@@ -584,7 +648,8 @@ aliases that matter here, checked on the reference VM:
 | `gcm` | `Get-Command` | ReadOnly |
 | `gsv` | `Get-Service` | ReadOnly |
 | `gcb` | `Get-Clipboard` | None |
-| `h`, `r` | `Get-History`, `Invoke-History` | None |
+| `h` | `Get-History` before the interactive profile redirects it to help | None |
+| `history`, `r` | `Get-History`, `Invoke-History` | None |
 | `sudo` | `C:\WINDOWS\system32\sudo.exe` (Windows 11 24H2 Sudo for Windows) | Application |
 
 Before adding a name, check it with `Get-Command <name>` in
@@ -644,7 +709,7 @@ folders, and changes to it. A new folder is empty, so it lists nothing.
   (through UAC). It's separate from `sudo`, which runs one command elevated
   if Sudo for Windows is enabled in Settings.
 - **`hist`** searches the saved history file, so it finds commands from
-  every past session using the same history file. `Get-History` (`h`) only sees the
+  every past session using the same history file. `Get-History` (`history`) only sees the
   current session.
 
 Built-in aliases that surprise people coming from bash:
@@ -1163,6 +1228,7 @@ that run it, and green boxes are the checks, each with what it covers.
 | File | What it checks |
 | -- | -- |
 | `tests\Profile.Tests.ps1` | Parse checks; prompt path abbreviation and depth, the space before `>` or `#`, the continuation prompt, the ending given to PSReadLine, virtual environment, Git branch (repository, worktree, detached HEAD), duration, running jobs, exit code, and the Windows Terminal folder report; `$ProfileVersion` equals the guide's `Version` and the changelog's top entry; the Part 1/Part 2 split in a fresh `-NoProfile` process; PSReadLine options and the history handler; every function name resolves and clashes with no built-in alias; each command's behavior in a scratch folder and git repository; `cd`, `..`, and `...` listing only when typed at the prompt, in a child process; `rm` with `-rf`, `-fr`, `-r -f`, `-r -fo`, `-WhatIf`, pipeline input, and plain `Remove-Item` behavior without flags, in a child process; every completer through `TabExpansion2`; `Update-ProfileCompletion` and the stand-in, for each installed tool; one refused attempt per session for an unsigned cached script under `AllSigned` |
+| `tests\Profile.Tests.ps1` H1–H16 | Help inventory in both scripts, alias targets, topic routing, literal search, width and wrapping, plain capture, pipelines, history overrides, interactive startup and reloads |
 | `tests\Install-Profile.Tests.ps1` | `-WhatIf` changes nothing; install, re-run (idempotent), numbered backups, `-Undo` and `-Uninstall`, interrupted writes and recovery, the lock against a second installer, links and cloud files, Mark of the Web removal, minimum version enforcement, building the completion cache, rollback after a completion-only update, rollback after a failed update and a retry, and preservation of working completions after a failed refresh |
 | `tests\Invoke-Tests.ps1` | Runs both with Pester, then PSScriptAnalyzer over the scripts. The exit code is the number of failures plus findings, capped at 255. A Pester run that returns no result counts as a failure. `-ReportPath` also writes a JUnit XML report |
 | `tests\ReparseFixture.cs` | Makes the cloud files and unknown link types for the installer tests |

@@ -593,6 +593,251 @@ function prompt {
     $cwd + ' ' + $end
 }
 
+# --- Interactive help ------------------------------------------------------
+$global:ProfileHelpWidth = 0
+function Show-ProfileHelp {
+    [CmdletBinding(PositionalBinding = $false)]
+    param(
+        [Parameter(Position = 0)]
+        [string]$Query,
+        [switch]$Plain
+    )
+
+    # Parse only on demand. Quote fields containing a pipe. Names are the
+    # actual commands, independent of usage syntax and illustrative examples.
+    $helpData = @'
+Topic|Section|Kind|Names|Usage|Description
+menu|Topics|Link|file|filehelp|Files and search: ll, mkcd, grep, ff, du
+menu|Topics|Link|sys|syshelp|System: df, uptime, pgrep, export, admin
+menu|Topics|Link|net|nethelp|Network and history: ports, ipa, tn, hist
+menu|Topics|Link|git|githelp|Git shortcuts: gs, ga, gd, gsw, glog
+menu|Topics|Link|term|termhelp|Keys, Tab completion, and the prompt
+menu|Profile|Command|Edit-Profile|Edit-Profile|Open the profile in your editor
+menu|Profile|Command|Update-ProfileCompletion|Update-ProfileCompletion|Cache Tab completion for gh, uv, kubectl, ...
+menu|Profile|Variable||$ProfileVersion|Installed revision
+menu|Profile|Variable||$ProfileLoadMs|How long the profile took to load
+menu|Profile|Variable||$ProfileSource|The file that was loaded
+menu|Profile|Variable||$ProfileCdList|List files automatically after changing folders
+menu|Profile|Variable||$ProfilePromptPathDepth|Number of path components shown in the prompt
+menu|Profile|Variable||$ProfileCompletionTools|Tools whose Tab completion is cached
+menu|Profile|Variable||$ProfileHelpWidth|Help width in columns; 0 uses the window width
+menu|Usage|Usage||h|Show this menu (also aliashelp)
+menu|Usage|Usage||h TOPIC|Open a topic
+menu|Usage|Usage||h WORD|Search all topics and profile settings
+menu|Usage|Usage||h -Plain|Omit colors, including when saving to a file
+menu|Examples|Example||h git|Open Git shortcuts
+menu|Examples|Example||h grep|Find entries containing grep
+menu|Examples|Example||h '$Profile'|Find profile variables
+menu|Examples|Example||"h | grep git"|Filter this menu
+menu|Examples|Example||"nethelp | grep ssh"|Filter network help for SSH
+file|Folders|Command|ll|ll|List everything, including hidden files
+file|Folders|Command|cd|cd DIR|Change folder and list it at the prompt
+file|Folders|Command|..|..|Go up one folder and list it
+file|Folders|Command|...|...|Go up two folders and list the result
+file|Folders|Command|mkcd,mcd|mkcd / mcd DIR|Create a folder and enter it
+file|Folders|Command|open|"open [PATH|URL]"|Open a path or URL, defaulting to this folder
+file|Files|Command|touch|touch FILE...|Create files or update modification times
+file|Files|Command|rm|rm [-r] [-f] PATH...|Remove files or folders, -r recurses
+file|Files|Note||Nonempty folders|Plain rm asks before removing their contents
+file|Files|Command|head|head [-n N] FILE|First N lines of a file or pipeline (10)
+file|Files|Command|tail|tail [-n N] [-f] FILE|Last N lines (10), -f follows a file
+file|Files|Command|wc|wc FILE...|Count lines, words and characters
+file|Files|Command|np|np FILE|Edit in Notepad
+file|Files|Command|lt|lt|List by modification time, newest first
+file|Files|Command|du|du [DIR]|List sizes in MB, largest first
+file|Search|Command|grep|grep PATTERN FILE...|Regex search in files or piped text
+file|Search|Note||grep -r / -s / -v|Recurse / match case / invert the match
+file|Search|Note||Letter case|grep ignores case unless you add -s
+file|Search|Command|ff|ff NAME [DIR]|Find files recursively by part of a name
+file|Search|Command|which|which NAME|Show how PowerShell resolves a command
+file|Examples|Example||grep -r TODO .|Search this tree for TODO
+file|Examples|Example||"Get-Service | grep sql"|Filter formatted service listings
+file|Examples|Example||tail -f app.log|Follow a growing log
+sys|System|Command|df|df|Show free and used space on volumes
+sys|System|Command|uptime|uptime|Show boot time and time since boot
+sys|System|Command|admin|admin|Request an elevated terminal here
+sys|Processes|Command|pgrep|pgrep NAME|List processes by part of a name
+sys|Processes|Command|pkill|pkill NAME|Stop by name or wildcard, asking each time
+sys|Environment|Command|env|env|List environment variables by name
+sys|Environment|Command|path|path|Print PATH entries on separate lines
+sys|Environment|Command|export|export NAME=value|Set a variable in this process environment
+net|Network|Command|ports|ports|List listening TCP ports and owning processes
+net|Network|Command|ipa|ipa|List preferred IP addresses and prefixes
+net|Network|Command|tn|tn HOST [PORT]|Test TCP using SSH config or default port 22
+net|Network|Command|flushdns|flushdns|Clear the DNS cache as administrator
+net|Network|Command|Get-SshConfigHost|Get-SshConfigHost|Read SSH host aliases and connection details
+net|History|Command|hist|hist [TEXT]|Last 30 saved lines or hits across sessions
+net|History|Builtin|history|history|Show session history (-Count 5 for last five)
+net|History|Builtin|r|r N|Run session history entry N again
+net|Examples|Example||tn 10.0.0.5 443|Test TCP port 443
+net|Examples|Example||hist ssh|Find saved commands containing ssh
+git|Status|Command|gs|gs|git status -sb
+git|Status|Command|gd|gd|git diff
+git|Status|Command|glog|glog|Last 20 commits as a decorated one-line graph
+git|Changes and branches|Command|ga|ga|git add
+git|Changes and branches|Command|gb|gb|git branch
+git|Changes and branches|Command|gsw|gsw|git switch
+git|Changes and branches|Command|gpl|gpl|git pull
+git|Changes and branches|Command|gpu|gpu|git push
+git|Changes and branches|Note||gl, gp, gc|PowerShell aliases, not Git shortcuts
+git|Examples|Example||gsw -c feature/x|Create and switch to a branch
+git|Examples|Example||gd --staged|Show staged changes
+term|Keys|Key||Prefix then Up / Down|Recall lines starting with that prefix
+term|Keys|Key||Ctrl+R / Ctrl+S|Search history backward / forward
+term|Keys|Key||Tab|Open the menu and cycle through completions
+term|Keys|Key||Right / End|Accept a history suggestion
+term|Keys|Key||Ctrl+A / Ctrl+E|Move to start / end of line
+term|Keys|Key||Ctrl+K / Ctrl+U|Delete to end / start of line
+term|Keys|Key||Ctrl+W / Alt+D|Delete previous / next word
+term|Keys|Key||Alt+B / Alt+F|Move back / forward one word
+term|Keys|Key||Ctrl+Y|Paste the last deleted text
+term|Keys|Key||Ctrl+L|Clear the screen
+term|Keys|Key||Ctrl+D|Exit on an empty line
+term|Keys|Key||Ctrl+Alt+?|List key bindings
+term|Tab completion|Completion||ssh, scp, sftp|Host aliases from SSH config
+term|Tab completion|Completion||tn, Test-NetConnection|SSH aliases for -ComputerName
+term|Tab completion|Completion||Enter-PSSession|SSH aliases for -HostName
+term|Tab completion|Completion||New-PSSession|SSH aliases for -HostName
+term|Tab completion|Completion||Invoke-Command|SSH aliases for -HostName
+term|Tab completion|Completion||git switch, gsw|Complete local Git branches
+term|Tab completion|Completion||gpu, gpl, gb, gd, glog|Git completions depend on the subcommand
+term|Tab completion|Completion||pkill, pgrep|Running process names
+term|Tab completion|Completion||wsl|Installed WSL distributions
+term|Tab completion|Completion||pip, pip3|Python package manager completions
+term|Tab completion|Completion||winget, dotnet|Use the installed tool for suggestions
+term|Tab completion|Completion||gh, kubectl, helm, docker|Requires an installed tool and cached script
+term|Tab completion|Completion||starship, uv, rustup|Requires an installed tool and cached script
+term|Tab completion|Note||Update-ProfileCompletion|Refresh configured tools, then reopen the shell
+term|Prompt|Prompt||Red user@HOST|Previous command failed
+term|Prompt|Prompt||(.venv)|Active Python virtual environment
+term|Prompt|Prompt||(main)|Current Git branch
+term|Prompt|Prompt||12s|Duration for commands taking at least 2 seconds
+term|Prompt|Prompt||1 job|Running background job count
+term|Prompt|Prompt||[1]|Exit code after a failure
+term|Prompt|Prompt||#|Elevated session
+'@
+    $rows = $helpData | ConvertFrom-Csv -Delimiter '|'
+    $topics = @{}
+    foreach ($link in $rows) {
+        if ($link.Kind -eq 'Link') {
+            $topics[$link.Usage] = $link.Names
+            $topics[$link.Names] = $link.Names
+        }
+    }
+    $invoked = $MyInvocation.InvocationName
+    if ($topics.ContainsKey($invoked)) {
+        if ($PSBoundParameters.ContainsKey('Query')) { throw "$invoked accepts -Plain only. Use h WORD to search." }
+        $Query = $invoked
+    }
+    $topic = if (!$Query) { 'menu' } else { $topics[$Query] }
+
+    $resolveHelpWidth = {
+        param($Setting, $ReadWidth)
+        $columns = 0
+        if ("$Setting" -match '^[0-9]+$' -and [int]::TryParse("$Setting", [ref]$columns) -and $columns -gt 0) {
+            return [Math]::Max(20, $columns)
+        }
+        try {
+            $value = & $ReadWidth
+            if ("$value" -match '^[0-9]+$' -and [int]::TryParse("$value", [ref]$columns) -and $columns -gt 0) {
+                return [Math]::Max(20, $columns)
+            }
+        }
+        catch { return 60 }
+        return 60
+    }
+    $width = [Math]::Min(80, (& $resolveHelpWidth $ProfileHelpWidth { $Host.UI.RawUI.WindowSize.Width }))
+    $wrap = {
+        param([string]$Text, [string]$Indent = '')
+        $room = $width - $Indent.Length
+        while ($Text.Length -gt $room) {
+            $cut = $Text.LastIndexOf(' ', $room)
+            if ($cut -le 0) { $cut = $room }
+            $Indent + $Text.Substring(0, $cut)
+            $Text = $Text.Substring($cut).TrimStart()
+        }
+        $Indent + $Text
+    }
+
+    # Retain declaration order, moving exact names and their groups first.
+    $groups = [ordered]@{}
+    foreach ($row in $rows) {
+        $exact = $false
+        if ($topic) {
+            if ($row.Topic -ne $topic) { continue }
+        }
+        else {
+            if ($row.Topic -eq 'menu' -and $row.Section -ne 'Profile') { continue }
+            $found = $false
+            foreach ($field in $row.Names, $row.Usage, $row.Description) {
+                if ($field.Contains($Query, [StringComparison]::OrdinalIgnoreCase)) { $found = $true; break }
+            }
+            if (!$found) { continue }
+            $exact = $Query -in ($row.Names -split ',')
+        }
+        $heading = if ($topic -or $row.Topic -eq 'menu') { $row.Section } else { "$($row.Topic)help / $($row.Section)" }
+        if (!$groups.Contains($heading)) { $groups[$heading] = @{ Exact = @(); Other = @() } }
+        if ($exact) { $groups[$heading].Exact += $row }
+        else { $groups[$heading].Other += $row }
+    }
+    if (!$groups.psbase.Count) {
+        $safe = $Query -creplace '[\x00-\x1f\x7f-\x9f]', { '\u{0:X4}' -f [int][char]$_.Value }
+        & $wrap "No help for `"$safe`". Type h for the topics."
+        return
+    }
+
+    $accent = $reset = ''
+    if (!$Plain -and $MyInvocation.PipelinePosition -eq $MyInvocation.PipelineLength -and
+        $Host.UI.SupportsVirtualTerminal -and $PSStyle.OutputRendering -ne 'PlainText') {
+        $accent = $PSStyle.Foreground.Cyan
+        $reset = $PSStyle.Reset
+    }
+    $wide = $width -eq 80
+    $bar = [char]0x2502
+    $rule = [string][char]0x2500
+    if ($topic -eq 'menu') {
+        $title = 'POWERSHELL PROFILE HELP'
+        if ($wide) {
+            $accent + [char]0x2554 + ([string][char]0x2550 * 78) + [char]0x2557 + $reset
+            $accent + [char]0x2551 + $title.PadLeft(50).PadRight(78) + [char]0x2551 + $reset
+            $accent + [char]0x255A + ([string][char]0x2550 * 78) + [char]0x255D + $reset
+        }
+        else { & $wrap $title }
+        ''
+    }
+    $first = $true
+    foreach ($promoted in $true, $false) {
+        foreach ($heading in $groups.psbase.Keys) {
+            $group = $groups[$heading]
+            if ([bool]$group.Exact.Count -ne $promoted) { continue }
+            if (!$first) { '' }
+            $first = $false
+            if ($wide) {
+                $accent + [char]0x250C + $rule + " $heading " + ($rule * (75 - $heading.Length)) + [char]0x2510 + $reset
+            }
+            else { foreach ($line in (& $wrap $heading)) { $accent + $line + $reset } }
+            foreach ($row in ($group.Exact + $group.Other)) {
+                if ($wide) { "$bar {0,-26} {1,-49} $bar" -f $row.Usage, $row.Description }
+                elseif ($row.Usage.Length + 2 + $row.Description.Length -le $width) {
+                    "$($row.Usage)  $($row.Description)"
+                }
+                else {
+                    & $wrap $row.Usage
+                    & $wrap $row.Description '  '
+                }
+            }
+            if ($wide) { $accent + [char]0x2514 + ($rule * 78) + [char]0x2518 + $reset }
+        }
+    }
+}
+Set-Alias -Name h -Value Show-ProfileHelp
+Set-Alias -Name aliashelp -Value Show-ProfileHelp
+Set-Alias -Name filehelp -Value Show-ProfileHelp
+Set-Alias -Name syshelp -Value Show-ProfileHelp
+Set-Alias -Name nethelp -Value Show-ProfileHelp
+Set-Alias -Name githelp -Value Show-ProfileHelp
+Set-Alias -Name termhelp -Value Show-ProfileHelp
+
 # --- 2.12 profile.d snippets (like ~/.bashrc.d/*.sh) ---------------------------
 # Every *.ps1 beside this file in profile.d\ is dot-sourced in name order.
 # Put machine-specific or private settings there (for example 90-local.ps1)

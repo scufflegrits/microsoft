@@ -11,6 +11,13 @@ collected in [References](#references).
 
 ## Unreleased
 
+- **Interactive `h` now opens profile help.** Try `h git`, `h grep` or
+  `h -Plain`. Use `$ProfileHelpWidth` to override automatic layout.
+  `h 5` searches for 5 and `h -Count 5` gives a parameter error.
+  Use `history -Count 5` for the last five commands or `history 5` for
+  entry 5. To keep the old shortcut, add `Set-Alias h Get-History` to
+  `profile.d\90-local.ps1` and use `aliashelp` for the menu.
+
 - PowerShell 7.6 or later is required. `profile-r2.0.1` is the last release
   for 7.4 and 7.5.
 - The prompt always has a space before `>` or `#`, and a continued command

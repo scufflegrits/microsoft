@@ -13,6 +13,13 @@ are collected in [References](#references).
 
 ## Unreleased
 
+- **Interactive `h` now opens profile help.** Try `h git`, `h grep` or
+  `h -Plain`. Use `$ProfileHelpWidth` to override automatic layout.
+  `h 5` searches for 5 and `h -Count 5` gives a parameter error.
+  Use `history -Count 5` for the last five commands or `history 5` for
+  entry 5. To keep the old shortcut, add `Set-Alias h Get-History` to
+  `profile.d\90-local.ps1` and use `aliashelp` for the menu.
+
 - **PowerShell 7.6 or later is required.** Microsoft's support for 7.4 and 7.5
   ended on 2026-11-10. On those versions, update PowerShell first; the
   installer refuses to run and changes nothing. If you update the profile

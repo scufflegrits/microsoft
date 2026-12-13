@@ -4,6 +4,11 @@ PowerShell references for Windows 11 sysadmins: a scripting-concepts guide,
 and a profile (the Windows `.bashrc`/`.profile`) with its guide and quick
 reference.
 
+After installation, type `h` at an interactive PowerShell prompt to see
+the [profile shortcuts](powershell-profile-cheat-sheet.md#help). Try
+`h git` for Git commands or `h grep` to search the help. Use `history`
+for this session's commands.
+
 ## Files
 
 | File | What it is |
