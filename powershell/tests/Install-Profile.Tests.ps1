@@ -322,6 +322,33 @@ Describe 'Backup history' {
         ($steps | ForEach-Object { $_.Item }) | Should -Contain 'completion script'
         Get-State $docs | Should -BeExactly $before
     }
+    It 'T41 an undo killed just after its receipt was retired is complete, and only that one' {
+        Set-Pair $live A
+        Add-Update B
+        Add-Update C
+        # What is on disk at that moment: files restored, receipt renamed.
+        Set-Pair $live B
+        Move-Item "$(Get-Folder 2)\install.json" "$(Get-Folder 2)\undone.json"
+        $steps = Invoke-Setup @{Undo=$true; WhatIf=$true}
+        ($steps | Where-Object Item -eq 'profile').Action | Should -Be 'would restore'
+        Assert-Pair $live B
+        "$(Get-Folder 1)\install.json" | Should -Exist
+        $null = Invoke-Setup @{Undo=$true}
+        Assert-Pair $live A
+        "$(Get-Folder 1)\undone.json" | Should -Exist
+    }
+    It 'T42 an uninstall killed just after its cutoff was published changes nothing when repeated' {
+        Set-Pair $live A
+        Add-Update B
+        Add-Update C
+        Set-Pair $live A
+        [IO.File]::WriteAllText("$(Get-Folder 2)\uninstalled", '')
+        $before = Get-State $docs
+        (Invoke-Setup @{Uninstall=$true}).Action | Should -Contain 'nothing to restore'
+        (Invoke-Setup @{Undo=$true}).Action | Should -Contain 'nothing to undo'
+        Get-State $docs | Should -BeExactly $before
+        @(Get-ChildItem $historyDir -Recurse -Filter install.json).Count | Should -Be 2
+    }
     It 'T35 previews <Mode> truthfully when only an unused folder remains (<Files>)' -ForEach @(
         @{ Mode = 'Undo'; Files = 'no profile'; Text = 'nothing to undo' }
         @{ Mode = 'Uninstall'; Files = 'own profile'; Text = 'nothing to restore' }
