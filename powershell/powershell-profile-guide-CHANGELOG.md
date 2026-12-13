@@ -11,7 +11,7 @@ Changes to `powershell-profile-guide.md`, `profile.ps1`, `Install-Profile.ps1`,
 Each entry says what changed, the evidence, and what was not verified. Sources
 are collected in [References](#references).
 
-## Unreleased
+## r2.1.0 — 2026-12-12
 
 - **Interactive `h` now opens profile help.** Try `h git`, `h grep` or
   `h -Plain`. Use `$ProfileHelpWidth` to override automatic layout.
@@ -44,6 +44,30 @@ are collected in [References](#references).
   temporary files. It could write through them or delete them before.
 - `-Undo -WhatIf` and `-Uninstall -WhatIf` say "already restored" for a file
   that needs no change, instead of "would already restored".
+
+### Verified
+
+- The release candidate passed all 245 tests on Windows 11 with PowerShell
+  7.7.1. On PowerShell 7.6.10, CI passed 242 and skipped three because
+  the runner lacked a WSL distribution, Starship and uv. PSScriptAnalyzer
+  reported no findings in either run.
+- Checked help at 60, 80 and 120 columns and inspected the borders in
+  Windows Terminal with JetBrains Mono. At 80 columns, use
+  `(h | grep git).Line` to keep the right border on the same line.
+
+- The final installer stress run covered 151 forced interruptions and
+  20 five-process races with no failures. Cross-session checks covered
+  both SSH and desktop lock holders.
+- Tested Windows Cloud Files placeholders in a disposable sync root.
+  Recovery worked with locally available files. The installer stopped
+  safely when required files were online-only.
+
+### Not verified
+
+- A signed-in OneDrive account, on-demand downloads, redirected Documents
+  and synchronization during writes were outside the test setup.
+- The prompt checks covered PSReadLine redraws and a local continuation
+  override. The JetBrains Mono screenshot did not capture a continued line.
 
 ## r2.0.1 — 2026-12-12
 

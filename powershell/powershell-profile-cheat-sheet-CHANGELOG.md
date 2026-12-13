@@ -9,7 +9,7 @@ Companion: powershell-profile-cheat-sheet
 Changes to `powershell-profile-cheat-sheet.md`, newest first. Sources are
 collected in [References](#references).
 
-## Unreleased
+## r2.1.0 — 2026-12-12
 
 - **Interactive `h` now opens profile help.** Try `h git`, `h grep` or
   `h -Plain`. Use `$ProfileHelpWidth` to override automatic layout.
@@ -22,6 +22,23 @@ collected in [References](#references).
   for 7.4 and 7.5.
 - The prompt always has a space before `>` or `#`, and a continued command
   shows `> ` instead of `>>`. An elevated prompt keeps its `#` while you type.
+
+### Verified
+
+- The release candidate passed all 245 tests on Windows 11 with PowerShell
+  7.7.1. On PowerShell 7.6.10, CI passed 242 and skipped three because
+  the runner lacked a WSL distribution, Starship and uv. PSScriptAnalyzer
+  reported no findings in either run.
+- Checked help at 60, 80 and 120 columns and inspected the borders in
+  Windows Terminal with JetBrains Mono. At 80 columns, use
+  `(h | grep git).Line` to keep the right border on the same line.
+
+### Not verified
+
+- A signed-in OneDrive account, on-demand downloads, redirected Documents
+  and synchronization during writes were outside the test setup.
+- The prompt checks covered PSReadLine redraws and a local continuation
+  override. The JetBrains Mono screenshot did not capture a continued line.
 
 ## r2.0.0 — 2026-12-12
 
