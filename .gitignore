@@ -21,6 +21,7 @@
 !/powershell/tests/*.ps1
 !/powershell/tests/*.psd1
 !/powershell/tests/*.sh
+!/powershell/tests/*.cs
 /terminal/*
 !/terminal/*.md
 !/terminal/settings.json
