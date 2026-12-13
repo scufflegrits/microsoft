@@ -445,7 +445,8 @@ Describe 'Backup history' {
             catch { Set-ItResult -Skipped -Because "cloud files aren't available: $($_.Exception.GetBaseException().Message)"; return }
             try {
                 foreach ($entry in @(Get-Item $live) + @(Get-ChildItem $live -Recurse -Force)) { [ReparseFixture]::ConvertToCloudFile($entry.FullName) }
-                (Get-Item "$stage\incoming").Attributes.HasFlag([IO.FileAttributes]::ReparsePoint) | Should -BeTrue
+                # A failed conversion throws. Windows 11 showed these files as reparse
+                # points; the Windows Server runner hid that. Both must work.
                 $mode = if ($_ -eq 'install') { @{} } else { @{$_=$true} }
                 $text = Invoke-Setup $mode
                 "$text" | Should -Not -Match 'Cleanup|Unexpected'
