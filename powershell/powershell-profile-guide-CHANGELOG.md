@@ -24,6 +24,11 @@ are collected in [References](#references).
 - **Two installers can no longer change the same folder from different
   sessions**, such as SSH and the desktop. The second one stops and changes
   nothing.
+- **An interrupted install can be finished or undone after OneDrive has synced
+  its files.** The installer took such cloud files for links and refused to
+  run.
+- The installer refuses unknown kinds of links in its backup folder and
+  temporary files. It could write through them or delete them before.
 - `-Undo -WhatIf` and `-Uninstall -WhatIf` say "already restored" for a file
   that needs no change, instead of "would already restored".
 

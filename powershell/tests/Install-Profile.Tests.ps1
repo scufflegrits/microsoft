@@ -393,6 +393,69 @@ Describe 'Backup history' {
         $null = & $Installer -DocumentsPath $docs -Undo
         $LASTEXITCODE | Should -Be 0
     }
+    Context 'Links and cloud files' {
+        BeforeAll { Add-Type -Path (Join-Path $PSScriptRoot 'ReparseFixture.cs') }
+        BeforeEach {
+            # One installed update, and an interrupted one with one file written.
+            Set-Pair $live A
+            Add-Update X
+            Set-Pair $package B
+            $stage = New-Stage 2
+            $place = @{
+                'the history folder' = $historyDir
+                'a numbered folder' = $stage
+                'incoming' = "$stage\incoming"
+                'the live profile' = "$live\profile.ps1"
+                'a saved copy' = "$stage\profile.ps1"
+                'a temporary file' = "$live\profile.ps1.$(Split-Path -Leaf $stage).install.partial"
+            }
+        }
+        It 'T40 refuses a link at <_> and leaves its target alone' -ForEach 'the history folder', 'a numbered folder', 'incoming', 'the live profile', 'a saved copy', 'a temporary file' {
+            $path = $place[$_]
+            $outside = New-Docs
+            if (-not (Test-Path $path)) { Set-Content $path 'sentinel' }
+            $kind = if (Test-Path $path -PathType Container) { 'Junction' } else { 'SymbolicLink' }
+            Move-Item -LiteralPath $path -Destination "$outside\moved"
+            $null = New-Item -ItemType $kind -Path $path -Target "$outside\moved"
+            try {
+                $before = Get-State $outside
+                $inside = Get-ChildItem $docs -Recurse -Force -Name
+                foreach ($mode in @{}, @{Undo=$true}, @{Uninstall=$true}) { $null = Invoke-Setup $mode 1 }
+                Get-State $outside | Should -BeExactly $before
+                Get-ChildItem $docs -Recurse -Force -Name | Should -Be $inside
+                (Get-Item -LiteralPath $path -Force).LinkType | Should -Be $kind
+            } finally { if ($kind -eq 'Junction') { [IO.Directory]::Delete($path) } else { [IO.File]::Delete($path) } }
+        }
+        It 'T46 refuses an unknown reparse point at <_> and keeps it' -ForEach 'the history folder', 'a numbered folder', 'incoming', 'the live profile', 'a saved copy', 'a temporary file' {
+            $path = $place[$_]
+            if (-not (Test-Path $path)) { Set-Content $path 'sentinel' }
+            $folder = Test-Path $path -PathType Container
+            $before = Get-State $docs
+            [ReparseFixture]::SetUnknown($path, $folder)
+            try {
+                $entry = Get-Item -LiteralPath $path -Force
+                $entry.Attributes.HasFlag([IO.FileAttributes]::ReparsePoint) | Should -BeTrue
+                $entry.LinkType | Should -BeNullOrEmpty
+                foreach ($mode in @{}, @{Undo=$true}, @{Uninstall=$true}) { $null = Invoke-Setup $mode 1 }
+            } finally { [ReparseFixture]::ClearUnknown($path, $folder) }
+            Get-State $docs | Should -BeExactly $before
+        }
+        It 'T48 finishes an interrupted install whose files became cloud files (<_>)' -ForEach 'install', 'Undo', 'Uninstall' {
+            try { [ReparseFixture]::RegisterCloudFolder($docs) }
+            catch { Set-ItResult -Skipped -Because "cloud files aren't available: $($_.Exception.GetBaseException().Message)"; return }
+            try {
+                foreach ($entry in @(Get-Item $live) + @(Get-ChildItem $live -Recurse -Force)) { [ReparseFixture]::ConvertToCloudFile($entry.FullName) }
+                (Get-Item "$stage\incoming").Attributes.HasFlag([IO.FileAttributes]::ReparsePoint) | Should -BeTrue
+                $mode = if ($_ -eq 'install') { @{} } else { @{$_=$true} }
+                $text = Invoke-Setup $mode
+                "$text" | Should -Not -Match 'Cleanup|Unexpected'
+                Assert-Pair $live $(switch ($_) { install { 'B' } Undo { 'X' } Uninstall { 'A' } })
+                "$stage\incoming" | Should -Not -Exist
+                $null = Invoke-Setup @{Uninstall=$true}
+                Assert-Pair $live A
+            } finally { [ReparseFixture]::UnregisterCloudFolder($docs) }
+        }
+    }
     Context 'Installer lock' {
         BeforeEach {
             # Computed here on purpose, so the name can't change unnoticed.

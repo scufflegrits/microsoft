@@ -69,12 +69,26 @@ function Get-ProfileFileVersion {
     if ($m) { $m.Matches[0].Groups[1].Value } else { 'unversioned' }
 }
 
+# Junctions, symbolic links, and unknown reparse points could lead a read,
+# write, or delete somewhere else. Cloud files, such as OneDrive's, are reparse
+# points too, but only lead to their own contents. PowerShell shows them like
+# an unknown type, so ask fsutil for the number (0x9000?01A is a cloud file).
+function Assert-NotLink($Entry) {
+    if (-not ($Entry.Attributes -band [IO.FileAttributes]::ReparsePoint)) { return }
+    if (-not $Entry.LinkTarget) {
+        $tool = Join-Path ([Environment]::SystemDirectory) 'fsutil.exe'
+        $answer = @(& $tool reparsepoint query $Entry.FullName 2>$null)
+        if ($answer.Count -and $answer[0] -match '0x9000[0-9a-f]01a\s*$') { return }
+    }
+    throw "Unexpected link: $($Entry.FullName)"
+}
+
 # A staged copy can inherit ReadOnly from the source. Delete only validated
 # installer-owned files, keeping the original attribute if deletion fails.
 function Remove-OwnedFile($Path) {
     $entry = [IO.FileInfo]::new($Path)
     if (-not $entry.Exists) { return }
-    if ($entry.LinkTarget) { throw "Unexpected link: $Path" }
+    Assert-NotLink $entry
     $readOnly = $entry.IsReadOnly
     if ($readOnly) { $entry.IsReadOnly = $false }
     try { $entry.Delete() }
@@ -87,7 +101,8 @@ function Remove-OwnedFile($Path) {
 function Get-Digest($Path) {
     if (-not (Test-Path -LiteralPath $Path)) { return '' }
     $entry = Get-Item -LiteralPath $Path -Force
-    if ($entry.PSIsContainer -or $entry.LinkType) { throw "Expected a regular file at $Path" }
+    if ($entry.PSIsContainer) { throw "Expected a regular file at $Path" }
+    Assert-NotLink $entry
     (Get-FileHash -LiteralPath $Path -Algorithm SHA256).Hash
 }
 
@@ -189,12 +204,13 @@ function Assert-Layout($Folder, [switch]$Published) {
     $allowed = $files.Leaf + @('staging.json','staging.json.partial','ready','ready.partial','install.json.partial')
     if ($Published) { $allowed += 'install.json','undone.json','uninstalled','uninstalled.partial' }
     foreach ($entry in Get-ChildItem -LiteralPath $Folder.Path -Force) {
-        if ($entry.Attributes -band [IO.FileAttributes]::ReparsePoint) { throw "Unexpected link: $($entry.FullName)" }
+        Assert-NotLink $entry
         if ($entry.PSIsContainer -and $entry.Name -eq 'incoming') {
             foreach ($child in Get-ChildItem -LiteralPath $entry.FullName -Force) {
-                if ($child.PSIsContainer -or $child.LinkType -or $child.Name -notin $files.Leaf) {
+                if ($child.PSIsContainer -or $child.Name -notin $files.Leaf) {
                     throw "Unexpected entry: $($child.FullName)"
                 }
+                Assert-NotLink $child
             }
         } elseif ($entry.PSIsContainer -or $entry.Name -notin $allowed) {
             throw "Unexpected entry: $($entry.FullName)"
@@ -245,10 +261,10 @@ function Complete-Installation($Folder) {
 function Get-HistoryIndex {
     $folders = @()
     if (Test-Path -LiteralPath $backupDir) {
-        if ((Get-Item -LiteralPath $backupDir -Force).LinkType) { throw "Unexpected link: $backupDir" }
+        Assert-NotLink (Get-Item -LiteralPath $backupDir -Force)
         $folders = @(foreach ($dir in Get-ChildItem -LiteralPath $backupDir -Force -Directory) {
             if ($dir.Name -notmatch '^(\d+)_') { continue }
-            if ($dir.LinkType) { throw "Unexpected link: $($dir.FullName)" }
+            Assert-NotLink $dir
             [pscustomobject]@{ Path=$dir.FullName; Name=$dir.Name; Number=[long]$Matches[1]; Rows=$null }
         })
     }

@@ -340,6 +340,14 @@ unused backup or finish the interrupted installation from its saved copies.
 If it finds an unexpected edit or damaged recovery data, it stops and names
 the affected path. Preserve the files and the backup folder for inspection.
 
+If OneDrive syncs your Documents folder, the installer works with files that
+are on the PC. If it needs one that is online-only and can't be read, it stops
+before changing anything: in File Explorer, choose **Always keep on this
+device** for the `PowerShell` folder and run it again. This was tested with
+files made through the Windows feature that OneDrive uses, not with OneDrive
+itself. The installer refuses junctions, symbolic links and other links among
+the files it manages.
+
 With `-Confirm`, settling an interrupted install and applying another update
 are separate decisions. Declining the second leaves the first completed.
 Even if the source checkout has moved, the interrupted step can finish.
@@ -1155,8 +1163,9 @@ that run it, and green boxes are the checks, each with what it covers.
 | File | What it checks |
 | -- | -- |
 | `tests\Profile.Tests.ps1` | Parse checks; prompt path abbreviation and depth, the space before `>` or `#`, the continuation prompt, the ending given to PSReadLine, virtual environment, Git branch (repository, worktree, detached HEAD), duration, running jobs, exit code, and the Windows Terminal folder report; `$ProfileVersion` equals the guide's `Version` and the changelog's top entry; the Part 1/Part 2 split in a fresh `-NoProfile` process; PSReadLine options and the history handler; every function name resolves and clashes with no built-in alias; each command's behavior in a scratch folder and git repository; `cd`, `..`, and `...` listing only when typed at the prompt, in a child process; `rm` with `-rf`, `-fr`, `-r -f`, `-r -fo`, `-WhatIf`, pipeline input, and plain `Remove-Item` behavior without flags, in a child process; every completer through `TabExpansion2`; `Update-ProfileCompletion` and the stand-in, for each installed tool; one refused attempt per session for an unsigned cached script under `AllSigned` |
-| `tests\Install-Profile.Tests.ps1` | `-WhatIf` changes nothing; install, re-run (idempotent), numbered backups, `-Undo` and `-Uninstall`, interrupted writes and recovery, the lock against a second installer, Mark of the Web removal, minimum version enforcement, building the completion cache, rollback after a completion-only update, rollback after a failed update and a retry, and preservation of working completions after a failed refresh |
+| `tests\Install-Profile.Tests.ps1` | `-WhatIf` changes nothing; install, re-run (idempotent), numbered backups, `-Undo` and `-Uninstall`, interrupted writes and recovery, the lock against a second installer, links and cloud files, Mark of the Web removal, minimum version enforcement, building the completion cache, rollback after a completion-only update, rollback after a failed update and a retry, and preservation of working completions after a failed refresh |
 | `tests\Invoke-Tests.ps1` | Runs both with Pester, then PSScriptAnalyzer over the scripts. The exit code is the number of failures plus findings, capped at 255. A Pester run that returns no result counts as a failure. `-ReportPath` also writes a JUnit XML report |
+| `tests\ReparseFixture.cs` | Makes the cloud files and unknown link types for the installer tests |
 | `tests\Stress-Installer.ps1` | Run by hand after changing the installer; takes about 15 minutes. Kills installers at each step and at random moments, and starts five at once, in a temporary folder. After each kill it checks that a rerun finishes the work and that an uninstall brings back the original files |
 | `tests\PSScriptAnalyzerSettings.psd1` | The analyzer rules that are excluded, each with its reason |
 | `tests\run-on-vm.sh` | From Linux: copies this folder to a Windows machine over SSH, runs `Invoke-Tests.ps1` in PowerShell 7, cleans up |
