@@ -139,7 +139,7 @@ ______________________________________________________________________
 ## Prompt
 
 ```text
-(.venv) user@HOST ~\src\app (main) 12s 1 job [1]>
+(.venv) user@HOST ~\src\app (main) 12s 1 job [1] >
 ```
 
 Each part after the path appears only when it applies
@@ -154,7 +154,7 @@ Each part after the path appears only when it applies
 | `1 job` | Background jobs are running |
 | `[1]` | A native program failed with that exit code |
 | `#` instead of `>` | The session is elevated (`$ProfileIsAdmin`) |
-| `~ >` | A space keeps ligature fonts from drawing `~>` as an arrow |
+| `> ` at the start of a line | The command above isn't finished; `Ctrl+C` cancels it |
 
 | Task | Command |
 | -- | -- |
@@ -260,7 +260,7 @@ ______________________________________________________________________
 | `... is not digitally signed` | `Unblock-File $PROFILE.CurrentUserAllHosts` |
 | A command is missing over SSH or in a script | Part 2 only loads in interactive sessions. Use `ssh -t`, or check with `$ProfileLoadMs` |
 | `gl` lists the current folder | It's the built-in `Get-Location`. Use `glog` |
-| Prompt isn't `user@HOST ~\path>` | A prompt tool set up in `Microsoft.PowerShell_profile.ps1` replaced the profile's; remove its line and open a new tab |
+| Prompt isn't `user@HOST ~\path >` | A prompt tool set up in `Microsoft.PowerShell_profile.ps1` replaced the profile's; remove its line and open a new tab |
 | Duplicate tab opens in the home folder | The tab runs an older profile or another prompt; check `$ProfileVersion`, then open a new tab |
 | `ssh <Tab>` or `gh <Tab>` offers files | No hosts in `~/.ssh/config`; or run `Update-ProfileCompletion` for gh and friends (no help under `AllSigned`, which refuses the unsigned cached scripts) |
 | `Install-Profile.ps1 ... is not digitally signed` | The folder came from a ZIP: `Get-ChildItem -Recurse \| Unblock-File` |

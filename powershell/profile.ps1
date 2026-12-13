@@ -98,6 +98,9 @@ $__profilePsrlOptions = @{
     HistoryNoDuplicates           = $true     # like HISTCONTROL=ignoredups
     MaximumHistoryCount           = 10000     # like HISTSIZE
     HistorySearchCursorMovesToEnd = $true
+    # Shown while a command continues, like bash's PS2. The default, ">> ",
+    # is one symbol in fonts with ligatures.
+    ContinuationPrompt            = '> '
 }
 Set-PSReadLineOption @__profilePsrlOptions
 # Engine history is separate from PSReadLine's saved command history.
@@ -479,7 +482,7 @@ function gpu { git push @args }
 $PSDefaultParameterValues['Export-Csv:NoTypeInformation'] = $true
 
 # --- 2.11 Prompt (PS1) -----------------------------------------------------
-# (venv) user@host ~\path (branch) 12s 1 job [1]>   with "#" when elevated
+# (venv) user@host ~\path (branch) 12s 1 job [1] >   with "#" when elevated
 # and red text after a failure. Ideas borrowed from Starship's python,
 # directory, git_branch, cmd_duration, jobs, and status modules, without
 # starting a process on each prompt.
@@ -550,11 +553,11 @@ function prompt {
         $venv = if ($env:VIRTUAL_ENV_PROMPT) { $env:VIRTUAL_ENV_PROMPT.Trim().Trim('(', ')') } else { Split-Path -Leaf $env:VIRTUAL_ENV }
         Write-Host "($venv) " -NoNewline -ForegroundColor DarkGray
     }
-    Write-Host ("{0}@{1} " -f $env:USERNAME, $env:COMPUTERNAME) -NoNewline -ForegroundColor $color
-    Write-Host $path -NoNewline -ForegroundColor Cyan
-    $tail = $path                                      # the last text shown, checked before the final > or #
+    # Each later part starts with its own space. Env: and Function: have no path.
+    Write-Host ("{0}@{1}" -f $env:USERNAME, $env:COMPUTERNAME) -NoNewline -ForegroundColor $color
+    if ($path) { Write-Host " $path" -NoNewline -ForegroundColor Cyan }
     $branch = Get-PromptGitBranch
-    if ($branch) { Write-Host " ($branch)" -NoNewline -ForegroundColor Magenta; $tail = ')' }
+    if ($branch) { Write-Host " ($branch)" -NoNewline -ForegroundColor Magenta }
     # How long the last command took, shown from 2 seconds up.
     $last = Get-History -Count 1
     if ($last) {
@@ -564,29 +567,30 @@ function prompt {
                     elseif ($took.TotalMinutes -ge 1) { '{0}m{1}s' -f $took.Minutes, $took.Seconds }
                     else { '{0}s' -f $took.Seconds }
             Write-Host " $text" -NoNewline -ForegroundColor Yellow
-            $tail = $text
         }
     }
     # Background jobs still running (Start-Job, Start-ThreadJob, or "&").
     $running = @(Get-Job -State Running).Count
     if ($running) {
-        $tail = ' {0} job{1}' -f $running, $(if ($running -gt 1) { 's' })
-        Write-Host $tail -NoNewline -ForegroundColor Blue
+        $jobText = ' {0} job{1}' -f $running, $(if ($running -gt 1) { 's' })
+        Write-Host $jobText -NoNewline -ForegroundColor Blue
     }
     # A failed native program's exit code. As in Starship, a failed cmdlet
     # after a failed program also shows the program's code: PowerShell keeps
     # $LASTEXITCODE until the next program runs.
-    if (-not $ok -and $code) { Write-Host " [$code]" -NoNewline -ForegroundColor Red; $tail = ']' }
+    if (-not $ok -and $code) { Write-Host " [$code]" -NoNewline -ForegroundColor Red }
     # Windows Terminal: report the folder (OSC 9;9) so Duplicate Tab and new
     # panes open here. Part of the returned string, as Terminal's docs show.
     $cwd = if ($env:WT_SESSION -and $PWD.Provider.Name -eq 'FileSystem') { "$([char]27)]9;9;`"$($PWD.ProviderPath)`"$([char]27)\" } else { '' }
     # Fonts with programming ligatures, such as JetBrains Mono, draw pairs
-    # like ~> -> => as one arrow, so "~>" in the home folder looks like part
-    # of the path. Keep a space inside those pairs; other prompts look the
-    # same. In Windows Terminal a color change doesn't stop a ligature.
-    $end = if ($isAdmin) { '#' } else { '>' }
-    $gap = if (($end -eq '>' -and $tail -match '[~=+$:-]$') -or ($end -eq '#' -and $tail -match '\]$')) { ' ' } else { '' }
-    $cwd + $gap + $end + ' '
+    # like ~> and ## as one symbol, so the ending would look like part of the
+    # path. The space keeps it apart. A color change doesn't, in Windows
+    # Terminal.
+    $end = if ($isAdmin) { '# ' } else { '> ' }
+    # PSReadLine redraws the ending in red while a command is unfinished or
+    # has a syntax error. Untold, it draws "> " even over "# ".
+    Set-PSReadLineOption -PromptText $end
+    $cwd + ' ' + $end
 }
 
 # --- 2.12 profile.d snippets (like ~/.bashrc.d/*.sh) ---------------------------

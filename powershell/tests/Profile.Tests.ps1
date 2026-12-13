@@ -183,7 +183,7 @@ foreach (`$dir in '$homeDir', '$child', '$sibling') {
     [string](@(prompt 6>&1)[1])
 }
 "@
-        $out | Should -Be @('~', '~\work', $sibling)
+        $out | Should -Be @(' ~', ' ~\work', " $sibling")
     }
 }
 
@@ -261,17 +261,15 @@ Show
 "@
         $shown = if ($Repo.StartsWith($HOME.TrimEnd('\') + '\', [StringComparison]::OrdinalIgnoreCase)) { '~' + $Repo.Substring($HOME.TrimEnd('\').Length) } else { $Repo }
         $start = '{0}@{1} {2} (feature/prompt)' -f $env:USERNAME, $env:COMPUTERNAME, $shown
-        $end = if ($admin) { '# ' } else { '> ' }
-        # An elevated prompt keeps "]#" apart, a ligature in some fonts.
-        $endAfterBracket = if ($admin) { ' # ' } else { '> ' }
+        $end = if ($admin) { ' # ' } else { ' > ' }
         $out | Should -Be @(
             "$start$end"
             "$start$end"
             "$start 12s$end"
             "$start 1m5s$end"
             "$start 1h2m$end"
-            "$start 1h2m [3]$endAfterBracket"
-            "$start 1h2m [3]$endAfterBracket"
+            "$start 1h2m [3]$end"
+            "$start 1h2m [3]$end"
             "$start 1h2m$end"
         )
     }
@@ -292,7 +290,7 @@ First
 Remove-Item Env:VIRTUAL_ENV
 First
 "@
-        $out | Should -Be @('1', '(.venv) ', '(proj) ', '(proj) ', "$env:USERNAME@$env:COMPUTERNAME ")
+        $out | Should -Be @('1', '(.venv) ', '(proj) ', '(proj) ', "$env:USERNAME@$env:COMPUTERNAME")
     }
     It 'counts running background jobs' {
         $out = Invoke-Child @"
@@ -314,7 +312,7 @@ Show
 "@
         $shown = if ($TestDrive.StartsWith($HOME.TrimEnd('\') + '\', [StringComparison]::OrdinalIgnoreCase)) { '~' + $TestDrive.Substring($HOME.TrimEnd('\').Length) } else { "$TestDrive" }
         $start = '{0}@{1} {2}' -f $env:USERNAME, $env:COMPUTERNAME, $shown
-        $end = '> '
+        $end = ' > '
         $out | Should -Be @("$start$end", "$start 2 jobs$end", "$start 1 job$end", "$start$end")
     }
     It 'reports the folder to Windows Terminal only inside it and only on the file system' {
@@ -331,13 +329,13 @@ Last
 Set-Location Env:
 Last
 "@
-        $end = '> '
+        $end = ' > '
         $out | Should -Be @($end, "<ESC>]9;9;`"$TestDrive`"<ESC>\$end", $end)
     }
-    It 'keeps a space before > after ~ and other characters that form ligatures with it (elevated: <_>)' -ForEach $false, $true {
+    It 'P1 P2 separates the ending with one space everywhere (elevated: <_>)' -ForEach $false, $true {
         $admin = $_
-        $homeDir = Join-Path $TestDrive 'ligahome'
-        New-Item -ItemType Directory -Path "$homeDir\build-", "$homeDir\x=", "$homeDir\c++", "$homeDir\plain" -Force | Out-Null
+        $homeDir = Join-Path $TestDrive "spacehome$admin"
+        New-Item -ItemType Directory -Path "$homeDir\C#", "$homeDir\c++", "$homeDir\plain\deep" -Force | Out-Null
         $out = Invoke-Child @"
 Import-Module PSReadLine
 . '$ProfilePath'
@@ -345,15 +343,63 @@ Remove-Item Env:VIRTUAL_ENV, Env:WT_SESSION -ErrorAction SilentlyContinue
 Set-Variable -Name HOME -Value '$homeDir' -Force
 `$ProfileIsAdmin = `$$admin
 function Show { (@(prompt 6>&1) | ForEach-Object { "`$_" }) -join '' }
-foreach (`$dir in '$homeDir', '$homeDir\build-', '$homeDir\x=', '$homeDir\c++', '$homeDir\plain') { Set-Location -LiteralPath `$dir; Show }
+foreach (`$dir in '$homeDir', '$homeDir\C#', '$homeDir\c++', '$homeDir\plain', 'C:\', 'HKLM:\SOFTWARE\Classes\*') { Set-Location -LiteralPath `$dir; Show }
+`$ProfilePromptPathDepth = 1
+Set-Location -LiteralPath '$homeDir\plain\deep'
+Show
+`$env:VIRTUAL_ENV = 'C:\work\.venv'
+Show
 "@
-        $start = '{0}@{1} ' -f $env:USERNAME, $env:COMPUTERNAME
-        if ($admin) {
-            $out | Should -Be @("$start~# ", "$start~\build-# ", "$start~\x=# ", "$start~\c++# ", "$start~\plain# ")
-        }
-        else {
-            $out | Should -Be @("$start~ > ", "$start~\build- > ", "$start~\x= > ", "$start~\c++ > ", "$start~\plain> ")
-        }
+        $start = '{0}@{1}' -f $env:USERNAME, $env:COMPUTERNAME
+        $end = if ($admin) { ' # ' } else { ' > ' }
+        $out | Should -Be @(
+            "$start ~$end"
+            "$start ~\C#$end"
+            "$start ~\c++$end"
+            "$start ~\plain$end"
+            "$start C:\$end"
+            "$start HKEY_LOCAL_MACHINE\SOFTWARE\Classes\*$end"
+            "$start ...\deep$end"
+            "(.venv) $start ...\deep$end"
+        )
+    }
+    It 'P5 adds no double space where the location has no path, such as Env: (elevated: <_>)' -ForEach $false, $true {
+        $admin = $_
+        $out = Invoke-Child @"
+Import-Module PSReadLine
+. '$ProfilePath'
+Remove-Item Env:VIRTUAL_ENV, Env:WT_SESSION -ErrorAction SilentlyContinue
+`$ProfileIsAdmin = `$$admin
+function Show { (@(prompt 6>&1) | ForEach-Object { "`$_" }) -join '' }
+Set-Location Env:
+Show
+`$start = [datetime]'2026-01-01T00:00:00'
+Add-History -InputObject ([pscustomobject]@{ CommandLine = 'x'; ExecutionStatus = 'Completed'; StartExecutionTime = `$start; EndExecutionTime = `$start.AddSeconds(12) })
+Show
+"@
+        $start = '{0}@{1}' -f $env:USERNAME, $env:COMPUTERNAME
+        $end = if ($admin) { ' # ' } else { ' > ' }
+        $out | Should -Be @("$start$end", "$start 12s$end")
+    }
+    It 'P6 tells PSReadLine the ending, which it redraws while a command is unfinished or wrong' {
+        $out = Invoke-Child @"
+Import-Module PSReadLine
+. '$ProfilePath'
+function Text { '[' + ((Get-PSReadLineOption).PromptText -join '|') + ']' }
+Text
+foreach (`$admin in `$true, `$false) { `$ProfileIsAdmin = `$admin; `$null = prompt 6>&1; Text }
+"@
+        # Before the first prompt it stays unset, so a replacement prompt is unaffected.
+        $out | Should -Be @('[]', '[# ]', '[> ]')
+    }
+    It 'P3 continues a command with "> ", and a snippet can change it' {
+        $dir = Join-Path $TestDrive 'continuation'
+        New-Item -ItemType Directory -Path (Join-Path $dir 'profile.d') -Force | Out-Null
+        Copy-Item -LiteralPath $ProfilePath, (Join-Path $Root 'profile-completion.ps1') -Destination $dir
+        $body = "Import-Module PSReadLine; . '$dir\profile.ps1'; `"[`$((Get-PSReadLineOption).ContinuationPrompt)]`""
+        Invoke-Child $body | Should -Be '[> ]'
+        Set-Content (Join-Path $dir 'profile.d\10-mine.ps1') "Set-PSReadLineOption -ContinuationPrompt '.. '"
+        Invoke-Child $body | Should -Be '[.. ]'
     }
     It 'keeps only the last folders when $ProfilePromptPathDepth is set' {
         $homeDir = Join-Path $TestDrive 'depthhome'
@@ -381,7 +427,7 @@ Set-Location -LiteralPath ((Split-Path -Qualifier '$deep') + '\')
 PathPart
 "@
         $drive = (Split-Path -Qualifier $deep) + '\'
-        $out | Should -Be @('0', '~\a\b\c\d', '...\c\d', '~\a\b', '~\a', '...\b\c\d', $drive)
+        $out | Should -Be @('0', ' ~\a\b\c\d', ' ...\c\d', ' ~\a\b', ' ~\a', ' ...\b\c\d', " $drive")
     }
 }
 

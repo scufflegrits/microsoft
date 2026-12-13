@@ -9,6 +9,11 @@ Companion: powershell-profile-cheat-sheet
 Changes to `powershell-profile-cheat-sheet.md`, newest first. Sources are
 collected in [References](#references).
 
+## Unreleased
+
+- The prompt always has a space before `>` or `#`, and a continued command
+  shows `> ` instead of `>>`. An elevated prompt keeps its `#` while you type.
+
 ## r2.0.0 — 2026-12-12
 
 - The profile and installer require PowerShell 7.4 or later on Windows.

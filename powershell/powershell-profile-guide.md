@@ -805,7 +805,7 @@ ______________________________________________________________________
 ## 12. The prompt
 
 The prompt is a function named `prompt`, and PowerShell prints whatever string
-it returns. The one in `profile.ps1` shows `user@HOST ~\path> `. The
+it returns. The one in `profile.ps1` shows `user@HOST ~\path > `. The
 `user@HOST` part turns red after a failed command (`$?`), and the prompt ends
 in `#` instead of `>` when the session is elevated, much like bash's `\u@\h \w\$`.
 
@@ -816,20 +816,28 @@ The prompt checks elevation once, when the profile loads, and keeps the
 answer in `$ProfileIsAdmin`; a session's elevation can't change.
 
 Fonts with programming ligatures, such as JetBrains Mono, draw some character
-pairs as one symbol: `~>` becomes a squiggly arrow, so the home folder's
-prompt looked like part of the path. The prompt keeps a space in those
-pairs: `~ >` in the home folder, and the same after a path or part ending in
-`-`, `=`, `+`, `$`, or `:` (`->`, `=>`). An elevated prompt keeps `] #`
-apart after an exit code. Every other prompt is unchanged, and the font keeps
-its ligatures everywhere else. In Windows Terminal, the different colors of
-the path and `>` don't prevent the ligature.
+pairs as one symbol: `~>` becomes a squiggly arrow, and `##`, in an elevated
+prompt in a folder such as `C#`, becomes one sign. The ending would then look
+like part of the path, so the prompt always has a space before `>` or `#`.
+In Windows Terminal, the different colors of the path and `>` don't prevent
+the ligature. Path and branch names are shown as they are, so `a--b` can still
+be joined. To turn ligatures off completely, set `"calt": 0` in the
+[Terminal settings](../terminal/ms-terminal-json-settings.md).
+
+PSReadLine redraws the ending in red while a command is unfinished or has a
+syntax error. Left alone, it draws `>` there even in an elevated prompt, so
+`prompt` passes it the right ending with `Set-PSReadLineOption -PromptText`.
+
+When a command continues on the next line, the line starts with `> `, like
+bash's `PS2`. PSReadLine's default, `>>`, is also a ligature. To change it, put
+`Set-PSReadLineOption -ContinuationPrompt '...'` in a `profile.d` snippet (§13).
 
 More parts appear only when they apply, borrowed from Starship's `python`,
 `git_branch`, `cmd_duration`, `jobs`, and `status` modules (see the
 [Starship guide](../terminal/starship-powershell-guide.md)):
 
 ```text
-(.venv) sam@WIN11 ~\src\app (main) 12s 1 job [1]>
+(.venv) sam@WIN11 ~\src\app (main) 12s 1 job [1] >
 ```
 
 | Part | Shown when | Source |
@@ -888,7 +896,7 @@ Two traps:
 - `$?` must be read on the **first line** of `prompt`. Any command before it
   overwrites it.
 - Anything printed with `Write-Host` doesn't count as the prompt. Only the
-  returned string does, so the function must return something (here `'> '`).
+  returned string does, so the function must return something (here `' > '`).
 
 This is the profile's own prompt and doesn't need Starship or any other
 tool: it works the same in PowerShell 7 and VS Code. A prompt engine set up in a
@@ -1143,7 +1151,7 @@ that run it, and green boxes are the checks, each with what it covers.
 
 | File | What it checks |
 | -- | -- |
-| `tests\Profile.Tests.ps1` | Parse checks; prompt path abbreviation and depth, the space that stops `~>` and similar ligatures, virtual environment, Git branch (repository, worktree, detached HEAD), duration, running jobs, exit code, and the Windows Terminal folder report; `$ProfileVersion` equals the guide's `Version` and the changelog's top entry; the Part 1/Part 2 split in a fresh `-NoProfile` process; PSReadLine options and the history handler; every function name resolves and clashes with no built-in alias; each command's behavior in a scratch folder and git repository; `cd`, `..`, and `...` listing only when typed at the prompt, in a child process; `rm` with `-rf`, `-fr`, `-r -f`, `-r -fo`, `-WhatIf`, pipeline input, and plain `Remove-Item` behavior without flags, in a child process; every completer through `TabExpansion2`; `Update-ProfileCompletion` and the stand-in, for each installed tool; one refused attempt per session for an unsigned cached script under `AllSigned` |
+| `tests\Profile.Tests.ps1` | Parse checks; prompt path abbreviation and depth, the space before `>` or `#`, the continuation prompt, the ending given to PSReadLine, virtual environment, Git branch (repository, worktree, detached HEAD), duration, running jobs, exit code, and the Windows Terminal folder report; `$ProfileVersion` equals the guide's `Version` and the changelog's top entry; the Part 1/Part 2 split in a fresh `-NoProfile` process; PSReadLine options and the history handler; every function name resolves and clashes with no built-in alias; each command's behavior in a scratch folder and git repository; `cd`, `..`, and `...` listing only when typed at the prompt, in a child process; `rm` with `-rf`, `-fr`, `-r -f`, `-r -fo`, `-WhatIf`, pipeline input, and plain `Remove-Item` behavior without flags, in a child process; every completer through `TabExpansion2`; `Update-ProfileCompletion` and the stand-in, for each installed tool; one refused attempt per session for an unsigned cached script under `AllSigned` |
 | `tests\Install-Profile.Tests.ps1` | `-WhatIf` changes nothing; install, re-run (idempotent), numbered backups, `-Undo` and `-Uninstall`, interrupted writes and recovery, Mark of the Web removal, minimum version enforcement, building the completion cache, rollback after a completion-only update, rollback after a failed update and a retry, and preservation of working completions after a failed refresh |
 | `tests\Invoke-Tests.ps1` | Runs both with Pester, then PSScriptAnalyzer over the scripts. The exit code is the number of failures plus findings, capped at 255. A Pester run that returns no result counts as a failure. `-ReportPath` also writes a JUnit XML report |
 | `tests\PSScriptAnalyzerSettings.psd1` | The analyzer rules that are excluded, each with its reason |
@@ -1309,7 +1317,7 @@ ______________________________________________________________________
 | Profile works in Terminal but not in VS Code, or the reverse | The setting is in a CurrentHost file | Move it to `profile.ps1` (CurrentUserAllHosts) (§2). |
 | A script or scheduled task behaves differently from the console | It runs your profile | Add `-NoProfile` to the command line; keep output out of Part 1 (§3). |
 | `ll -Recurse` errors with "not recognized" | `ll` was defined with `Set-Alias` and arguments | Make it a function with `@args` (§9). |
-| Prompt isn't `user@HOST ~\path>` | A prompt engine (Starship, Oh My Posh) set up in `Microsoft.PowerShell_profile.ps1`, which loads last | Remove its line from that file and open a new tab (§12). |
+| Prompt isn't `user@HOST ~\path >` | A prompt engine (Starship, Oh My Posh) set up in `Microsoft.PowerShell_profile.ps1`, which loads last | Remove its line from that file and open a new tab (§12). |
 | `$env:` change not seen by another program | `$env:` is process-only | Use `[Environment]::SetEnvironmentVariable(..., 'User')` and open a new window (§7). |
 | New tabs open slowly | Something heavy in the profile | Compare `$ProfileLoadMs` and the §14 timings; remove imports and external calls. |
 | Removed something from the profile but it's still there | It's still defined in the open session | Open a new tab. Reloading doesn't remove definitions (§9). |

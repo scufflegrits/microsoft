@@ -11,6 +11,17 @@ Changes to `powershell-profile-guide.md`, `profile.ps1`, `Install-Profile.ps1`,
 Each entry says what changed, the evidence, and what was not verified. Sources
 are collected in [References](#references).
 
+## Unreleased
+
+- **The prompt always has a space before `>` or `#`**: `~\src >`, not
+  `~\src>`. Fonts with ligatures, such as JetBrains Mono, could still join the
+  ending to the path, for example `C##` in an elevated prompt.
+- **An elevated prompt keeps its `#` while you type.** PSReadLine redrew it as
+  `>` whenever the command was unfinished or had a syntax error, so in the
+  home folder `~#` turned into the `~>` arrow.
+- **A command that continues on the next line shows `> `**, like bash, instead
+  of `>>`, which those fonts also join. A `profile.d` snippet can change it.
+
 ## r2.0.1 — 2026-12-12
 
 - **The installer's report is back when it runs with `pwsh -File`.** In
