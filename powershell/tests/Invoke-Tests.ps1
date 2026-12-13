@@ -1,4 +1,4 @@
-#Requires -Version 7.4
+#Requires -Version 7.6
 <#
 .SYNOPSIS
     Runs the profile tests (Pester 5+) and PSScriptAnalyzer in the current

@@ -14,7 +14,7 @@ Topics: PowerShell profile, Install-Profile.ps1, aliases, functions, grep, git s
 > each piece works the way it does, see the
 > [PowerShell Profile Guide](powershell-profile-guide.md). For where the
 > ideas came from, see the [README](README.md#credits). Every command
-> below assumes PowerShell 7.4 or later.
+> below assumes PowerShell 7.6 or later.
 
 ## Contents
 
@@ -34,7 +34,7 @@ ______________________________________________________________________
 
 ## Install
 
-From a checkout of this folder, in PowerShell 7.4 or later:
+From a checkout of this folder, in PowerShell 7.6 or later:
 
 ```powershell
 Set-ExecutionPolicy RemoteSigned -Scope CurrentUser   # if your policy allows it

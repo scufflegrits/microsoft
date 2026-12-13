@@ -12,7 +12,7 @@
 #   PROFILE_TEST_VM=user@host PROFILE_TEST_REPORT_DIR='./private/test reports/run-01' tests/run-on-vm.sh Detailed
 # Earlier reports there are deleted first. A report that is not delivered
 # counts as a failure. Analyzer findings are only in the console output.
-# The Windows machine needs OpenSSH Server, PowerShell 7.4+, Pester 5+, and
+# The Windows machine needs OpenSSH Server, PowerShell 7.6+, Pester 5+, and
 # PSScriptAnalyzer (see Invoke-Tests.ps1).
 set -euo pipefail
 

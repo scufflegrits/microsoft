@@ -2,7 +2,7 @@
 Title: PowerShell Profile Guide — .bashrc and .profile for Windows
 Version: r2.0.1
 Updated: 2026-12-12
-Scope: Windows 11, PowerShell 7.4 or later
+Scope: Windows 11, PowerShell 7.6 or later
 Reference build: PowerShell 7.7.1 (Microsoft Store), PSReadLine 2.4.5, Windows 11 24H2
 Companion: powershell-profile-cheat-sheet, Powershell-Script-Guide, starship-powershell-guide, ms-terminal-json-settings
 Topics: $PROFILE, profile scopes, load order, execution policy, Mark of the Web, environment variables, PATH, PSReadLine, aliases, functions, $PSDefaultParameterValues, prompt, profile.d, startup time, non-interactive sessions, Linux-style commands, git shortcuts, tab completion, Install-Profile.ps1, Pester tests, PSScriptAnalyzer, code signing, AllSigned, symbolic links
@@ -13,7 +13,7 @@ Topics: $PROFILE, profile scopes, load order, execution policy, Mark of the Web,
 > PowerShell's version of `~/.bashrc` and `~/.profile` is a script named by
 > `$PROFILE`. This guide maps the bash startup files to PowerShell's profile
 > files, explains when each one runs, and walks through `profile.ps1`, the
-> annotated profile for PowerShell 7.4 or later. For a command list, see
+> annotated profile for PowerShell 7.6 or later. For a command list, see
 > the [cheat sheet](powershell-profile-cheat-sheet.md). Where its ideas came
 > from is in the [README](README.md#credits).
 
@@ -259,7 +259,7 @@ ______________________________________________________________________
 ## 5. Install the profile
 
 `Install-Profile.ps1`, next to `profile.ps1`, does the whole install and can
-undo it. Run it from a checkout of this folder, in PowerShell 7.4 or later:
+undo it. Run it from a checkout of this folder, in PowerShell 7.6 or later:
 
 ```powershell
 Set-Location C:\path\to\microsoft\powershell
@@ -517,8 +517,8 @@ session's memory, so Up-arrow still finds it until you close the tab, and
 PSReadLine's built-in secret filter still applies to every other line.
 Older versions can only keep or drop a line, so the profile drops it.
 
-The reference shell loaded PSReadLine 2.4.5. A separate PowerShell 7.4.22
-installation loaded 2.3.6. The profile checks the loaded version because
+The reference shell loaded PSReadLine 2.4.5, which PowerShell 7.6.10 also
+includes. The profile checks the loaded version because
 a user-installed module can override the bundled one. History prediction
 requires 2.1 or later and can fail if output is redirected or the console
 lacks virtual terminal support. The profile handles that failure. Engine
@@ -1050,7 +1050,7 @@ ______________________________________________________________________
 ## 16. Test the profile
 
 `tests\` holds a Pester test suite for the profile, its completion
-script, and the installer. Run it after every change with PowerShell 7.4 or later.
+script, and the installer. Run it after every change with PowerShell 7.6 or later.
 
 ```powershell
 pwsh -NoProfile -File .\tests\Invoke-Tests.ps1

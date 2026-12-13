@@ -1,4 +1,4 @@
-#Requires -Version 7.4
+#Requires -Version 7.6
 <#
 .SYNOPSIS
     Annotated PowerShell profile: the Windows equivalent of ~/.profile + ~/.bashrc.
@@ -23,7 +23,7 @@
               beside this file. For machine-specific settings, copy the
               profile.d\90-local.ps1.example template to profile.d\90-local.ps1.
 
-    Requires PowerShell 7.4 or later on Windows.
+    Requires PowerShell 7.6 or later on Windows.
 
 .NOTES
     Version and history: see powershell-profile-guide-CHANGELOG.md.

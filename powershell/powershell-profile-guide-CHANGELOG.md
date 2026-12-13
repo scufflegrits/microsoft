@@ -13,6 +13,12 @@ are collected in [References](#references).
 
 ## Unreleased
 
+- **PowerShell 7.6 or later is required.** Microsoft's support for 7.4 and 7.5
+  ended on 2026-11-10. On those versions, update PowerShell first; the
+  installer refuses to run and changes nothing. If you update the profile
+  while an older PowerShell 7 is still installed, that one starts with an
+  error instead of the profile. `profile-r2.0.1` is the last release for 7.4
+  and 7.5.
 - **The prompt always has a space before `>` or `#`**: `~\src >`, not
   `~\src>`. Fonts with ligatures, such as JetBrains Mono, could still join the
   ending to the path, for example `C##` in an elevated prompt.

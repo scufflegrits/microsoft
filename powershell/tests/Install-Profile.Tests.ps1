@@ -99,7 +99,7 @@ Describe 'Install-Profile.ps1' {
         $arguments = if ($File -eq 'Install-Profile.ps1') { @('-DocumentsPath', $docs) }
         $result = & $legacy.Source -NoProfile -NonInteractive -ExecutionPolicy Bypass -File (Join-Path $Root $File) @arguments 2>&1
         $LASTEXITCODE | Should -Be 1
-        "$result" | Should -Match '7\.4'
+        "$result" | Should -Match '7\.6'
         "$result" | Should -Not -Match 'ParserError|Unexpected token'
         @(Get-ChildItem $docs -Force).Count | Should -Be 0
     }

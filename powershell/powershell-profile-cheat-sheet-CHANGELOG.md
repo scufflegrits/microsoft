@@ -11,6 +11,8 @@ collected in [References](#references).
 
 ## Unreleased
 
+- PowerShell 7.6 or later is required. `profile-r2.0.1` is the last release
+  for 7.4 and 7.5.
 - The prompt always has a space before `>` or `#`, and a continued command
   shows `> ` instead of `>>`. An elevated prompt keeps its `#` while you type.
 

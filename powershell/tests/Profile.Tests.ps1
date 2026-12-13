@@ -2,7 +2,7 @@
     Justification = 'uptime, df, ... are the profile functions under test, not aliases')]
 param()
 <#
-    Pester tests for profile.ps1. Run with Invoke-Tests.ps1 in PowerShell 7.4+.
+    Pester tests for profile.ps1. Run with Invoke-Tests.ps1 in PowerShell 7.6+.
     Nothing here changes the real profile, history, or completion cache:
     history goes to TestDrive, the cache to $env:PROFILE_COMPLETION_CACHE.
 #>

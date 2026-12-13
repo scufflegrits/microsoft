@@ -26,7 +26,7 @@ how to do it by hand, is in
 
 ## Architecture
 
-`Install-Profile.ps1` installs the profile for PowerShell 7.4 or later.
+`Install-Profile.ps1` installs the profile for PowerShell 7.6 or later.
 An interactive session loads it with your own `profile.d`
 settings and the Tab completers.
 
@@ -90,7 +90,7 @@ flowchart TB
       DOC_EXAMPLE_01["90-local.ps1.example"]
       DOC_SNIPPET_01["Your profile.d\*.ps1"]
       DOC_COMPLETION_01["profile-completion.ps1"]
-      DOC_PROFILE_01["PowerShell\profile.ps1<br/>PowerShell 7.4+"]
+      DOC_PROFILE_01["PowerShell\profile.ps1<br/>PowerShell 7.6+"]
     end
 
     %% 3. Completion cache, outside Documents (%LOCALAPPDATA% by default).
@@ -158,7 +158,7 @@ find that folder, including when OneDrive redirects it.
 | Path relative to Documents | Purpose |
 | -- | -- |
 | `PowerShell\profile-backups\` | Numbered backup folders and install records. Undo and uninstall keep them. |
-| `PowerShell\profile.ps1` | Profile for PowerShell 7.4 or later. |
+| `PowerShell\profile.ps1` | Profile for PowerShell 7.6 or later. |
 | `PowerShell\profile-completion.ps1` | Tab completion and cache-management commands for interactive sessions. |
 | `PowerShell\profile.d\90-local.ps1.example` | Inactive template. Copy it to `90-local.ps1` in the same folder to enable machine-specific settings. |
 
