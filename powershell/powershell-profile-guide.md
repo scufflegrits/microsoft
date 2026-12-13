@@ -1,7 +1,7 @@
 ---
 Title: PowerShell Profile Guide — .bashrc and .profile for Windows
 Version: r2.1.0
-Updated: 2026-12-12
+Updated: 2026-12-13
 Scope: Windows 11, PowerShell 7.6 or later
 Reference build: PowerShell 7.7.1 (Microsoft Store), PSReadLine 2.4.5, Windows 11 24H2
 Companion: powershell-profile-cheat-sheet, Powershell-Script-Guide, starship-powershell-guide, ms-terminal-json-settings
@@ -1115,7 +1115,8 @@ ______________________________________________________________________
 ## 16. Test the profile
 
 `tests\` holds a Pester test suite for the profile, its completion
-script, and the installer. Run it after every change with PowerShell 7.6 or later.
+script, the installer and the test runner. Run it after every change with
+PowerShell 7.6 or later.
 
 ```powershell
 pwsh -NoProfile -File .\tests\Invoke-Tests.ps1
@@ -1184,7 +1185,7 @@ flowchart TB
     RUN_TESTS_01["Invoke-Tests.ps1<br/>PowerShell 7"]
 
     %% 3. The checks, and what each one reads.
-    CHECK_PESTER_01["Pester<br/>profile and installer tests"]
+    CHECK_PESTER_01["Pester<br/>profile, installer and runner"]
     CHECK_LINT_01["PSScriptAnalyzer<br/>lint of the scripts"]
     CHECK_LINKS_01["check-links.py<br/>links in every Markdown file"]
     CHECK_SHELL_01["bash -n and ShellCheck<br/>run-on-vm.sh"]
@@ -1230,7 +1231,8 @@ that run it, and green boxes are the checks, each with what it covers.
 | `tests\Profile.Tests.ps1` | Parse checks; prompt path abbreviation and depth, the space before `>` or `#`, the continuation prompt, the ending given to PSReadLine, virtual environment, Git branch (repository, worktree, detached HEAD), duration, running jobs, exit code, and the Windows Terminal folder report; `$ProfileVersion` equals the guide's `Version` and the changelog's top entry; the Part 1/Part 2 split in a fresh `-NoProfile` process; PSReadLine options and the history handler; every function name resolves and clashes with no built-in alias; each command's behavior in a scratch folder and git repository; `cd`, `..`, and `...` listing only when typed at the prompt, in a child process; `rm` with `-rf`, `-fr`, `-r -f`, `-r -fo`, `-WhatIf`, pipeline input, and plain `Remove-Item` behavior without flags, in a child process; every completer through `TabExpansion2`; `Update-ProfileCompletion` and the stand-in, for each installed tool; one refused attempt per session for an unsigned cached script under `AllSigned` |
 | `tests\Profile.Tests.ps1` H1–H16 | Help inventory in both scripts, alias targets, topic routing, literal search, width and wrapping, plain capture, pipelines, history overrides, interactive startup and reloads |
 | `tests\Install-Profile.Tests.ps1` | `-WhatIf` changes nothing; install, re-run (idempotent), numbered backups, `-Undo` and `-Uninstall`, interrupted writes and recovery, the lock against a second installer, links and cloud files, Mark of the Web removal, minimum version enforcement, building the completion cache, rollback after a completion-only update, rollback after a failed update and a retry, and preservation of working completions after a failed refresh |
-| `tests\Invoke-Tests.ps1` | Runs both with Pester, then PSScriptAnalyzer over the scripts. The exit code is the number of failures plus findings, capped at 255. A Pester run that returns no result counts as a failure. `-ReportPath` also writes a JUnit XML report |
+| `tests\Invoke-Tests.Tests.ps1` R1–R12 | Exit codes, discovery and setup failures, analyzer options, JUnit reports, literal paths, empty suites and interactive isolation |
+| `tests\Invoke-Tests.ps1` | Runs the three test files with Pester, then PSScriptAnalyzer over the scripts. The exit code is the number of failures plus findings, capped at 255. A Pester run that returns no result counts as a failure. `-ReportPath` also writes a JUnit XML report |
 | `tests\ReparseFixture.cs` | Makes the cloud files and unknown link types for the installer tests |
 | `tests\Stress-Installer.ps1` | Run by hand after changing the installer; takes about 15 minutes. Kills installers at each step and at random moments, and starts five at once, in a temporary folder. After each kill it checks that a rerun finishes the work and that an uninstall brings back the original files |
 | `tests\PSScriptAnalyzerSettings.psd1` | The analyzer rules that are excluded, each with its reason |
@@ -1241,6 +1243,17 @@ interactive session it starts a fresh `-NoProfile` process, so the tests don't
 change that session's history path, keys, or completers. `Invoke-Pester` run
 directly does load the profile into the current session; it puts back only the
 history path and `PROFILE_COMPLETION_CACHE`.
+
+The static checks parse the profile, completion script, installer, example
+snippet, test runner, stress script and analyzer settings. A syntax error
+identifies the file, line and column. Parsing the stress script does not
+start the installer stress test.
+
+The runner tests start disposable PowerShell processes. Each package contains
+a copy of the runner, its settings and one generated test file. This keeps
+the runner from discovering its own tests recursively. The fixtures include
+deliberately failing tests and an analyzer violation. Only the outer suite
+contributes to the published JUnit totals.
 
 Nothing in the tests touches your real profile, history, or cache. The
 installer tests install into a scratch Documents folder (`-DocumentsPath`),
@@ -1314,7 +1327,12 @@ From Linux, give the harness a local folder for `pwsh.xml`.
 PROFILE_TEST_VM=user@win11 PROFILE_TEST_REPORT_DIR='./private/test reports/run-01' tests/run-on-vm.sh Detailed
 ```
 
-Reports are optional; without the option nothing changes. The harness
+The runner resolves the destination against the caller’s working directory
+before Pester starts. Brackets in a report directory are literal. If the
+caller’s directory contains wildcard characters, the runner temporarily
+runs Pester from the tests directory and restores the caller’s location.
+
+Reports are optional. The harness
 deletes earlier `pwsh.xml` in the folder first, and
 downloads each report to a temporary file before renaming it, so a file
 under the final name always comes from this run. A report that can't be
@@ -1324,8 +1342,11 @@ so that run fails even if every test passed.
 
 The report holds only Pester's results. PSScriptAnalyzer findings appear in
 the console (`PSScriptAnalyzer: N finding(s)`) and in the exit code, never
-in the XML. A run that failed while its report shows no failures failed on
-an analyzer finding.
+in the XML. Check the console and exit code even when XML reports no
+failures. A required analyzer may be missing, or the runner may have found
+no tests. Zero discovered tests now fail the run. A suite that discovers
+tests and skips all of them is different and can still succeed. Discovery
+and setup failures count even when no assertion ran.
 
 The XML totals don't match the console summary one for one (Pester 6.3.0):
 
@@ -1348,6 +1369,46 @@ Two lessons from writing the suite:
   `Array.Address()` instead of each row's `Address` property. Use
   `ipa | ForEach-Object Address`. Member enumeration loses to the array's own
   members.
+
+### Review and release records
+
+For a review, record the commit and any uncommitted changes, the callers
+affected and the behavior they rely on. State how to tell whether the change
+works on Windows with PowerShell 7.6 and later. Include pipeline output,
+warnings, errors, exit codes and changes to files or session state.
+
+List confirmed defects in severity order. Keep risks, open questions and
+style suggestions separate. Use one row per finding.
+
+| Severity and file location | Observed behavior and impact | Proposed change | Regression check |
+| --- | --- | --- | --- |
+| Medium, `tests/Profile.Tests.ps1` line 59 in r2.1.0 | A missing brace in a scratch copy of the stress script passed static checks. The script could fail when first run. | Parse the script without running it. | Check that the malformed copy fails with its path and line, then that a valid copy passes without executing. |
+
+The [optional local guide check](AGENTS.md#optional-local-guide-check)
+can flag possible array growth in loops. Review the actual types and list
+sizes before recommending a change. The profile, installer, test suite
+and CI all work without PowerShellAI.
+
+For a release, keep a dated record with evidence for each applicable item.
+Mark skipped or unverified checks and explain why. Keep machine details,
+receipts, logs and screenshots private.
+
+- [ ] Record the tested commit, working tree state and release approval.
+  Check that the profile version, guide and changelog agree.
+- [ ] For the Windows VM and each CI run, record the commit, run ID where
+  available, actual PowerShell, PSReadLine, Pester and PSScriptAnalyzer
+  versions, exit code and findings. Reconcile JUnit with console totals
+  and explain each skip. Identify the run that exercised 7.6.x.
+- [ ] Check links, shell scripts and changed examples. Lint and render
+  changed diagrams and inspect light and dark views.
+- [ ] After approved publication, verify the remote annotated tag and the
+  commit it resolves to against the tested commit.
+- [ ] For an approved installation, record the active receipt before and
+  after. Compare the SHA-256 of each installed script with its tagged
+  bytes. Verify the host profile, snippets, Terminal settings, cache
+  handling and a fresh interactive session.
+- [ ] Confirm cleanup of temporary resources. List unresolved findings,
+  remaining test gaps and the evidence needed to close them.
 
 ______________________________________________________________________
 

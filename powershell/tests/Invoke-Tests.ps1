@@ -4,7 +4,8 @@
     Runs the profile tests (Pester 5+) and PSScriptAnalyzer in the current
     edition. Exit code: number of failed tests, blocks, and test files plus
     analyzer findings, capped at 255 (ssh passes only 8 bits, so 256 would
-    read as 0). A Pester run that returns no result counts as one failure.
+    read as 0). A missing result or an otherwise successful run that discovers
+    zero tests counts as one failure. Discovered tests may all be skipped.
 .PARAMETER RequireAnalyzer
     Counts a missing PSScriptAnalyzer as one failure. Without it, a missing
     analyzer gives a warning and lint is skipped. CI and run-on-vm.sh use it.
@@ -72,9 +73,17 @@ if ($ReportPath) {
     }
     $config.TestResult.Enabled = $true
     $config.TestResult.OutputFormat = 'JUnitXml'
-    $config.TestResult.OutputPath = $ReportPath
+    # Pester resolves the parent as a wildcard pattern but writes the leaf
+    # literally. Keep the unescaped path for our own checks and messages.
+    $folder = [WildcardPattern]::Escape([IO.Path]::GetDirectoryName($ReportPath))
+    $config.TestResult.OutputPath = [IO.Path]::Combine($folder, [IO.Path]::GetFileName($ReportPath))
 }
-$result = Invoke-Pester -Configuration $config
+# Pester restores its starting location with Set-Location -Path. Brackets
+# in the caller's path can select a different folder or produce an error.
+$move = [WildcardPattern]::ContainsWildcardCharacters($PWD.Path)
+if ($move) { Push-Location -LiteralPath $PSScriptRoot -ErrorAction Stop }
+try { $result = Invoke-Pester -Configuration $config }
+finally { if ($move) { Pop-Location } }
 if ($null -eq $result) {
     # Pester reports some failures, such as an unwritable report, by
     # writing an error and returning nothing rather than throwing.
@@ -83,6 +92,10 @@ if ($null -eq $result) {
 }
 else {
     $failures = $result.FailedCount + $result.FailedBlocksCount + $result.FailedContainersCount
+    if ($failures -eq 0 -and $result.TotalCount -eq 0) {
+        Write-Host "No tests were discovered in $PSScriptRoot."
+        $failures = 1
+    }
 }
 if ($ReportPath -and (Test-Path -LiteralPath $ReportPath -PathType Leaf)) { Write-Host "Test report: $ReportPath" }
 

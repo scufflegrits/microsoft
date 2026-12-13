@@ -1,6 +1,6 @@
 ---
 Title: Changelog — PowerShell Profile Guide
-Updated: 2026-12-12
+Updated: 2026-12-13
 Companion: powershell-profile-guide
 ---
 
@@ -10,6 +10,25 @@ Changes to `powershell-profile-guide.md`, `profile.ps1`, `Install-Profile.ps1`,
 `tests/`, and `README.md`, newest first.
 Each entry says what changed, the evidence, and what was not verified. Sources
 are collected in [References](#references).
+
+## Unreleased
+
+- Extended syntax checks to the test runner, installer stress script and
+  analyzer settings. Failures identify the file, line and column.
+- The test runner now fails when Pester discovers zero tests. An
+  all-skipped suite still succeeds if no other check fails.
+- Fixed JUnit output when the caller’s directory or a report folder
+  contains brackets. Relative paths still start at the caller’s location.
+- Added R1–R12 to exercise the runner in disposable processes, including
+  exit codes, analyzer failures, report handling and PSReadLine isolation.
+- Added a [review and release checklist](powershell-profile-guide.md#review-and-release-records)
+  to §16 and checked it against the r2.1.0 release records.
+- Documented the optional local PowerShellAI review. The existing CI
+  workflows and required analyzer settings stay unchanged.
+- Windows verification on PowerShell 7.6.10 and 7.7.1 passed the same 260
+  tests on each engine with no skips or analyzer findings. A malformed
+  stress script failed the new check. Hosted CI remains unverified for
+  these changes.
 
 ## r2.1.0 — 2026-12-12
 

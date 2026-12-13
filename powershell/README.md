@@ -19,7 +19,7 @@ for this session's commands.
 | [`profile-completion.ps1`](profile-completion.ps1) | Interactive Tab completers and completion-cache commands, loaded by the profile |
 | [`Install-Profile.ps1`](Install-Profile.ps1) | Installs or updates both scripts and builds the completion cache. Preview with `-WhatIf`, reverse one update with `-Undo` or restore the original files with `-Uninstall` |
 | [`profile.d/90-local.ps1.example`](profile.d/90-local.ps1.example) | Starting point for machine-only settings; copy to `90-local.ps1` |
-| [`tests/`](tests/) | Tests for the profile and the installer |
+| [`tests/`](tests/) | Tests for the profile, installer and test runner |
 | [`powershell-profile-guide-CHANGELOG.md`](powershell-profile-guide-CHANGELOG.md) | Changes and test evidence for the guide and `profile.ps1` |
 | [`powershell-profile-cheat-sheet-CHANGELOG.md`](powershell-profile-cheat-sheet-CHANGELOG.md) | Changes to the cheat sheet |
 | [`Powershell-Script-Guide.md`](Powershell-Script-Guide.md) | Scripting concepts: comment-based help, native-command arguments, Robocopy, console output, progress bars. Its examples come from a backup script that isn't in this repository |
@@ -28,6 +28,9 @@ Install: `.\Install-Profile.ps1` from this folder (see the
 [cheat sheet](powershell-profile-cheat-sheet.md#install)). What it does, and
 how to do it by hand, is in
 [§5 of the guide](powershell-profile-guide.md#5-install-the-profile).
+
+Maintainers can use the [review and release checklist](powershell-profile-guide.md#review-and-release-records)
+to record what changed, which revision passed and what remains unverified.
 
 ## Architecture
 

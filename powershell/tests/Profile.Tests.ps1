@@ -56,11 +56,22 @@ AfterAll {
 }
 
 Describe 'Static checks' {
-    It '<_> parses without errors' -ForEach @('profile.ps1', 'profile-completion.ps1', 'Install-Profile.ps1', 'profile.d\90-local.ps1.example') {
-        $file = Join-Path (Split-Path -Parent $PSScriptRoot) $_
+    # Include standalone tools without executing them or scanning local snippets.
+    It '<_> parses without errors' -ForEach @(
+        'profile.ps1'
+        'profile-completion.ps1'
+        'Install-Profile.ps1'
+        'profile.d\90-local.ps1.example'
+        'tests\Invoke-Tests.ps1'
+        'tests\Stress-Installer.ps1'
+        'tests\PSScriptAnalyzerSettings.psd1'
+    ) {
+        $file = Join-Path $Root $_
         $errors = $null
         $null = [System.Management.Automation.Language.Parser]::ParseFile($file, [ref]$null, [ref]$errors)
-        $errors.Count | Should -Be 0
+        foreach ($parseError in $errors) {
+            throw "${file}:$($parseError.Extent.StartLineNumber):$($parseError.Extent.StartColumnNumber) $($parseError.Message)"
+        }
     }
     It 'ProfileVersion matches the guide front matter and the changelog' {
         $guide = Get-Content (Join-Path $Root 'powershell-profile-guide.md') -TotalCount 5
