@@ -1,7 +1,7 @@
 // =============================================================================
 // VS Code user settings.json: annotated master copy
 // Companion to vscode-json-settings.md (section numbers refer to it)
-// Reference build: Visual Studio Code 1.140.0
+// Reference build: Visual Studio Code 1.140.0; r1.2.0 additions checked on 1.150.0
 //
 // The full sysadmin configuration: every recommendation in the guide in one
 // file. Appendix A of the guide is the shorter baseline; this file adds the
@@ -124,7 +124,7 @@
         "files.trimTrailingWhitespace": false,       // two trailing spaces = <br>
         "editor.wordWrap": "on"
     },
-    // Markdown language features (plain keys, not in the block above)
+    // Markdown links that stay correct (§18); plain keys, not in the block above
     "markdown.validate.enabled": true,               // flag links to missing files and headings
     "markdown.updateLinksOnFileMove.enabled": "prompt",   // offer to fix links when a .md moves
     "markdown.editor.pasteUrlAsFormattedLink.enabled": "smart",  // URL over selected text -> [text](url)
@@ -181,7 +181,7 @@
         "-workbench.action.quickOpen"                // Ctrl+P and Ctrl+E go to bash
     ],
     "terminal.integrated.allowChords": false,        // Ctrl+K = kill-line in the shell
-    "terminal.integrated.macOptionIsMeta": true,     // macOS: Option+B/F jump words, not type ∫ ƒ
+    "terminal.integrated.macOptionIsMeta": true,     // §8 macOS: Option+B/F jump words, not type ∫ ƒ
     // §18: tabs that show where you are
     "terminal.integrated.tabs.title": "${process}${separator}${sequence}",
     "terminal.integrated.tabs.description": "${cwd}",
@@ -216,7 +216,7 @@
     // uses its new defaults, "Dark 2026" and "Light 2026".
     "workbench.preferredDarkColorTheme": "Dark Modern",
     "workbench.preferredLightColorTheme": "Light Modern",
-    // Dim the editor.rulers lines: the theme defaults (#5A5A5A on Dark
+    // §18: dim the editor.rulers lines: the theme defaults (#5A5A5A on Dark
     // Modern, lightgrey on Light Modern) cut through prose. On Dark Modern,
     // also make the tabs easier to tell apart: its inactive tabs (#181818),
     // active tab (#1F1F1F) and tab borders (#2B2B2B) are nearly the same.
@@ -325,7 +325,7 @@
     // Cap open tabs; unsaved tabs are never closed by the limit
     "workbench.editor.limit.enabled": true,
     "workbench.editor.limit.value": 12,
-    // A file already open in another group: jump to it, don't open a copy
+    // §18: a file already open in another group: jump to it, don't open a copy
     "workbench.editor.revealIfOpen": true,
     "workbench.editor.pinnedTabsOnSeparateRow": true // pinned tabs keep their own row
 }

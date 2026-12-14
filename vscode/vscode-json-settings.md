@@ -1,10 +1,10 @@
 ---
 Title: VS Code Settings Reference for System Administrators
-Version: r1.1.2
-Updated: 2026-11-22
-Reference build: Visual Studio Code 1.140.0 (2026-09-30); settings keys and extension IDs re-checked on 1.146.0
+Version: r1.2.0
+Updated: 2026-12-13
+Reference build: Visual Studio Code 1.140.0 (2026-09-30); settings keys and extension IDs re-checked on 1.146.0; theme names and the r1.2.0 additions checked on 1.150.0 (macOS)
 Companion: SSH-Sysadmin-Guide_r1.0.9, ms-terminal-json-settings
-Topics: VS Code, settings.json, line endings, LF, CRLF, EditorConfig, gitattributes, encoding, whitespace, JetBrains Mono, fonts, ligatures, integrated terminal, Remote - SSH, git, telemetry, AI features, proxy, offline, extensions, profiles, Settings Sync, keybindings, snippets, tasks, Debian 13, RHEL 8, RHEL 9, RHEL 10, Windows 11
+Topics: VS Code, settings.json, line endings, LF, CRLF, EditorConfig, gitattributes, encoding, whitespace, JetBrains Mono, fonts, ligatures, integrated terminal, Remote - SSH, git, telemetry, AI features, proxy, offline, extensions, profiles, Settings Sync, keybindings, snippets, tasks, Debian 13, RHEL 8, RHEL 9, RHEL 10, Windows 11, macOS, color themes, tabs, Markdown
 ---
 
 # VS Code Settings Reference for System Administrators
@@ -14,12 +14,16 @@ Topics: VS Code, settings.json, line endings, LF, CRLF, EditorConfig, gitattribu
 > with ligatures, a sensible integrated terminal, Remote - SSH, and the
 > privacy, update, proxy, and extension settings that matter when you manage
 > servers. It covers the Linux desktop (Debian 13, RHEL 8/9/10) and Windows 11.
+> macOS is not covered in full, but where it differs (file locations, the
+> dotfiles symlink, the Option key in the terminal) the guide says so.
 >
 > **Reference build:** VS Code **1.140.0** (released 2026-09-30). The core
 > setting keys and built-in defaults quoted here were checked against that
 > build. Extension settings (Remote - SSH, EditorConfig, and others) come from
 > each extension's own documentation, and an extension can change them on its
-> own release schedule.
+> own release schedule. Settings added in r1.2.0 were checked on 1.150.0,
+> which renamed the built-in themes and draws editor tabs differently
+> ([§18](#quieter-rulers-and-clearer-tabs-on-dark-modern)).
 >
 > **Connecting with Remote - SSH** (installing the extension, connecting,
 > port forwarding, picking `ssh.exe` on Windows, basic troubleshooting) is
@@ -84,6 +88,7 @@ ______________________________________________________________________
   - [Default shell profiles](#default-shell-profiles)
   - [Behaviour](#behaviour)
   - [Keys that the terminal should keep](#keys-that-the-terminal-should-keep)
+  - [Option as Meta on macOS](#option-as-meta-on-macos)
 - [9. Remote - SSH: settings beyond the basics](#9-remote---ssh-settings-beyond-the-basics)
   - [Remote host requirements](#remote-host-requirements)
   - [Recommended user settings](#recommended-user-settings)
@@ -135,6 +140,8 @@ ______________________________________________________________________
   - [No accidental drag-and-drop moves (safety)](#no-accidental-drag-and-drop-moves-safety)
   - [Make unsaved changes obvious (safety)](#make-unsaved-changes-obvious-safety)
   - [Terminal tabs that show where you are](#terminal-tabs-that-show-where-you-are)
+  - [Quieter rulers and clearer tabs on Dark Modern](#quieter-rulers-and-clearer-tabs-on-dark-modern)
+  - [Markdown links that stay correct](#markdown-links-that-stay-correct)
   - [Smaller ones worth having](#smaller-ones-worth-having)
 - [19. Verification Checklist](#19-verification-checklist)
 - [Appendix A: Complete baseline `settings.json`](#appendix-a-complete-baseline-settingsjson)
@@ -812,6 +819,7 @@ editing someone else's config. The status bar shows the detected setting
 "editor.wordWrap": "off",                 // configs: off; set "on" per language for prose
 "editor.minimap.enabled": false,          // frees horizontal space; little use for config files
 "editor.stickyScroll.enabled": true,      // pins the enclosing function/block header at the top
+"editor.stickyScroll.maxLineCount": 8,    // default 5 runs out in nested YAML/JSON
 "editor.guides.bracketPairs": "active",   // vertical guide for the bracket pair the cursor is in
 "editor.bracketPairColorization.enabled": true,   // default
 "editor.cursorBlinking": "solid",
@@ -823,7 +831,13 @@ editing someone else's config. The status bar shows the detected setting
 ```
 
 Sticky scroll is especially useful in long YAML (Ansible plays, Kubernetes
-manifests) and in large shell scripts. It shows which block you are in.
+manifests) and in large shell scripts. It shows which block you are in. It
+pins at most 5 header lines by default; deeply nested YAML or JSON needs more,
+hence `editor.stickyScroll.maxLineCount`.
+
+The rulers mark columns 80 and 120. In Dark Modern they are bright
+enough to cut through prose; [§18](#quieter-rulers-and-clearer-tabs-on-dark-modern)
+dims them.
 
 ### Editing behaviour
 
@@ -883,6 +897,7 @@ ______________________________________________________________________
 ```jsonc
 "terminal.integrated.defaultProfile.linux": "bash",
 "terminal.integrated.defaultProfile.windows": "PowerShell",   // picks PowerShell 7 (pwsh) if installed
+"terminal.integrated.defaultProfile.osx": "zsh",              // macOS: its login shell
 ```
 
 To add a profile, or change how an existing one starts, define it under
@@ -956,6 +971,35 @@ VS Code keeping them. The fix:
 `Ctrl+R` reaches the shell already in 1.140.0, unless screen-reader
 (accessibility) mode is on, where it opens **Run Recent Command**. If it
 doesn't, check that and whether an extension has bound it.
+
+### Option as Meta on macOS
+
+On macOS the Option key types special characters, in the terminal too:
+Option+B types `∫`. Shells expect it to act as Meta (Alt), which sends an
+`ESC` prefix:
+
+```jsonc
+"terminal.integrated.macOptionIsMeta": true   // Option+B sends ESC b, not ∫
+```
+
+With it on, the Emacs-style line editing that bash and zsh use by default
+works in the integrated terminal:
+
+| Keys | Does |
+| -- | -- |
+| Option+B / Option+F | Move back / forward one word |
+| Option+D | Delete the word after the cursor |
+| Option+Delete | Delete the word before the cursor |
+| Option+. | Insert the last argument of the previous command (repeat for older ones) |
+
+To check it, run `cat -v` in the terminal and press Option+B: `^[b` means the
+setting works, `∫` means it is not applied yet (open a new terminal). If your
+shell uses vi mode (`set -o vi`, `bindkey -v`), the keys differ.
+
+The trade-off: Option no longer types special characters in the terminal. On
+a US layout nothing everyday needs Option; on a UK layout `#` is Option+3, so
+leave the setting off there. The editor is not affected, and the setting does
+nothing on Linux and Windows.
 
 ______________________________________________________________________
 
@@ -1472,6 +1516,14 @@ ln -sfn ~/dotfiles/vscode/snippets "$CFG/snippets"
 code --list-extensions > ~/dotfiles/vscode/extensions.txt
 ```
 
+On macOS the script is the same with a different folder. Quote it, because
+the path has a space:
+
+```bash
+# macOS
+CFG="$HOME/Library/Application Support/Code/User"
+```
+
 ```powershell
 # Windows: symbolic links need Developer Mode or an elevated prompt
 $cfg = "$env:APPDATA\Code\User"
@@ -1481,7 +1533,13 @@ New-Item -ItemType SymbolicLink -Path "$cfg\settings.json" -Target "$HOME\dotfil
 Since settings files allow comments, the dotfiles copy can carry its own
 change notes. To keep one file across Linux and Windows, put OS-specific values
 in `settingsSync.ignoredSettings` and keep them per machine, or rely on the
-per-OS keys (`*.linux`, `*.windows`) where VS Code provides them.
+per-OS keys (`*.linux`, `*.windows`, `*.osx`) where VS Code provides them.
+Settings for one OS, such as `terminal.integrated.macOptionIsMeta`, are
+ignored on the others, so they are safe in a shared file.
+
+A symlinked file has a side effect: whatever VS Code writes to its settings
+(the Settings editor, a theme picker, an upgrade migrating a value) lands
+in the repository. Read `git diff` before committing it.
 
 ______________________________________________________________________
 
@@ -1868,6 +1926,77 @@ from your prompt). `${cwd}` is the current directory, which shell integration
 reports. The description appears beside the title in the terminal tabs list
 when there is room, and in the tab's hover.
 
+### Quieter rulers and clearer tabs on Dark Modern
+
+Checked on 1.150.0. Dark Modern draws the rulers (§7) in a mid grey
+(`#5A5A5A`) that cuts through prose, and its tabs are hard to tell apart:
+inactive tabs (`#181818`), the active tab (`#1F1F1F`), and the lines between
+them (`#2B2B2B`) are a few shades apart. Colours set under a theme's name
+apply only while that theme is active:
+
+```jsonc
+"workbench.colorCustomizations": {
+    "[Dark Modern]": {
+        "editorRuler.foreground": "#333333",           // between panel borders and indent guides
+        "tab.border": "#3A3A3A",                       // visible line between tabs
+        "tab.inactiveBackground": "#141414",           // push inactive tabs back...
+        "editorGroupHeader.tabsBackground": "#141414", // ...and the empty bar to match
+        "tab.inactiveForeground": "#8A8A8A",
+        "tab.activeBorderTop": "#0078D4",              // see "modern UI" below
+        "tab.unfocusedActiveBorderTop": "#0078D466",
+        "tab.activeModifiedBorder": "#E2C08D",         // unsaved: amber, not blue
+        "tab.inactiveModifiedBorder": "#E2C08D80",
+        "tab.unfocusedActiveModifiedBorder": "#E2C08D80",
+        "tab.unfocusedInactiveModifiedBorder": "#E2C08D80"
+    }
+}
+```
+
+- **Theme names changed in 1.150.0 or earlier.** The built-in themes are now
+  `Dark Modern`, `Light Modern`, `Dark+` and `Light+`; earlier builds called
+  them `Default Dark Modern` and so on, and 1.150.0 marks the old names as
+  invalid. Its new defaults, used when nothing is set, are `Dark 2026` and
+  `Light 2026`. The `[Dark Modern]` key must match the name the running build
+  uses; on an older build these colours are silently ignored. The release
+  that made the change was not identified.
+- **Rulers.** `#333333` sits between Dark Modern's panel borders (`#2B2B2B`)
+  and its indent guides (`#404040`): visible when you look for it, quiet in
+  prose. To drop the rulers from one language, set `"editor.rulers": []` in
+  its block, for example `[markdown]`.
+- **The modern UI ignores the theme's tab top line.** 1.150.0 turns on a new
+  "modern UI" by default (`workbench.experimental.modernUI`), with
+  "connected" editor tabs. Those tabs draw the line on top of the active tab
+  only from colours set in `workbench.colorCustomizations`; the theme's own
+  `tab.activeBorderTop` is ignored. Without `tab.activeBorderTop` here, the
+  active tab has no blue line while the editor has focus. This was found by
+  reading the 1.150.0 workbench code, not in the documentation.
+- **Unsaved tabs in amber.** `highlightModifiedTabs` (above) draws its line in
+  `#3399CC` by default, a blue easily taken for the active tab's. `#E2C08D` is
+  the colour the Explorer and Source Control use for modified files. The
+  `80` suffix is 50% opacity, as VS Code uses for its own default on tabs
+  that are not active.
+
+### Markdown links that stay correct
+
+For documentation kept in git, like this guide and its table of contents:
+
+```jsonc
+"markdown.validate.enabled": true,                          // default false
+"markdown.updateLinksOnFileMove.enabled": "prompt",
+"markdown.editor.pasteUrlAsFormattedLink.enabled": "smart"
+```
+
+- **`markdown.validate.enabled`** checks links as you type: to other files,
+  to headings (`#anchor`), and to reference definitions. A link whose target
+  is missing gets a squiggle and an entry in the Problems panel, so renaming
+  a heading no longer breaks the TOC silently.
+- **`markdown.updateLinksOnFileMove.enabled`** offers to rewrite every link to
+  a `.md` file you rename or move in the Explorer.
+- **`markdown.editor.pasteUrlAsFormattedLink.enabled`**: paste a URL over
+  selected text and it becomes `[text](url)`.
+
+These are plain keys, not part of the `[markdown]` block.
+
 ### Smaller ones worth having
 
 ```jsonc
@@ -1875,6 +2004,8 @@ when there is room, and in the tab's hover.
 "editor.cursorSurroundingLines": 5,              // keep 5 lines visible above/below the cursor
 "workbench.editor.limit.enabled": true,          // cap open tabs; the least recently used tab closes
 "workbench.editor.limit.value": 12,
+"workbench.editor.revealIfOpen": true,           // a file open in another group: go there, no second copy
+"workbench.editor.pinnedTabsOnSeparateRow": true, // pinned tabs keep a row of their own
 "window.autoDetectColorScheme": true,            // follow the OS light/dark setting...
 "workbench.preferredDarkColorTheme": "Dark Modern",    // names as of VS Code 1.150; formerly
 "workbench.preferredLightColorTheme": "Light Modern",  // "Default Dark/Light Modern"
@@ -1891,6 +2022,13 @@ when there is room, and in the tab's hover.
   positions.
 - **`workbench.editor.limit.*`**: unsaved tabs are never closed by the limit,
   so this only tidies up tabs you finished with.
+- **`workbench.editor.revealIfOpen`**: with two editor groups side by side,
+  opening a file already open in the other group switches to it, so the
+  same file is never edited in two tabs.
+- **`workbench.editor.pinnedTabsOnSeparateRow`**: pinned tabs (**Pin Editor**
+  in a tab's context menu) stay on a row of their own above the others, so
+  the files you keep open are always in the same place. It needs
+  `workbench.editor.showTabs` at its default, `"multiple"`.
 - **`terminal.integrated.suggest.enabled`**: suggestions come from shell
   integration and work in bash, zsh, fish, and PowerShell. It is a
   workspace-restricted setting, so it applies only in trusted workspaces.
@@ -1928,6 +2066,8 @@ large change to it.
 - [ ] `Ctrl+P` and `Ctrl+K` in the terminal reach bash instead of opening Quick
   Open or starting a chord ([§8](#keys-that-the-terminal-should-keep); full
   `settings.json` only).
+- [ ] On macOS, `cat -v` in the terminal followed by Option+B prints `^[b`,
+  not `∫` ([§8](#option-as-meta-on-macos)).
 - [ ] A Remote - SSH window shows the host name in its title bar, and the
   login terminal appears while it connects ([§9](#9-remote---ssh-settings-beyond-the-basics)).
 - [ ] A production `.code-workspace` opens with a red title bar and status bar
@@ -1940,8 +2080,13 @@ large change to it.
   `sshd_config` in the Explorer, and dragging a folder in the Explorer does
   nothing ([§18](#18-power-user-settings)).
 - [ ] A command that exits non-zero in the terminal plays the failure sound.
+- [ ] With Dark Modern, the active tab has a blue line on top and an unsaved
+  tab an amber one, and a Markdown link to a missing heading is flagged
+  ([§18](#quieter-rulers-and-clearer-tabs-on-dark-modern)).
 - [ ] The annotated `settings.json` is committed to your dotfiles repository
   and the live file is a copy of it or a symlink to it ([§14](#keeping-config-in-git-instead)).
+- [ ] After a VS Code upgrade, `git diff` on the dotfiles copy shows nothing
+  you didn't change yourself.
 
 ______________________________________________________________________
 
@@ -2205,6 +2350,12 @@ ______________________________________________________________________
 | Enforced policies | `/etc/vscode/policy.json` | Group Policy (registry) |
 | SSH config read by Remote - SSH | `~/.ssh/config` | `%USERPROFILE%\.ssh\config` |
 | Installation (package) | `/usr/share/code/` | `C:\Program Files\Microsoft VS Code\` (machine) or `%LOCALAPPDATA%\Programs\Microsoft VS Code\` (user) |
+
+On macOS, the user folder is `~/Library/Application Support/Code/User/`
+(settings, keybindings, snippets, profiles), with logs in
+`~/Library/Application Support/Code/logs/`. Extensions and `argv.json` are in
+`~/.vscode/`, as on Linux, and the app is `/Applications/Visual Studio
+Code.app`. These were checked on macOS 27.2 with VS Code 1.150.0.
 
 Insiders builds use `Code - Insiders` and `.vscode-insiders` in place of `Code`
 and `.vscode`. They are separate, so the two can run side by side.
