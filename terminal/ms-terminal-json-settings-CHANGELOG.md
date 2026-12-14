@@ -52,7 +52,7 @@ the entries point to them.
 - Evidence:
   - `multipleActions`, `setTabColor`, and `setColorScheme` exist in Terminal
     1.25.3131.0's settings model. Neither chord clashes with a
-    `defaults.json` or user binding. Both colour schemes the actions name
+    `defaults.json` or user binding. Both color schemes the actions name
     exist. `settings.json` parses as strict JSON (as shipped and with its
     optional lines uncommented), and Appendix A parses. [R2] [R4]
   - Tested live on the Windows 11 VM with the file deployed. The user pressed
@@ -64,7 +64,7 @@ the entries point to them.
     - **Title test:** after `$Host.UI.RawUI.WindowTitle = "app-set-title"`,
       the tab still read `prod`, so the typed title survives a
       shell-set title.
-    - **Unmark:** the tab colour and Darcula Admin background came back, and
+    - **Unmark:** the tab color and Darcula Admin background came back, and
       the tab showed the shell's title (`app-set-title`). Unmark drops the
       typed title rather than restoring an earlier one; §7 now says so.
   - Not tested: a multi-pane tab (the `setColorScheme` focused-pane caveat in

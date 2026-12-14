@@ -153,7 +153,7 @@ flowchart TB
 ```
 
 **Legend:** blue boxes are scripts, purple cylinders are saved data, and the
-cyan box is your session. The grey area is your Documents folder. Solid arrows
+cyan box is your session. The gray area is your Documents folder. Solid arrows
 are automatic; the dotted arrow is the one step you do by hand. Below the
 installer, arrows point from a file to whatever loads it.
 

@@ -82,11 +82,11 @@ ______________________________________________________________________
 - [7. Editor ergonomics](#7-editor-ergonomics)
   - [Indentation](#indentation)
   - [Layout and visual aids](#layout-and-visual-aids)
-  - [Editing behaviour](#editing-behaviour)
+  - [Editing behavior](#editing-behavior)
   - [File associations](#file-associations)
 - [8. Integrated terminal](#8-integrated-terminal)
   - [Default shell profiles](#default-shell-profiles)
-  - [Behaviour](#behaviour)
+  - [Behavior](#behavior)
   - [Keys that the terminal should keep](#keys-that-the-terminal-should-keep)
   - [Option as Meta on macOS](#option-as-meta-on-macos)
 - [9. Remote - SSH: settings beyond the basics](#9-remote---ssh-settings-beyond-the-basics)
@@ -122,7 +122,7 @@ ______________________________________________________________________
   - [Snippets](#snippets)
   - [Tasks](#tasks)
 - [16. Tips and tricks](#16-tips-and-tricks)
-  - [Colour-code production windows](#colour-code-production-windows)
+  - [Color-code production windows](#color-code-production-windows)
   - [Lock what you shouldn't edit](#lock-what-you-shouldnt-edit)
   - [Undo a bad save with Local History](#undo-a-bad-save-with-local-history)
   - [Compare anything](#compare-anything)
@@ -221,7 +221,7 @@ A few points that cause confusion:
   are ignored in `.vscode/settings.json`. The Settings UI notes this when it
   applies.
 - **Find where a value comes from.** In the Settings UI, a modified setting
-  shows a coloured bar and a note such as *"Also modified in: Workspace"*.
+  shows a colored bar and a note such as *"Also modified in: Workspace"*.
 
 ### Language identifiers
 
@@ -839,7 +839,7 @@ The rulers mark columns 80 and 120. In Dark Modern they are bright
 enough to cut through prose; [§18](#quieter-rulers-and-clearer-tabs-on-dark-modern)
 dims them.
 
-### Editing behaviour
+### Editing behavior
 
 ```jsonc
 "editor.formatOnSave": false,             // see note
@@ -926,7 +926,7 @@ To add a profile, or change how an existing one starts, define it under
 Pick a profile from the `+` dropdown in the terminal panel, or run
 **Terminal: Create New Terminal (With Profile)**.
 
-### Behaviour
+### Behavior
 
 ```jsonc
 "terminal.integrated.scrollback": 10000,              // default 1000 is short for log output
@@ -1070,7 +1070,7 @@ install and launch. Each takes a string or a per-host object, for example
 `{ "dbhost": "http://proxy.example.internal:3128" }`. A change applies only
 after **Remote-SSH: Kill VS Code Server on Host…**. With
 `"remote.SSH.useCurlAndWgetConfigurationFiles": true`, the installer also
-honours the host's `.curlrc`/`.wgetrc`.
+honors the host's `.curlrc`/`.wgetrc`.
 
 ### Per-host settings (Remote/Machine scope)
 
@@ -1149,8 +1149,8 @@ Put the host in the window title:
 "window.title": "${remoteName}${separator}${rootName}${separator}${activeEditorShort}${dirty}"
 ```
 
-For production hosts, colour the window too (see
-[§16](#colour-code-production-windows)).
+For production hosts, color the window too (see
+[§16](#color-code-production-windows)).
 
 ### Remote Tunnels bypass your SSH controls
 
@@ -1330,7 +1330,7 @@ ______________________________________________________________________
 "http.systemCertificates": true      // default; trust the OS certificate store
 ```
 
-VS Code also honours `HTTP_PROXY`/`HTTPS_PROXY`/`NO_PROXY` environment variables
+VS Code also honors `HTTP_PROXY`/`HTTPS_PROXY`/`NO_PROXY` environment variables
 when it is started from a shell that sets them.
 
 ### Internal / TLS-inspecting CA
@@ -1414,11 +1414,11 @@ look-alike extensions exist.
 
 | Extension ID | Purpose |
 | -- | -- |
-| `mechatroner.rainbow-csv` | Column colouring and SQL-like queries over CSV/TSV exports |
+| `mechatroner.rainbow-csv` | Column coloring and SQL-like queries over CSV/TSV exports |
 | `ms-vscode.hexeditor` | Hex editor (find BOMs, stray `\r`, binary headers) |
 | `usernamehw.errorlens` | Show diagnostics inline at the end of the line |
 | `streetsidesoftware.code-spell-checker` | Spelling in comments and Markdown |
-| `johnpapa.vscode-peacock` | Colour each workspace window (alternative to §16's manual approach) |
+| `johnpapa.vscode-peacock` | Color each workspace window (alternative to §16's manual approach) |
 | `mhutchie.git-graph` | Commit graph view. Unmaintained since 2021; the built-in Source Control **Graph** view covers most uses. |
 | `emilast.logfilehighlighter` | Syntax highlighting for `.log` files (levels, timestamps, GUIDs, IPs) |
 
@@ -1656,9 +1656,9 @@ ______________________________________________________________________
 
 ## 16. Tips and tricks
 
-### Colour-code production windows
+### Color-code production windows
 
-Colour the title bar and status bar per workspace, so a production session
+Color the title bar and status bar per workspace, so a production session
 can't be mistaken for a lab one. Save a local **workspace file** (for example
 `~/workspaces/prod-web01.code-workspace`). It can point at a remote folder and
 carries its own settings:
@@ -1680,7 +1680,7 @@ carries its own settings:
 }
 ```
 
-Open it with `code ~/workspaces/prod-web01.code-workspace`. Title-bar colours need
+Open it with `code ~/workspaces/prod-web01.code-workspace`. Title-bar colors need
 `"window.titleBarStyle": "custom"`, which is the default on Windows and on
 current Linux builds.
 
@@ -1732,7 +1732,7 @@ config file. Over Remote - SSH, the history is stored on the remote host.
   does not: VS Code runs ripgrep in CRLF mode, where `$` already matches
   before `\r\n`), and `[^\x00-\x7F]` finds
   non-ASCII characters (with regex on).
-- `"search.useIgnoreFiles": true` (default) honours `.gitignore`. Turn it off
+- `"search.useIgnoreFiles": true` (default) honors `.gitignore`. Turn it off
   per search with the **Use Exclude Settings and Ignore Files** toggle when you
   need to search ignored files (build output, archives).
 
@@ -1909,7 +1909,7 @@ Explorer), which takes two deliberate steps.
 "workbench.editor.highlightModifiedTabs": true
 ```
 
-Modified tabs get a coloured border along the top, not just the small dot
+Modified tabs get a colored border along the top, not just the small dot
 that replaces the close button. A config edited but never saved on a remote
 host is easy to leave behind when you close the laptop. Hot exit (`files.hotExit`, on by
 default) keeps the unsaved text in VS Code, but the service is still running the old file.
@@ -1928,10 +1928,10 @@ when there is room, and in the tab's hover.
 
 ### Quieter rulers and clearer tabs on Dark Modern
 
-Checked on 1.150.0. Dark Modern draws the rulers (§7) in a mid grey
+Checked on 1.150.0. Dark Modern draws the rulers (§7) in a mid gray
 (`#5A5A5A`) that cuts through prose, and its tabs are hard to tell apart:
 inactive tabs (`#181818`), the active tab (`#1F1F1F`), and the lines between
-them (`#2B2B2B`) are a few shades apart. Colours set under a theme's name
+them (`#2B2B2B`) are a few shades apart. Colors set under a theme's name
 apply only while that theme is active:
 
 ```jsonc
@@ -1957,7 +1957,7 @@ apply only while that theme is active:
   them `Default Dark Modern` and so on, and 1.150.0 marks the old names as
   invalid. Its new defaults, used when nothing is set, are `Dark 2026` and
   `Light 2026`. The `[Dark Modern]` key must match the name the running build
-  uses; on an older build these colours are silently ignored. The release
+  uses; on an older build these colors are silently ignored. The release
   that made the change was not identified.
 - **Rulers.** `#333333` sits between Dark Modern's panel borders (`#2B2B2B`)
   and its indent guides (`#404040`): visible when you look for it, quiet in
@@ -1966,13 +1966,13 @@ apply only while that theme is active:
 - **The modern UI ignores the theme's tab top line.** 1.150.0 turns on a new
   "modern UI" by default (`workbench.experimental.modernUI`), with
   "connected" editor tabs. Those tabs draw the line on top of the active tab
-  only from colours set in `workbench.colorCustomizations`; the theme's own
+  only from colors set in `workbench.colorCustomizations`; the theme's own
   `tab.activeBorderTop` is ignored. Without `tab.activeBorderTop` here, the
   active tab has no blue line while the editor has focus. This was found by
   reading the 1.150.0 workbench code, not in the documentation.
 - **Unsaved tabs in amber.** `highlightModifiedTabs` (above) draws its line in
   `#3399CC` by default, a blue easily taken for the active tab's. `#E2C08D` is
-  the colour the Explorer and Source Control use for modified files. The
+  the color the Explorer and Source Control use for modified files. The
   `80` suffix is 50% opacity, as VS Code uses for its own default on tabs
   that are not active.
 
@@ -2062,7 +2062,7 @@ large change to it.
   everywhere.
 - [ ] A two-line paste into the integrated terminal triggers the confirmation
   prompt, and right-click opens a menu instead of pasting
-  ([§8](#behaviour)).
+  ([§8](#behavior)).
 - [ ] `Ctrl+P` and `Ctrl+K` in the terminal reach bash instead of opening Quick
   Open or starting a chord ([§8](#keys-that-the-terminal-should-keep); full
   `settings.json` only).
@@ -2071,7 +2071,7 @@ large change to it.
 - [ ] A Remote - SSH window shows the host name in its title bar, and the
   login terminal appears while it connects ([§9](#9-remote---ssh-settings-beyond-the-basics)).
 - [ ] A production `.code-workspace` opens with a red title bar and status bar
-  and a `PROD` title ([§16](#colour-code-production-windows)).
+  and a `PROD` title ([§16](#color-code-production-windows)).
 - [ ] **Help → Check for Updates** is the only way an update starts, and the
   Extensions view does not auto-update anything ([§11](#updates)).
 - [ ] No chat panel or Copilot entry point appears, unless you removed
@@ -2095,7 +2095,7 @@ ______________________________________________________________________
 A complete user `settings.json` using the recommendations above. Paste it into
 **Preferences: Open User Settings (JSON)**, then remove what you don't want.
 Values that match the 1.140.0 defaults are included where stating them makes
-the intent clear. They are labelled `(default)`.
+the intent clear. They are labeled `(default)`.
 
 This is the baseline. The file `settings.json` next to this guide is the full
 configuration: everything below plus the extras from the numbered sections

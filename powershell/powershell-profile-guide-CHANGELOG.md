@@ -632,7 +632,7 @@ Terminal tab.
 - §8: sensitive-history filtering and the Ctrl+Alt+? key list. Taken from
   [R4].
 - §14: the symbolic-link route.
-- Up-arrow prefix search and the grey prediction were checked through
+- Up-arrow prefix search and the gray prediction were checked through
   `Get-PSReadLineKeyHandler` and `Get-PSReadLineOption`, not by typing into a
   Windows Terminal tab.
 

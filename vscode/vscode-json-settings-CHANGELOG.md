@@ -35,12 +35,12 @@ folder, so its values were seen working, not only parsed. Commits:
 
 - **Quieter rulers and clearer tabs on Dark Modern** (§18, `settings.json`).
   Theme-scoped `workbench.colorCustomizations`: rulers `#333333`; tab borders,
-  inactive tab and tab bar colours; the active tab's top line set explicitly;
+  inactive tab and tab bar colors; the active tab's top line set explicitly;
   amber (`#E2C08D`) lines on unsaved tabs in place of the default blue. Light
-  Modern gets a ruler colour only.
+  Modern gets a ruler color only.
 - **Modern UI note** (§18). 1.150.0 enables `workbench.experimental.modernUI`
   by default. Its connected editor tabs draw the active tab's top line only
-  from user colour customizations and ignore the theme's
+  from user color customizations and ignore the theme's
   `tab.activeBorderTop`, so the setting has to be set. [R4]
 - **macOS** (intro, §8, §14, Appendix C, `settings.json`): zsh as the default
   terminal profile (`terminal.integrated.defaultProfile.osx`); new subsection
@@ -55,7 +55,7 @@ folder, so its values were seen working, not only parsed. Commits:
   `workbench.editor.pinnedTabsOnSeparateRow` (§18).
 - **§14**: a symlinked settings file receives whatever VS Code writes to it;
   read `git diff` before committing. **§19**: checks for the Option key, tab
-  colours, Markdown validation, and an unexpected diff after an upgrade.
+  colors, Markdown validation, and an unexpected diff after an upgrade.
 
 ### Verified
 

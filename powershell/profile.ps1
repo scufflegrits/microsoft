@@ -106,7 +106,7 @@ Set-PSReadLineOption @__profilePsrlOptions
 # Engine history is separate from PSReadLine's saved command history.
 $MaximumHistoryCount = 10000
 
-# History-based prediction (grey inline suggestion) needs PSReadLine 2.1+;
+# History-based prediction (gray inline suggestion) needs PSReadLine 2.1+;
 # prediction can also throw when the console has no
 # virtual terminal support, so failure is ignored.
 if ($__profilePsrl -ge [version]'2.1.0') {

@@ -135,7 +135,7 @@ changelog).
   loading the profile. All 19 keys listed are bound to the functions shown,
   in both editions. 5.1's PSReadLine 2.0.0 binds `Ctrl+U` to
   `BackwardKillLine` and 2.4.5 to `BackwardKillInput`; both delete to the
-  start of the line. Accepting the grey suggestion with `Right`/`End` is from
+  start of the line. Accepting the gray suggestion with `Right`/`End` is from
   the PSReadLine documentation; prediction is off in 5.1. [R2]
 - The Install commands are the guide's §5 and §6 commands, shortened (no
   dated backup). §5 and §6 themselves were run as written on the VM. [R1]

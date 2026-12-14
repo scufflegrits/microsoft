@@ -24,7 +24,7 @@
 //      ones the commented associations need (§13).
 //   3. Uncomment the proxy block (§12) and remote.SSH.path (Windows) only on
 //      machines that need them; Settings Sync is told to skip them below.
-//   4. Production colours belong in a per-host .code-workspace file, not
+//   4. Production colors belong in a per-host .code-workspace file, not
 //      here (§16).
 // =============================================================================
 {
@@ -90,7 +90,7 @@
     "workbench.tree.renderIndentGuides": "always",
     "breadcrumbs.enabled": true,
 
-    // Editing behaviour: nothing rewrites a live config behind your back.
+    // Editing behavior: nothing rewrites a live config behind your back.
     "editor.formatOnSave": false,                    // enable per workspace/language only
     "editor.formatOnSaveMode": "modifications",      // if a workspace enables it: changed lines only
     "editor.linkedEditing": true,
@@ -101,7 +101,7 @@
     "files.autoSave": "off",                         // a half-typed config must never hit disk
     "workbench.editor.enablePreview": true,
 
-    // File associations for configs without a recognised extension
+    // File associations for configs without a recognized extension
     "files.associations": {
         "*.conf": "ini",
         "**/nginx/**/*.conf": "nginx",               // needs an nginx syntax extension
