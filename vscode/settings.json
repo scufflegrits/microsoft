@@ -79,6 +79,7 @@
     "editor.wordWrap": "off",                        // configs: off; prose: on per language
     "editor.minimap.enabled": false,
     "editor.stickyScroll.enabled": true,             // shows which YAML block / function you're in
+    "editor.stickyScroll.maxLineCount": 8,           // default 5 is short for nested YAML/JSON
     "editor.guides.bracketPairs": "active",
     "editor.bracketPairColorization.enabled": true,  // (default)
     "editor.cursorBlinking": "solid",
@@ -123,6 +124,10 @@
         "files.trimTrailingWhitespace": false,       // two trailing spaces = <br>
         "editor.wordWrap": "on"
     },
+    // Markdown language features (plain keys, not in the block above)
+    "markdown.validate.enabled": true,               // flag links to missing files and headings
+    "markdown.updateLinksOnFileMove.enabled": "prompt",   // offer to fix links when a .md moves
+    "markdown.editor.pasteUrlAsFormattedLink.enabled": "smart",  // URL over selected text -> [text](url)
     "[yaml]": {
         "editor.tabSize": 2,
         "editor.unicodeHighlight.nonBasicASCII": true
@@ -148,6 +153,7 @@
     // ───────────────────────── Integrated terminal (§8) ─────────────────
     "terminal.integrated.defaultProfile.linux": "bash",
     "terminal.integrated.defaultProfile.windows": "PowerShell",   // pwsh 7 if installed
+    "terminal.integrated.defaultProfile.osx": "zsh",              // macOS's login shell
     "terminal.integrated.profiles.linux": {
         "bash": { "path": "bash", "args": ["-l"] },  // login shell: reads ~/.bash_profile
         "root shell": { "path": "sudo", "args": ["-i"] }
@@ -175,6 +181,7 @@
         "-workbench.action.quickOpen"                // Ctrl+P and Ctrl+E go to bash
     ],
     "terminal.integrated.allowChords": false,        // Ctrl+K = kill-line in the shell
+    "terminal.integrated.macOptionIsMeta": true,     // macOS: Option+B/F jump words, not type ∫ ƒ
     // §18: tabs that show where you are
     "terminal.integrated.tabs.title": "${process}${separator}${sequence}",
     "terminal.integrated.tabs.description": "${cwd}",
@@ -317,5 +324,8 @@
     "workbench.editor.highlightModifiedTabs": true,
     // Cap open tabs; unsaved tabs are never closed by the limit
     "workbench.editor.limit.enabled": true,
-    "workbench.editor.limit.value": 12
+    "workbench.editor.limit.value": 12,
+    // A file already open in another group: jump to it, don't open a copy
+    "workbench.editor.revealIfOpen": true,
+    "workbench.editor.pinnedTabsOnSeparateRow": true // pinned tabs keep their own row
 }
