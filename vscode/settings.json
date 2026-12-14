@@ -209,6 +209,30 @@
     // uses its new defaults, "Dark 2026" and "Light 2026".
     "workbench.preferredDarkColorTheme": "Dark Modern",
     "workbench.preferredLightColorTheme": "Light Modern",
+    // Dim the editor.rulers lines: the theme defaults (#5A5A5A on Dark
+    // Modern, lightgrey on Light Modern) cut through prose. On Dark Modern,
+    // also make the tabs easier to tell apart: its inactive tabs (#181818),
+    // active tab (#1F1F1F) and tab borders (#2B2B2B) are nearly the same.
+    "workbench.colorCustomizations": {
+        "[Dark Modern]": {
+            "editorRuler.foreground": "#333333",            // between panel borders and indent guides
+            "tab.border": "#3A3A3A",                        // visible line between tabs
+            "tab.inactiveBackground": "#141414",            // push inactive tabs back...
+            "editorGroupHeader.tabsBackground": "#141414",  // ...and the empty bar to match
+            "tab.inactiveForeground": "#8A8A8A",            // dimmer names on inactive tabs
+            // The modern UI tabs (1.150) draw these only when set here; the
+            // theme's own values are ignored
+            "tab.activeBorderTop": "#0078D4",               // Dark Modern's blue, active tab
+            "tab.unfocusedActiveBorderTop": "#0078D466",    // faint blue marker when focus is elsewhere
+            // Unsaved tabs (highlightModifiedTabs, §18): amber like modified
+            // files in Explorer, not a blue that looks like the active tab's
+            "tab.activeModifiedBorder": "#E2C08D",
+            "tab.inactiveModifiedBorder": "#E2C08D80",
+            "tab.unfocusedActiveModifiedBorder": "#E2C08D80",
+            "tab.unfocusedInactiveModifiedBorder": "#E2C08D80"
+        },
+        "[Light Modern]": { "editorRuler.foreground": "#EEEEEE" }
+    },
 
     // ───────────────────────── Git & diff (§10) ─────────────────────────
     "git.autofetch": false,                          // noisy with many remote windows
@@ -231,7 +255,10 @@
     "update.mode": "manual",                         // nothing updates mid change window
     "update.showReleaseNotes": true,
     "extensions.autoUpdate": "off",                  // review extension updates deliberately
-    "extensions.autoCheckUpdates": true, // remove if you use Copilot/chat
+    "extensions.autoCheckUpdates": true,             // ...but still be told about them
+    // Middle ground instead of "off": auto-update after a 72-hour hold
+    // "extensions.autoUpdateDelay": 72,
+    "chat.disableAIFeatures": true,                  // remove if you use Copilot/chat
     "security.workspace.trust.enabled": true,        // (default) keep it
     "security.workspace.trust.untrustedFiles": "prompt",
 
