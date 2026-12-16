@@ -1,6 +1,6 @@
 ---
 Title: Changelog — PowerShell Profile Cheat Sheet
-Updated: 2026-12-12
+Updated: 2026-12-15
 Companion: powershell-profile-cheat-sheet
 ---
 
@@ -8,6 +8,11 @@ Companion: powershell-profile-cheat-sheet
 
 Changes to `powershell-profile-cheat-sheet.md`, newest first. Sources are
 collected in [References](#references).
+
+## Unreleased
+
+- Updated the PSReadLine key reference for Bash-style prefix completion on Tab
+  and the selectable completion menu on Ctrl+Spacebar.
 
 ## r2.1.0 — 2026-12-12
 

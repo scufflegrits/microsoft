@@ -485,7 +485,8 @@ Set-PSReadLineOption -EditMode Emacs -BellStyle None -HistoryNoDuplicates `
     -MaximumHistoryCount 10000 -HistorySearchCursorMovesToEnd
 Set-PSReadLineKeyHandler -Key UpArrow   -Function HistorySearchBackward
 Set-PSReadLineKeyHandler -Key DownArrow -Function HistorySearchForward
-Set-PSReadLineKeyHandler -Key Tab       -Function MenuComplete
+Set-PSReadLineKeyHandler -Key Tab       -Function Complete
+Set-PSReadLineKeyHandler -Key Ctrl+Spacebar -Function MenuComplete
 ```
 
 | Setting | bash equivalent |
@@ -494,11 +495,13 @@ Set-PSReadLineKeyHandler -Key Tab       -Function MenuComplete
 | `-HistoryNoDuplicates` | `HISTCONTROL=ignoredups` |
 | `-MaximumHistoryCount 10000` | `HISTSIZE=10000` |
 | `HistorySearchBackward` on Up | `"\e[A": history-search-backward` in `~/.inputrc` |
-| `MenuComplete` on Tab | `TAB: menu-complete` |
+| `Complete` on Tab | `TAB: complete` |
+| `MenuComplete` on Ctrl+Spacebar | Selectable completion menu |
 
 On PSReadLine 2.1 and later, the profile also shows history predictions in
 `ListView`. This keeps history suggestions visually separate from filename
-completion; Tab continues to invoke the completion menu.
+completion. Tab uses Bash-style prefix completion; Ctrl+Space opens the
+selectable completion menu.
 
 History is saved across sessions in `(Get-PSReadLineOption).HistorySavePath`,
 one file per host, like `~/.bash_history`. The file is named after the host
@@ -775,6 +778,10 @@ it can only offer file names unless a **completer** is registered with
 
 When a completer has nothing to offer (for example `scp ./lo<Tab>`), PowerShell
 falls back to completing file names, as bash does.
+
+Tab uses PSReadLine's `Complete` function: it fills the longest unambiguous
+prefix, then shows matches when completion is ambiguous. Press Tab again to
+cycle through matches. Use Ctrl+Spacebar to open the selectable menu directly.
 
 ### Hosts from ~/.ssh/config
 

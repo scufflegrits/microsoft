@@ -13,6 +13,11 @@ are collected in [References](#references).
 
 ## Unreleased
 
+- Bound Tab to PSReadLine's Bash-style `Complete` function, which fills an
+  unambiguous prefix before listing matches. Ctrl+Spacebar opens the selectable
+  completion menu directly. An interactive PTY check on win11lab completed
+  `install-` on the first Tab and showed both matching files on the second.
+  The Windows suite passed all 262 tests with no analyzer findings.
 - Raised the test runner's minimum Pester version to 6.3.0, matching CI and
   the reference VM. The guide, cheat sheet, project instructions, and VM
   wrapper now state the same requirement. Pester 5 is no longer supported by

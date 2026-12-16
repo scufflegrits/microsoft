@@ -247,7 +247,8 @@ Emacs edit mode, the same as bash's default:
 | -- | -- |
 | Type a prefix, then `Up` / `Down` | Steps through history lines that **start with** the prefix |
 | `Ctrl+R` / `Ctrl+S` | Search history backward / forward |
-| `Tab` | Shows a menu of completions; `Tab` again cycles through them |
+| `Tab` | Completes the longest common prefix; press again to list or cycle matches |
+| `Ctrl+Spacebar` | Opens the selectable completion menu |
 | `Right` or `End` | Accepts the gray history suggestion (PowerShell 7 only) |
 | `Ctrl+A` / `Ctrl+E` | Start / end of line |
 | `Ctrl+K` / `Ctrl+U` | Delete to the end / start of the line |

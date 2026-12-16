@@ -118,8 +118,9 @@ if ($__profilePsrl -ge [version]'2.1.0') {
 # like "history-search-backward" in ~/.inputrc.
 Set-PSReadLineKeyHandler -Key UpArrow -Function HistorySearchBackward
 Set-PSReadLineKeyHandler -Key DownArrow -Function HistorySearchForward
-# Tab cycles through a menu of completions instead of completing in place.
-Set-PSReadLineKeyHandler -Key Tab -Function MenuComplete
+# Tab uses Bash-style prefix completion; Ctrl+Space opens the selectable menu.
+Set-PSReadLineKeyHandler -Key Tab -Function Complete
+Set-PSReadLineKeyHandler -Key Ctrl+Spacebar -Function MenuComplete
 
 # A line typed with a leading space stays out of the history FILE, like
 # bash's HISTCONTROL=ignorespace: a quick way to keep a one-off secret off
@@ -684,7 +685,8 @@ git|Examples|Example||gsw -c feature/x|Create and switch to a branch
 git|Examples|Example||gd --staged|Show staged changes
 term|Keys|Key||Prefix then Up / Down|Recall lines starting with that prefix
 term|Keys|Key||Ctrl+R / Ctrl+S|Search history backward / forward
-term|Keys|Key||Tab|Open the menu and cycle through completions
+term|Keys|Key||Tab|Complete prefix; repeat Tab for choices
+term|Keys|Key||Ctrl+Spacebar|Open the selectable completion menu
 term|Keys|Key||Right / End|Accept a history suggestion
 term|Keys|Key||Ctrl+A / Ctrl+E|Move to start / end of line
 term|Keys|Key||Ctrl+K / Ctrl+U|Delete to end / start of line

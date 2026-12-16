@@ -155,7 +155,8 @@ Describe 'PSReadLine and history' {
         $MaximumHistoryCount | Should -Be 10000
         $bound = Get-PSReadLineKeyHandler -Bound
         ($bound | Where-Object Key -eq 'UpArrow').Function | Should -Be 'HistorySearchBackward'
-        ($bound | Where-Object Key -eq 'Tab').Function | Should -Be 'MenuComplete'
+        ($bound | Where-Object Key -eq 'Tab').Function | Should -Be 'Complete'
+        ($bound | Where-Object Key -eq 'Ctrl+Spacebar').Function | Should -Be 'MenuComplete'
     }
     It 'requests history predictions in ListView' {
         if ((Get-Module PSReadLine).Version -lt [version]'2.1.0') {
