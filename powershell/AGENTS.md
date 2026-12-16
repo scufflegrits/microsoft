@@ -75,7 +75,7 @@ are relative to this directory unless a command specifies the repository root.
 ## Run the relevant checks
 
 Use the existing runner for the full Windows suite. It isolates interactive
-state, runs Pester 5 or later and applies the project analyzer settings.
+state, runs Pester 6.3.0 or later and applies the project analyzer settings.
 From `powershell/` in PowerShell 7.6+ on Windows with PSScriptAnalyzer installed,
 use a fresh report path for each run.
 

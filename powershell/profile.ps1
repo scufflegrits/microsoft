@@ -396,7 +396,7 @@ function pkill {                                       # pkill NAME  (asks first
 function env { Get-ChildItem -Path Env: | Sort-Object Name }   # env
 function path {                                        # echo $PATH | tr : '\n'
     $env:PATH -split ';' | Where-Object { $_ } | ForEach-Object {
-        [pscustomobject]@{ Exists = (Test-Path -LiteralPath $_); Path = $_ }
+        [pscustomobject]@{ Exists = (Test-Path -LiteralPath $_ -ErrorAction SilentlyContinue); Path = $_ }
     }
 }
 function export {                                      # export NAME=value ...

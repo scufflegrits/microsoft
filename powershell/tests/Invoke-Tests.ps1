@@ -1,7 +1,7 @@
 #Requires -Version 7.6
 <#
 .SYNOPSIS
-    Runs the profile tests (Pester 5+) and PSScriptAnalyzer in the current
+    Runs the profile tests (Pester 6.3.0+) and PSScriptAnalyzer in the current
     edition. Exit code: number of failed tests, blocks, and test files plus
     analyzer findings, capped at 255 (ssh passes only 8 bits, so 256 would
     read as 0). A missing result or an otherwise successful run that discovers
@@ -24,10 +24,10 @@
     the same edition: the tests load the profile and change PSReadLine's
     history path, options, and keys, which could not all be put back.
 
-    Needs Pester 5 or later and (for linting) PSScriptAnalyzer, installed
+    Needs Pester 6.3.0 or later and (for linting) PSScriptAnalyzer, installed
     for PowerShell 7, for example (elevated):
       [IO.Directory]::CreateDirectory('C:\Program Files\PowerShell\Modules') | Out-Null
-      Save-PSResource Pester, PSScriptAnalyzer -Path 'C:\Program Files\PowerShell\Modules' -TrustRepository
+      Save-PSResource -Name Pester -Version 6.3.0 -Path 'C:\Program Files\PowerShell\Modules' -TrustRepository
 #>
 param(
     [ValidateSet('None', 'Normal', 'Detailed', 'Diagnostic')]
@@ -53,7 +53,7 @@ if (Get-Module -Name PSReadLine) {
 # must run with the console default of Continue.
 $root = Split-Path -Parent $PSScriptRoot
 
-Import-Module Pester -MinimumVersion 5.0 -ErrorAction Stop
+Import-Module Pester -MinimumVersion 6.3.0 -ErrorAction Stop
 $config = New-PesterConfiguration
 $config.Run.Path = $PSScriptRoot
 $config.Run.PassThru = $true

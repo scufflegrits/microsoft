@@ -1,6 +1,6 @@
 ---
 Title: Changelog — PowerShell Profile Guide
-Updated: 2026-12-13
+Updated: 2026-12-15
 Companion: powershell-profile-guide
 ---
 
@@ -13,6 +13,19 @@ are collected in [References](#references).
 
 ## Unreleased
 
+- Raised the test runner's minimum Pester version to 6.3.0, matching CI and
+  the reference VM. The guide, cheat sheet, project instructions, and VM
+  wrapper now state the same requirement. Pester 5 is no longer supported by
+  the runner.
+- Hardened portability and shell safety checks: T40 skips only symbolic-link
+  cases when the host cannot create them; the SSH runner rejects unsupported
+  verbosity values; and `path` suppresses access errors for inaccessible
+  entries. History prediction tests now assert the profile's request without
+  requiring a non-interactive console to enable prediction.
+- Windows verification on win11lab with PowerShell 7.7.1, Pester 6.3.0 and
+  PSScriptAnalyzer 1.25.0 passed 262 tests with no skips or analyzer findings.
+  Pester 5.9.2 was not tested; acquiring it from the VM's package source
+  returned `Not Found`.
 - Extended syntax checks to the test runner, installer stress script and
   analyzer settings. Failures identify the file, line and column.
 - The test runner now fails when Pester discovers zero tests. An

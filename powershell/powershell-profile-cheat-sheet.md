@@ -275,7 +275,7 @@ ______________________________________________________________________
 | How long it took | `$ProfileLoadMs` |
 | Which revision is installed | `$ProfileVersion` (compare with the guide's `Version`) |
 | Update to the repository's copy | `.\Install-Profile.ps1` (says `up to date` if nothing changed) |
-| Run the tests | `.\tests\Invoke-Tests.ps1`, in `pwsh` 7.6 or later (needs Pester 5+) |
+| Run the tests | `.\tests\Invoke-Tests.ps1`, in `pwsh` 7.6 or later (needs Pester 6.3.0+) |
 | Start without any profile | `pwsh -NoProfile` / `powershell -NoProfile` |
 | Machine-only settings | Copy `profile.d\90-local.ps1.example` to `90-local.ps1` and edit it; every `profile.d\*.ps1` loads in name order |
 | All four profile paths | `$PROFILE \| Select-Object *Host* \| Format-List` |

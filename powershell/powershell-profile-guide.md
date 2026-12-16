@@ -1,7 +1,7 @@
 ---
 Title: PowerShell Profile Guide — .bashrc and .profile for Windows
 Version: r2.1.0
-Updated: 2026-12-13
+Updated: 2026-12-15
 Scope: Windows 11, PowerShell 7.6 or later
 Reference build: PowerShell 7.7.1 (Microsoft Store), PSReadLine 2.4.5, Windows 11 24H2
 Companion: powershell-profile-cheat-sheet, Powershell-Script-Guide, starship-powershell-guide, ms-terminal-json-settings
@@ -527,6 +527,12 @@ a user-installed module can override the bundled one. History prediction
 requires 2.1 or later and can fail if output is redirected or the console
 lacks virtual terminal support. The profile handles that failure. Engine
 history and PSReadLine history each have a limit of 10,000 entries.
+
+Prediction is a console feature: a non-interactive test process may not
+support it, even when it imports PSReadLine and dot-sources the profile. In
+that case the guarded setting leaves prediction disabled for that process.
+Verify the configured `History` source and `ListView` style in an interactive
+terminal; a PTY-backed SSH session is suitable for this check.
 
 To list every key binding: `Get-PSReadLineKeyHandler`. Pressing Ctrl+Alt+? in
 the console also shows the bindings.
@@ -1269,13 +1275,14 @@ not failed. Things the tests can't do for real (`open`, `admin`, `tail -f`,
 with the right arguments. A fixture editor also records the arguments passed
 for quoted editor and profile paths.
 
-**Requirements:** Pester 5 or later and PSScriptAnalyzer. If PSScriptAnalyzer
+**Requirements:** Pester 6.3.0 or later and PSScriptAnalyzer. If PSScriptAnalyzer
 is missing, the runner warns and skips linting; with `-RequireAnalyzer`, which
 CI and `run-on-vm.sh` use, that counts as a failure. Install both from an elevated prompt.
 
 ```powershell
 [IO.Directory]::CreateDirectory('C:\Program Files\PowerShell\Modules') | Out-Null
-Save-PSResource -Name Pester, PSScriptAnalyzer -Path 'C:\Program Files\PowerShell\Modules' -TrustRepository
+Save-PSResource -Name Pester -Version 6.3.0 -Path 'C:\Program Files\PowerShell\Modules' -TrustRepository
+Save-PSResource -Name PSScriptAnalyzer -Version 1.25.0 -Path 'C:\Program Files\PowerShell\Modules' -TrustRepository
 ```
 
 On the reference VM this installed Pester 6.3.0 and PSScriptAnalyzer 1.25.0.
@@ -1288,7 +1295,10 @@ PROFILE_TEST_VM=user@win11 tests/run-on-vm.sh Detailed   # every test name
 ```
 
 `PROFILE_TEST_SSH_OPTS` passes extra `ssh`/`scp` options (key file, known
-hosts file). The script exits 0 only if PowerShell 7 passes.
+hosts file). The optional verbosity argument accepts only `Normal` or
+`Detailed`; other values are rejected before the wrapper connects. The script
+exits 0 only if PowerShell 7 passes. T40 symbolic-link cases are skipped with
+a reason when the VM cannot create symbolic links; junction cases still run.
 
 ### Continuous integration
 
@@ -1429,6 +1439,9 @@ Check the following in a new PowerShell 7 tab.
   alias.
 - [ ] `(Get-PSReadLineOption).EditMode` is `Emacs`, and
   `(Get-PSReadLineOption).MaximumHistoryCount` is `10000`.
+- [ ] In an interactive terminal, `(Get-PSReadLineOption).PredictionSource`
+  is `History` and `(Get-PSReadLineOption).PredictionViewStyle` is `ListView`.
+  Non-interactive test sessions may not support predictions.
 - [ ] Typing `git` then Up arrow cycles only through history lines that
   start with `git`.
 - [ ] `Get-Command curl` shows `curl.exe` (an `Application`), not an alias.

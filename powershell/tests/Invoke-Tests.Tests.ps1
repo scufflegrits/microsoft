@@ -134,7 +134,7 @@ $modules = Join-Path $PSScriptRoot 'modules'
 $null = [IO.Directory]::CreateDirectory($modules)
 Copy-Item -LiteralPath $module.ModuleBase -Destination "$modules/Pester" -Recurse -ErrorAction Stop
 $env:PSModulePath = $modules + [IO.Path]::PathSeparator + (Join-Path $PSHOME 'Modules')
-Import-Module Pester -MinimumVersion 5.0 -ErrorAction Stop
+Import-Module Pester -MinimumVersion 6.3.0 -ErrorAction Stop
 if (Get-Module -ListAvailable PSScriptAnalyzer) { throw 'Analyzer still visible' }
 'Analyzer absent'
 & "$PSScriptRoot/tests/Invoke-Tests.ps1" @args

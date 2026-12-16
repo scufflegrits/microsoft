@@ -394,7 +394,22 @@ Describe 'Backup history' {
         $LASTEXITCODE | Should -Be 0
     }
     Context 'Links and cloud files' {
-        BeforeAll { Add-Type -Path (Join-Path $PSScriptRoot 'ReparseFixture.cs') }
+        BeforeAll {
+            Add-Type -Path (Join-Path $PSScriptRoot 'ReparseFixture.cs')
+            $script:CanCreateSymbolicLinks = $false
+            $linkTarget = Join-Path $TestDrive 'symbolic-link-target.txt'
+            $linkPath = Join-Path $TestDrive 'symbolic-link-probe.txt'
+            Set-Content -LiteralPath $linkTarget -Value 'probe'
+            try {
+                $null = New-Item -ItemType SymbolicLink -Path $linkPath -Target $linkTarget -ErrorAction Stop
+                $script:CanCreateSymbolicLinks = $true
+            }
+            catch { $script:CanCreateSymbolicLinks = $false }
+            finally {
+                Remove-Item -LiteralPath $linkPath -Force -ErrorAction SilentlyContinue
+                Remove-Item -LiteralPath $linkTarget -Force -ErrorAction SilentlyContinue
+            }
+        }
         BeforeEach {
             # One installed update, and an interrupted one with one file written.
             Set-Pair $live A
@@ -415,6 +430,10 @@ Describe 'Backup history' {
             $outside = New-Docs
             if (-not (Test-Path $path)) { Set-Content $path 'sentinel' }
             $kind = if (Test-Path $path -PathType Container) { 'Junction' } else { 'SymbolicLink' }
+            if ($kind -eq 'SymbolicLink' -and -not $script:CanCreateSymbolicLinks) {
+                Set-ItResult -Skipped -Because 'symbolic link creation is unavailable; junction cases still run'
+                return
+            }
             Move-Item -LiteralPath $path -Destination "$outside\moved"
             $null = New-Item -ItemType $kind -Path $path -Target "$outside\moved"
             try {

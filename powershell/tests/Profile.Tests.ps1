@@ -152,14 +152,28 @@ Describe 'PSReadLine and history' {
         $o = Get-PSReadLineOption
         "$($o.EditMode)" | Should -Be 'Emacs'
         $o.MaximumHistoryCount | Should -Be 10000
-        if ((Get-Module PSReadLine).Version -ge [version]'2.1.0') {
-            "$($o.PredictionSource)" | Should -Be 'History'
-            "$($o.PredictionViewStyle)" | Should -Be 'ListView'
-        }
         $MaximumHistoryCount | Should -Be 10000
         $bound = Get-PSReadLineKeyHandler -Bound
         ($bound | Where-Object Key -eq 'UpArrow').Function | Should -Be 'HistorySearchBackward'
         ($bound | Where-Object Key -eq 'Tab').Function | Should -Be 'MenuComplete'
+    }
+    It 'requests history predictions in ListView' {
+        if ((Get-Module PSReadLine).Version -lt [version]'2.1.0') {
+            Set-ItResult -Skipped -Because 'history prediction needs PSReadLine 2.1 or later'
+            return
+        }
+        $script:HistoryPredictionOptions = $null
+        Mock Set-PSReadLineOption {
+            if ($PredictionSource -eq 'History') {
+                $script:HistoryPredictionOptions = [pscustomobject]@{
+                    Source = $PredictionSource
+                    ViewStyle = $PredictionViewStyle
+                }
+            }
+        }
+        . $ProfilePath
+        $script:HistoryPredictionOptions.Source | Should -Be 'History'
+        $script:HistoryPredictionOptions.ViewStyle | Should -Be 'ListView'
     }
     It 'keeps lines that start with a space out of the history file' {
         $handler = (Get-PSReadLineOption).AddToHistoryHandler
@@ -704,6 +718,26 @@ Describe 'System' {
         $env:PFT_B | Should -Be 'two words'
         $env:PFT_C | Should -Be 'x=y'
         Remove-Item Env:PFT_A, Env:PFT_B, Env:PFT_C
+    }
+    It 'path suppresses access errors and reports inaccessible entries' {
+        $savedPath = $env:PATH
+        try {
+            $env:PATH = 'PFT_DENIED_PATH'
+            $script:PathTestErrorAction = $null
+            Mock Test-Path {
+                if ($LiteralPath -eq 'PFT_DENIED_PATH') {
+                    $script:PathTestErrorAction = $PesterBoundParameters.ErrorAction
+                    return $false
+                }
+                Microsoft.PowerShell.Management\Test-Path @PesterBoundParameters
+            }
+            $result = @(path 2>&1)
+            $result | Should -HaveCount 1
+            $result[0].Exists | Should -BeFalse
+            $result[0].Path | Should -Be 'PFT_DENIED_PATH'
+            $script:PathTestErrorAction | Should -Be 'SilentlyContinue'
+        }
+        finally { $env:PATH = $savedPath }
     }
     Context 'pgrep and pkill' {
         BeforeAll {
