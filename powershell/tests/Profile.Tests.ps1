@@ -152,6 +152,10 @@ Describe 'PSReadLine and history' {
         $o = Get-PSReadLineOption
         "$($o.EditMode)" | Should -Be 'Emacs'
         $o.MaximumHistoryCount | Should -Be 10000
+        if ((Get-Module PSReadLine).Version -ge [version]'2.1.0') {
+            "$($o.PredictionSource)" | Should -Be 'History'
+            "$($o.PredictionViewStyle)" | Should -Be 'ListView'
+        }
         $MaximumHistoryCount | Should -Be 10000
         $bound = Get-PSReadLineKeyHandler -Bound
         ($bound | Where-Object Key -eq 'UpArrow').Function | Should -Be 'HistorySearchBackward'

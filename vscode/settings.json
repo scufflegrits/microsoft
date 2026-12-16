@@ -244,7 +244,7 @@
     // ───────────────────────── Git & diff (§10) ─────────────────────────
     "git.autofetch": false,                          // noisy with many remote windows
     "git.confirmSync": true,                         // (default)
-    "git.enableSmartCommit": false,                  // never commit everything when nothing is staged
+    "git.enableSmartCommit": true,                  // never commit everything when nothing is staged
     "git.openRepositoryInParentFolders": "prompt",   // etckeeper's /etc/.git
     "git.inputValidation": true,
     "git.blame.editorDecoration.enabled": false,

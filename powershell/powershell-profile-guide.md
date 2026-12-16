@@ -496,6 +496,10 @@ Set-PSReadLineKeyHandler -Key Tab       -Function MenuComplete
 | `HistorySearchBackward` on Up | `"\e[A": history-search-backward` in `~/.inputrc` |
 | `MenuComplete` on Tab | `TAB: menu-complete` |
 
+On PSReadLine 2.1 and later, the profile also shows history predictions in
+`ListView`. This keeps history suggestions visually separate from filename
+completion; Tab continues to invoke the completion menu.
+
 History is saved across sessions in `(Get-PSReadLineOption).HistorySavePath`,
 one file per host, like `~/.bash_history`. The file is named after the host
 (`ConsoleHost_history.txt`). Since 2.2, PSReadLine leaves out of
