@@ -327,5 +327,8 @@
     "workbench.editor.limit.value": 12,
     // §18: a file already open in another group: jump to it, don't open a copy
     "workbench.editor.revealIfOpen": true,
-    "workbench.editor.pinnedTabsOnSeparateRow": true // pinned tabs keep their own row
+    "workbench.editor.pinnedTabsOnSeparateRow": true,
+    "remote.SSH.remotePlatform": {
+        "devdeb": "linux"
+    } // pinned tabs keep their own row
 }
