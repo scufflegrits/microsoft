@@ -175,7 +175,9 @@ for each supported tool whose completion script builds successfully. Set
 `PROFILE_COMPLETION_CACHE` to choose another cache directory, or pass
 `-SkipCompletionCache` to skip generation. At startup, only cached tools listed
 in `$ProfileCompletionTools` are registered, after local `profile.d` snippets
-load. Treat generated scripts and the cache directory as trusted code. See
+load. Refresh checks for a recognizable registration command and keeps the
+previous script if generation or validation fails. Treat generated scripts
+and the cache directory as trusted code. See
 [guide §10](powershell-profile-guide.md#10-tab-completion) for custom tools and
 cache behavior. An update saves both existing scripts in `profile-backups`.
 An unchanged installation creates no new folder. See the

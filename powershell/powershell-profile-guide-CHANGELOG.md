@@ -1,6 +1,6 @@
 ---
 Title: Changelog — PowerShell Profile Guide
-Updated: 2026-12-15
+Updated: 2026-12-16
 Companion: powershell-profile-guide
 ---
 
@@ -12,6 +12,12 @@ Each entry says what changed, the evidence, and what was not verified. Sources
 are collected in [References](#references).
 
 ## Unreleased
+
+- Fixed first Tab after a space and preserved absolute cursor positions.
+  Refresh now scopes helpers using parsed declarations and recognizes more
+  registration forms. SSH completion skips invalid multiword aliases and
+  prefers literal bracketed paths. Added regression tests for these cases,
+  shell state and failed cache loads. Installed-tool tests skip missing tools.
 
 - Bound Tab to PSReadLine's Bash-style `Complete` function, which fills an
   unambiguous prefix before listing matches. Ctrl+Spacebar opens the selectable

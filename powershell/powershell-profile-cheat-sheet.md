@@ -1,7 +1,7 @@
 ---
 Title: PowerShell Profile Cheat Sheet
 Version: r2.1.0
-Updated: 2026-12-12
+Updated: 2026-12-16
 Reference build: PowerShell 7.7.1, Windows 11 24H2 (build 26100)
 Scope: Install, commands, keys, and everyday tasks for the annotated profile.ps1 in this folder
 Companion: powershell-profile-guide
@@ -193,7 +193,7 @@ ______________________________________________________________________
 
 | Type, then `Tab` | Offers |
 | -- | -- |
-| `ssh ` · `sftp ` · `ssh user@` · `ssh -J ` | Hosts from `~/.ssh/config` (and its `Include` files) |
+| `ssh ` · `sftp ` · `ssh user@` · `ssh -J ` | Literal aliases from `~/.ssh/config` and its includes. Aliases containing spaces are skipped |
 | `scp ` | `host:`, then type the remote path |
 | `tn ` · `Test-NetConnection -ComputerName ` · `Enter-PSSession -HostName ` | The same hosts |
 | `git ` | Subcommands and your git aliases |
@@ -294,7 +294,7 @@ ______________________________________________________________________
 | `gl` lists the current folder | It's the built-in `Get-Location`. Use `glog` |
 | Prompt isn't `user@HOST ~\path >` | A prompt tool set up in `Microsoft.PowerShell_profile.ps1` replaced the profile's; remove its line and open a new tab |
 | Duplicate tab opens in the home folder | The tab runs an older profile or another prompt; check `$ProfileVersion`, then open a new tab |
-| `ssh <Tab>` or `gh <Tab>` offers files | No hosts in `~/.ssh/config`; or run `Update-ProfileCompletion` for gh and friends (no help under `AllSigned`, which refuses the unsigned cached scripts) |
+| `ssh <Tab>` or `gh <Tab>` offers files | Check `Get-SshConfigHost` for SSH. For cached tools, run `Update-ProfileCompletion -Verbose`, then open a new tab. `AllSigned` refuses unsigned scripts |
 | `Install-Profile.ps1 ... is not digitally signed` | The folder came from a ZIP: `Get-ChildItem -Recurse \| Unblock-File` |
 | Installer lists a tool as `failed` | Its previous cache is preserved. Retry with `Update-ProfileCompletion`, then open a new tab. |
 | A new tab opens slowly | Check `$ProfileLoadMs`, then the `profile.d` snippets ([guide §14](powershell-profile-guide.md#14-startup-time)) |

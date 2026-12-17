@@ -82,6 +82,22 @@ Describe 'Static checks' {
 }
 
 Describe 'Part 1 / Part 2 split' {
+    It 'preserves preferences and cleans up after two loads with PSReadLine <_>' -ForEach @($false,$true) {
+        $setup = if ($_) { 'Import-Module PSReadLine' }
+        $out = Invoke-Child @"
+$setup
+`$before = "`$ErrorActionPreference/`$VerbosePreference/`$WarningPreference"
+. '$ProfilePath'
+. '$ProfilePath'
+`$before -eq "`$ErrorActionPreference/`$VerbosePreference/`$WarningPreference"
+[bool](Get-Variable __profileHostCompleter -ErrorAction SilentlyContinue)
+if (Get-Module PSReadLine) {
+    function Get-SshConfigHost { [pscustomobject]@{ Host = 'fixturehost' } }
+    (TabExpansion2 'ssh fix' 7).CompletionMatches.CompletionText -contains 'fixturehost'
+} else { [bool](Get-Command Get-SshConfigHost -ErrorAction SilentlyContinue) }
+"@
+        $out | Should -Be @('True', 'False', "$_")
+    }
     It 'runs only Part 1 in a non-interactive session' {
         $out = Invoke-Child @"
 `$env:EDITOR = `$null
@@ -907,7 +923,7 @@ Describe 'SSH host completion' {
         New-Item -ItemType Directory $included | Out-Null
         @(
             "Include $included\*.conf"
-            'Host web1 web2'
+            'Host "web1" web2 "bad alias"'
             '    HostName 10.0.0.11'
             '    Port 2222'
             'Host *.example.com !bad'
@@ -926,6 +942,7 @@ Describe 'SSH host completion' {
         ($h | Where-Object Host -eq 'web2').HostName | Should -Be '10.0.0.11'
         ($h | Where-Object Host -eq 'web2').Port | Should -Be '2222'
         ($h | Where-Object Host -eq 'db1').HostName | Should -Be 'db1.internal'
+        ($h | Where-Object Host -eq 'db1').Port | Should -BeNullOrEmpty
         ($h | Where-Object Host -eq 'jump').HostName | Should -Be 'bastion.example.com'
     }
     It 'merges repeated aliases in quoted includes and uses the first values for tn' {
@@ -952,6 +969,7 @@ Describe 'SSH host completion' {
             Mock Get-SshConfigHost { $Hosts }
         }
         It 'ssh completes host names and keeps user@' {
+            Get-Completion 'sftp we' | Should -Be @('web1', 'web2')
             Get-Completion 'ssh we' | Should -Be @('web1', 'web2')
             Get-Completion 'ssh admin@db' | Should -Be 'admin@db1'
         }
@@ -1050,6 +1068,203 @@ Describe 'Other completers' {
     }
 }
 
+Describe 'Completion regression checks' {
+    BeforeAll {
+        $script:oldCache = $env:PROFILE_COMPLETION_CACHE
+        $env:PROFILE_COMPLETION_CACHE = Join-Path $TestDrive 'generated'
+        $script:generator = Join-Path $TestDrive 'generate.ps1'
+        $script:sourceFile = Join-Path $TestDrive 'input.txt'
+        'Get-Content -LiteralPath $args[0]', 'exit ([int]$args[1])' | Set-Content $generator
+        function Invoke-FixtureRefresh($Source, $Code = 0) {
+            $ProfileCompletionTools = [ordered]@{ pwsh = @('-NoProfile', '-File', $generator, $sourceFile, "$Code") }
+            Set-Content -LiteralPath $sourceFile -Value $Source
+            Update-ProfileCompletion
+        }
+    }
+    AfterAll { $env:PROFILE_COMPLETION_CACHE = $oldCache }
+
+    It 'changes only script-scope declaration names' {
+        $source = @'
+$x = "
+function literal
+"
+$y = @"
+filter literal
+"@
+$z = @'
+function literal
+ENDQUOTE
+<#
+function comment {}
+#>
+function script:LocalHelper {}
+function global:Already {}
+if ($true) {
+    FuNcTiOn FixtureOuter { function Inner { 'done' }; Inner }
+}
+try { filter FixtureFilter { $_ } } finally {}
+$nested = { function Nested {} }
+Register-ArgumentCompleter -Native -CommandName fixturehelper -ScriptBlock { FixtureOuter | FixtureFilter }
+'@ -replace 'ENDQUOTE', ("'" + '@')
+        $result = Invoke-FixtureRefresh $source
+        $result.Status | Should -Be cached
+        $expected = $source.Replace('FuNcTiOn FixtureOuter','FuNcTiOn global:FixtureOuter').Replace('filter FixtureFilter','filter global:FixtureFilter')
+        (Get-Content -Raw $result.File).TrimEnd() | Should -BeExactly ($expected -replace '\r?\n', [Environment]::NewLine)
+        $cache = Join-Path $TestDrive 'fixturehelper.ps1'
+        Copy-Item -LiteralPath $result.File -Destination $cache
+        Register-ProfileCachedCompletion $cache
+        foreach ($press in 1,2) { (TabExpansion2 'fixturehelper d' 15).CompletionMatches.CompletionText | Should -Contain done }
+    }
+
+    It 'recognizes static registration and protects the last good file' {
+        foreach ($command in @(
+            'Register-ArgumentCompleter'
+            'Microsoft.PowerShell.Core\Register-ArgumentCompleter'
+            '& "Register-ArgumentCompleter"'
+            'function Wrapper { Register-ArgumentCompleter }; Wrapper'
+            '$cmd = "Register-ArgumentCompleter"; & $cmd'
+        )) {
+            $result = Invoke-FixtureRefresh $command
+            $result.Status | Should -Be cached -Because $command
+            $result.Tool | Should -Be pwsh
+        }
+        $hash = (Get-FileHash $result.File).Hash
+        foreach ($bad in @('# Register-ArgumentCompleter', '"Register-ArgumentCompleter"', 'Get-Date',
+            '$cmd="Register-ArgumentCompleter"; $cmd="other"; & $cmd', '& $unknown', 'Register-ArgumentCompleter {', 'Register-ArgumentCompleter')) {
+            $result = Invoke-FixtureRefresh $bad ([int]($bad -eq 'Register-ArgumentCompleter'))
+            $result.Status | Should -Be failed
+            (Get-FileHash $result.File).Hash | Should -Be $hash
+            @(Get-ChildItem $env:PROFILE_COMPLETION_CACHE).Count | Should -Be 1
+        }
+    }
+
+    It 'matches preloaded completion for whitespace, offsets and mid-line edits' {
+        $cache = Join-Path $TestDrive 'fixturecursor.ps1'
+        @'
+$global:loads++
+Register-ArgumentCompleter -Native -CommandName fixturecursor -ScriptBlock {
+    param($word, $commandAst, $cursor)
+    $global:seen = "$word|$($commandAst.Extent.Text)|$($commandAst.Extent.StartOffset)|$cursor"
+    "answer$cursor"
+}
+'@ | Set-Content $cache
+        $probe = Join-Path $TestDrive 'probe.ps1'
+        @'
+param($Library, $Cache, $Mode)
+. $Library
+foreach ($inputLine in 'fixturecursor |','  fixturecursor a|','1; fixturecursor a|','1 | fixturecursor a|',
+    '$(fixturecursor a|)',"1`nfixturecursor a|",'fixturecursor "a"|','fixturecursor a|bc more') {
+    $pos = $inputLine.LastIndexOf('|')
+    $line = $inputLine.Remove($pos, 1)
+    $global:loads = 0
+    if ($Mode -eq 'lazy') { Register-ProfileCachedCompletion $Cache } else { . $Cache }
+    foreach ($press in 1,2) {
+        $global:seen = ''
+        $result = TabExpansion2 $line $pos
+        $matchesText = $result.CompletionMatches.CompletionText -join ','
+        $index = $result.ReplacementIndex
+        $length = $result.ReplacementLength
+        $edit = $line.Remove($index, $length).Insert($index, $matchesText)
+        if ($matchesText -ne "answer$pos" -or $global:loads -ne 1) { throw "Bad completion for $inputLine" }
+        "$global:seen|$matchesText|$index|$length|$edit".Replace("`n", ' ')
+    }
+}
+'@ | Set-Content $probe
+        $library = Join-Path $Root 'profile-completion.ps1'
+        $direct = & $Exe -NoProfile -File $probe $library $cache direct
+        $LASTEXITCODE | Should -Be 0
+        $lazy = & $Exe -NoProfile -File $probe $library $cache lazy
+        $LASTEXITCODE | Should -Be 0
+        $lazy | Should -BeExactly $direct
+    }
+
+    It 'attempts a broken cache once and leaves other registrations active' {
+        $global:fixtureAttempts = 0
+        try {
+            foreach ($body in 'throw "broken"', '# no registration') {
+                $file = Join-Path $TestDrive 'fixturebroken.ps1'
+                '$global:fixtureAttempts++', $body | Set-Content $file
+                Register-ProfileCachedCompletion $file
+                Register-ArgumentCompleter -Native -CommandName fixtureother -ScriptBlock { 'other' }
+                foreach ($press in 1,2) {
+                    $null = TabExpansion2 'fixturebroken a' 15
+                    (TabExpansion2 'fixtureother o' 14).CompletionMatches.CompletionText | Should -Contain other
+                }
+            }
+            $global:fixtureAttempts | Should -Be 2
+            'Register-ArgumentCompleter -Native -CommandName fixturebroken -ScriptBlock { "again" }' | Set-Content $file
+            $repair = Join-Path $TestDrive 'retry.ps1'
+            @'
+param($Library, $File)
+. $Library
+Register-ProfileCachedCompletion $File
+(TabExpansion2 'fixturebroken a' 15).CompletionMatches.CompletionText
+'@ | Set-Content $repair
+            & $Exe -NoProfile -File $repair (Join-Path $Root 'profile-completion.ps1') $file | Should -Be again
+        }
+        finally { Remove-Variable fixtureAttempts -Scope Global }
+    }
+
+    It 'skips unsupported aliases whole and preserves quoted single names' {
+        $configFile = Join-Path $TestDrive 'aliases'
+        @('Host="my host" "plain" other !excluded *.test # comment',
+          'Host good "unfinished alias', 'Host valid') | Set-Content $configFile
+        (Get-SshConfigHost $configFile).Host | Should -Be @('plain','other','good','valid')
+    }
+
+    It 'prefers literal brackets but still expands intentional patterns' {
+        $folder = [IO.Directory]::CreateDirectory((Join-Path $TestDrive 'SSH [lab]'))
+        $decoy = [IO.Directory]::CreateDirectory((Join-Path $TestDrive 'SSH l'))
+        Set-Content -LiteralPath (Join-Path $folder.FullName '[ab].txt') -Value 'Host literal'
+        Set-Content -LiteralPath (Join-Path $folder.FullName 'a.txt') -Value 'Host wrong'
+        Set-Content -LiteralPath (Join-Path $folder.FullName 'a.conf') -Value 'Host right'
+        Set-Content -LiteralPath (Join-Path $decoy.FullName 'a.conf') -Value 'Host wrong'
+        Set-Content -LiteralPath (Join-Path $TestDrive 'a.ini') -Value 'Host glob'
+        $configFile = Join-Path $TestDrive 'brackets'
+        ('Include "{0}/[ab].txt" "{0}/*.conf" "{1}/[ab].ini"' -f $folder.FullName, $TestDrive) | Set-Content $configFile
+        (Get-SshConfigHost $configFile).Host | Should -Be @('literal','right','glob')
+    }
+
+    It 'reads UTF-8 through level five and stops cycles and Match inheritance' {
+        foreach ($level in 0..6) {
+            $encoding = if ($level % 2) { 'utf8BOM' } else { 'utf8NoBOM' }
+            $next = Join-Path $TestDrive "level$($level + 1)"
+            @("Host h$level", "User caf$([char]233)$level", 'Match all', 'Port 1', "Include `"$next`"") |
+                Set-Content (Join-Path $TestDrive "level$level") -Encoding $encoding
+        }
+        $first = Join-Path $TestDrive 'level0'
+        $records = Get-SshConfigHost $first
+        $records.Host | Should -Be @('h0','h1','h2','h3','h4','h5')
+        $records.User | Should -Be @(0..5 | ForEach-Object { "caf$([char]233)$_" })
+        $records[0].Port | Should -BeNullOrEmpty
+        "Include `"$first`"" | Set-Content (Join-Path $TestDrive 'level3')
+        (Get-SshConfigHost $first).Host | Should -Be @('h0','h1','h2')
+    }
+
+    It 'keeps native stderr out of candidates and restores absent and zero exit codes' {
+        $saved = Get-Variable LASTEXITCODE -Scope Global -ErrorAction SilentlyContinue
+        try {
+            Remove-Variable LASTEXITCODE -Scope Global -ErrorAction SilentlyContinue
+            Invoke-ProfileCompletionCommand fixturemissingexe | Should -BeNullOrEmpty
+            Invoke-ProfileCompletionCommand pwsh -NoProfile -Command 'exit 0' | Should -BeNullOrEmpty
+            Invoke-ProfileCompletionCommand pwsh -NoProfile -Command '[Console]::Error.WriteLine("error"); exit 2' | Should -BeNullOrEmpty
+            Get-Variable LASTEXITCODE -Scope Global -ErrorAction SilentlyContinue | Should -BeNullOrEmpty
+            $global:LASTEXITCODE = 0
+            Invoke-ProfileCompletionCommand pwsh -NoProfile -Command '"ok"; [Console]::Error.WriteLine("error"); exit 2' | Should -Be ok
+            $diagnostic = & {
+                $VerbosePreference = 'Continue'
+                Invoke-ProfileCompletionCommand pwsh -NoProfile -Command 'exit 2' 4>&1
+            }
+            $diagnostic | Should -Match 'pwsh exited with code 2'
+            $global:LASTEXITCODE | Should -Be 0
+        }
+        finally {
+            if ($saved) { $global:LASTEXITCODE = $saved.Value }
+            else { Remove-Variable LASTEXITCODE -Scope Global -ErrorAction SilentlyContinue }
+        }
+    }
+}
+
 Describe 'Cached completion scripts' {
     It 'registers configured built-in and custom caches after local snippets, leaving other files inactive' {
         $dir = Join-Path $TestDrive 'configured-cache'
@@ -1092,6 +1307,10 @@ Import-Module PSReadLine
     }
     It 'the stand-in completer loads <Tool> on first Tab and completes "<Line>"' -ForEach @(
         @{ Tool = 'gh'; Line = 'gh rep'; Expect = 'repo' }
+        @{ Tool = 'kubectl'; Line = 'kubectl ge'; Expect = 'get' }
+        @{ Tool = 'helm'; Line = 'helm ins'; Expect = 'install' }
+        @{ Tool = 'docker'; Line = 'docker bu'; Expect = 'build' }
+        @{ Tool = 'rustup'; Line = 'rustup too'; Expect = 'toolchain' }
         @{ Tool = 'starship'; Line = 'starship comp'; Expect = 'completions' }
         @{ Tool = 'uv'; Line = 'uv sel'; Expect = 'self' }
     ) {
@@ -1155,6 +1374,10 @@ Set-ExecutionPolicy -Scope Process -ExecutionPolicy POLICY -Force -ErrorAction S
             Get-Content -LiteralPath $stale | Should -Be '# stale'
             Get-Content -LiteralPath $current | Should -Be '# current'
             $marker | Should -Not -Exist
+            $global:ProfileCompletionTools = [ordered]@{ pfcabsentfixture = @() }
+            (Update-ProfileCompletion).Status | Should -Be 'not installed'
+            $stale | Should -Not -Exist
+            Get-Content -LiteralPath $current | Should -Be '# current'
         }
         finally {
             $global:ProfileCompletionTools = $previousTools

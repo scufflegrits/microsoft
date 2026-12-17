@@ -23,6 +23,30 @@ function Get-SshConfigHost {
     param([string]$Path = (Join-Path $HOME '.ssh\config'), [int]$Depth = 0)
     if ($Depth -gt 5 -or -not (Test-Path -LiteralPath $Path)) { return }
     $sshDir = Join-Path $HOME '.ssh'
+    # Anchor each token so an unmatched quote cannot expose fragments as hosts.
+    function Split-ConfigValue([string]$Value) {
+        foreach ($token in [regex]::Matches($Value, '\G\s*((?:"[^"]*"|''[^'']*''|[^\s"''])+)(?=\s|$)')) {
+            $word = $token.Groups[1].Value
+            if ($word.StartsWith('#')) { break }
+            $word -replace '"([^"]*)"|''([^'']*)''', '$1$2'
+        }
+    }
+    function Get-IncludeFile([string]$Pattern) {
+        if ([IO.File]::Exists($Pattern)) {
+            Get-Item -LiteralPath $Pattern -ErrorAction SilentlyContinue
+            return
+        }
+        # Escape the longest existing directory prefix, leaving glob syntax
+        # in the remaining components (including bracket classes) intact.
+        $parent = [IO.Path]::GetDirectoryName($Pattern)
+        while ($parent -and -not [IO.Directory]::Exists($parent)) {
+            $parent = [IO.Path]::GetDirectoryName($parent)
+        }
+        if ($parent) {
+            $Pattern = [WildcardPattern]::Escape($parent) + $Pattern.Substring($parent.Length)
+        }
+        Get-ChildItem -Path $Pattern -File -ErrorAction SilentlyContinue | Sort-Object Name
+    }
     # Expand includes in place so a repeated Host sees fields in file order.
     function Read-ConfigLines {
         param([string]$File, [int]$Level)
@@ -32,15 +56,11 @@ function Get-SshConfigHost {
                 continue
             }
             if ($Level -ge 5) { continue }
-            # Separate unquoted words while keeping spaces and backslashes in quoted paths.
-            $patterns = [regex]::Matches($Matches[1], '(?:"[^"]*"|''[^'']*''|[^\s"'']+)+')
-            foreach ($token in $patterns) {
-                if ($token.Value.StartsWith('#')) { break }
-                $pattern = $token.Value -replace '"([^"]*)"|''([^'']*)''', '$1$2'
+            foreach ($pattern in Split-ConfigValue $Matches[1]) {
                 if (-not $pattern) { continue }
                 if ($pattern.StartsWith('~')) { $pattern = $HOME + $pattern.Substring(1) }
                 elseif (-not [IO.Path]::IsPathRooted($pattern)) { $pattern = Join-Path $sshDir $pattern }
-                foreach ($part in Get-ChildItem -Path $pattern -File -ErrorAction SilentlyContinue | Sort-Object Name) {
+                foreach ($part in Get-IncludeFile $pattern) {
                     Read-ConfigLines $part.FullName ($Level + 1)
                 }
             }
@@ -55,10 +75,8 @@ function Get-SshConfigHost {
         $value = $Matches[2]
         switch ($key) {
             'Host' {
-                $block = @(foreach ($h in $value -split '\s+') {
-                        $h = $h.Trim('"')
-                        if ($h.StartsWith('#')) { break }
-                        if ($h -and $h -notmatch '[*?!]') {
+                $block = @(foreach ($h in Split-ConfigValue $value) {
+                        if ($h -and $h -notmatch '[*?!\s]') {
                             if (-not $hostsByName.Contains($h)) {
                                 $hostsByName[$h] = [pscustomobject]@{ Host = $h; HostName = $null; Port = $null; User = $null }
                             }
@@ -117,7 +135,10 @@ function Invoke-ProfileCompletionCommand {
     if (-not $exe) { return }
     $previous = Get-Variable -Name LASTEXITCODE -Scope Global -ErrorAction SilentlyContinue
     $savedCode = if ($previous) { $previous.Value }
-    try { & $exe.Source @args 2>$null }
+    try {
+        & $exe.Source @args 2>$null
+        if ($LASTEXITCODE) { Write-Verbose "$Name exited with code $LASTEXITCODE" }
+    }
     finally {
         if ($previous) { $global:LASTEXITCODE = $savedCode }
         else { Remove-Variable -Name LASTEXITCODE -Scope Global -ErrorAction SilentlyContinue }
@@ -265,6 +286,67 @@ function Update-ProfileCompletion {
     # Re-run after installing or upgrading one of $ProfileCompletionTools.
     [CmdletBinding(SupportsShouldProcess)]
     param()
+    function Convert-CompletionScript([string]$Text) {
+        $tokens = $errors = $null
+        $ast = [System.Management.Automation.Language.Parser]::ParseInput($Text, [ref]$tokens, [ref]$errors)
+        if ($errors) { Write-Verbose $errors[0].Message; return }
+
+        $registration = '^(?:Microsoft\.PowerShell\.Core\\)?Register-ArgumentCompleter$'
+        $register = $ast.Find({
+            param($node)
+            $node -is [System.Management.Automation.Language.CommandAst] -and
+                $node.GetCommandName() -match $registration
+        }, $true)
+        if (-not $register) {
+            # Accept a constant assignment immediately followed by & $name.
+            # Require a single binding and use, both in the root statement list.
+            $statements = $ast.EndBlock.Statements
+            for ($i = 1; $i -lt $statements.Count; $i++) {
+                $assignment = $statements[$i - 1]
+                $pipeline = $statements[$i]
+                if ($assignment -isnot [System.Management.Automation.Language.AssignmentStatementAst] -or
+                    $assignment.Operator -ne 'Equals' -or
+                    $assignment.Left -isnot [System.Management.Automation.Language.VariableExpressionAst] -or
+                    $assignment.Right.Expression -isnot [System.Management.Automation.Language.StringConstantExpressionAst] -or
+                    $assignment.Right.Expression.Value -notmatch $registration -or
+                    $pipeline -isnot [System.Management.Automation.Language.PipelineAst]) { continue }
+                $command = $pipeline.PipelineElements[0]
+                $name = $assignment.Left.VariablePath.UserPath
+                if ($name -notmatch '^\w+$' -or $command.InvocationOperator -ne 'Ampersand' -or
+                    $command.CommandElements[0] -isnot [System.Management.Automation.Language.VariableExpressionAst] -or
+                    $command.CommandElements[0].VariablePath.UserPath -ne $name) { continue }
+                $references = $ast.FindAll({
+                    param($node)
+                    $node -is [System.Management.Automation.Language.VariableExpressionAst] -and
+                        $node.VariablePath.UserPath -eq $name
+                }, $true)
+                if ($references.Count -eq 2) { $register = $command; break }
+            }
+        }
+        if (-not $register) { Write-Verbose 'No statically identifiable Register-ArgumentCompleter call.'; return }
+
+        # Descend through control flow but stop at function and script block boundaries.
+        $definitions = $ast.FindAll({
+            param($node)
+            $node -is [System.Management.Automation.Language.FunctionDefinitionAst] -and
+                $node.Name -notmatch ':'
+        }, $false)
+        # Walk backwards once so later insertions never shift earlier offsets.
+        $index = $tokens.Count - 1
+        foreach ($definition in $definitions | Sort-Object { $_.Extent.StartOffset } -Descending) {
+            while ($index -ge 0 -and $tokens[$index].Extent.StartOffset -gt $definition.Extent.StartOffset) {
+                $index--
+            }
+            $index++
+            while ($tokens[$index].Kind -in 'Comment', 'NewLine', 'LineContinuation') { $index++ }
+            $token = $tokens[$index]
+            if ($token.Text -ne $definition.Name) { Write-Verbose 'Cannot locate completion helper name.'; return }
+            $Text = $Text.Insert($token.Extent.StartOffset, 'global:')
+        }
+        $null = [System.Management.Automation.Language.Parser]::ParseInput($Text, [ref]$null, [ref]$errors)
+        if ($errors) { Write-Verbose $errors[0].Message; return }
+        $Text
+    }
     $dir = Get-ProfileCompletionCache
     $saved = [Console]::OutputEncoding
     [Console]::OutputEncoding = [System.Text.UTF8Encoding]::new()
@@ -282,17 +364,10 @@ function Update-ProfileCompletion {
                 $tempFile = $null
                 try {
                     $text = & $exe.Source @toolArgs 2>$null | Out-String
-                    if ($LASTEXITCODE -eq 0 -and $text -match 'Register-ArgumentCompleter') {
-                        # Helpers must outlive the stand-in that loads this script.
-                        $text = $text -replace '(?m)^(function|filter)\s+(?!global:)', '$1 global:'
-                        $parseErrors = $null
-                        $ast = [System.Management.Automation.Language.Parser]::ParseInput($text, [ref]$null, [ref]$parseErrors)
-                        $register = $ast.Find({
-                            param($node)
-                            $node -is [System.Management.Automation.Language.CommandAst] -and
-                                $node.GetCommandName() -eq 'Register-ArgumentCompleter'
-                        }, $true)
-                        if (-not $parseErrors -and $register) {
+                    if ($LASTEXITCODE) { Write-Verbose "$tool exited with code $LASTEXITCODE" }
+                    else {
+                        $text = Convert-CompletionScript $text
+                        if ($text) {
                             [IO.Directory]::CreateDirectory($dir) | Out-Null
                             $tempFile = Join-Path $dir ([IO.Path]::GetRandomFileName())
                             [IO.File]::WriteAllText($tempFile, $text, [Text.UTF8Encoding]::new($false))
@@ -335,8 +410,13 @@ $global:ProfileCompletionStandIn = {
     $ProfileCompletionScripts.Remove($tool)
     try { $null = New-Module -Name "ProfileCompletion.$tool" -ScriptBlock { param($p) . $p } -ArgumentList $path -ErrorAction Stop }
     catch { return }                         # refused (AllSigned) or broken: no completion, no noise
-    $line = $commandAst.Extent.Text
-    (TabExpansion2 -inputScript $line -cursorColumn ($cursorPosition - $commandAst.Extent.StartOffset)).CompletionMatches
+    # Replay the parser input, including whitespace beyond the command extent.
+    $line = $commandAst.Extent.StartScriptPosition.GetFullScript()
+    if ($null -eq $line) {
+        $line = $commandAst.Extent.Text
+        $cursorPosition -= $commandAst.Extent.StartOffset
+    }
+    (TabExpansion2 -inputScript $line.PadRight($cursorPosition) -cursorColumn $cursorPosition).CompletionMatches
 }
 function Register-ProfileCachedCompletion {
     param([Parameter(Mandatory)][string]$Path)

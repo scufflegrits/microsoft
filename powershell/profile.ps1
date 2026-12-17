@@ -696,7 +696,7 @@ term|Keys|Key||Ctrl+Y|Paste the last deleted text
 term|Keys|Key||Ctrl+L|Clear the screen
 term|Keys|Key||Ctrl+D|Exit on an empty line
 term|Keys|Key||Ctrl+Alt+?|List key bindings
-term|Tab completion|Completion||ssh, scp, sftp|Host aliases from SSH config
+term|Tab completion|Completion||ssh, scp, sftp|SSH config aliases without spaces
 term|Tab completion|Completion||tn, Test-NetConnection|SSH aliases for -ComputerName
 term|Tab completion|Completion||Enter-PSSession|SSH aliases for -HostName
 term|Tab completion|Completion||New-PSSession|SSH aliases for -HostName

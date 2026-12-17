@@ -1,6 +1,6 @@
 ---
 Title: Changelog — PowerShell Profile Cheat Sheet
-Updated: 2026-12-15
+Updated: 2026-12-16
 Companion: powershell-profile-cheat-sheet
 ---
 
@@ -10,6 +10,8 @@ Changes to `powershell-profile-cheat-sheet.md`, newest first. Sources are
 collected in [References](#references).
 
 ## Unreleased
+
+- Clarified which SSH aliases appear and how to diagnose a failed cache refresh.
 
 - Updated the PSReadLine key reference for Bash-style prefix completion on Tab
   and the selectable completion menu on Ctrl+Spacebar.

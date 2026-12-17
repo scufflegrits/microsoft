@@ -1,7 +1,7 @@
 ---
 Title: PowerShell Profile Guide — .bashrc and .profile for Windows
 Version: r2.1.0
-Updated: 2026-12-15
+Updated: 2026-12-16
 Scope: Windows 11, PowerShell 7.6 or later
 Reference build: PowerShell 7.7.1 (Microsoft Store), PSReadLine 2.4.5, Windows 11 24H2
 Companion: powershell-profile-cheat-sheet, Powershell-Script-Guide, starship-powershell-guide, ms-terminal-json-settings
@@ -242,7 +242,8 @@ trusted in the machine's Root and TrustedPublisher stores:
   the first Tab for a tool can't load its script, so that tool completes file
   names for the rest of the session, with no message (§10).
   `Update-ProfileCompletion` doesn't help: it writes another unsigned file.
-  The other completers are defined in the signed scripts and still work.
+  After correcting a load failure, open a fresh shell to retry. The other
+  completers are defined in the signed scripts and still work.
 - **The Microsoft Store build of PowerShell 7 doesn't work under
   `AllSigned`.** On the reference VM (7.7.0 from the Store), even
   `-NoProfile` sessions failed to load built-in format and type files from
@@ -797,6 +798,15 @@ objects, so you can use it on its own:
 Get-SshConfigHost | Format-Table Host, HostName, Port, User
 ```
 
+For example, `Host "web1" "my host" web2` offers `web1` and `web2`.
+Windows OpenSSH rejects a destination containing spaces, so the profile skips
+the entire quoted alias. An unmatched quote ends parsing of that line.
+Use UTF-8 with or without a BOM. The profile follows five levels of includes
+below the main file. A literal file or directory takes precedence over a
+bracket pattern. For example, `Include "conf [lab]/*.conf"` searches the
+directory named `conf [lab]` if it exists. Otherwise bracket classes can
+match other names. A `Match` line ends the current host block.
+
 `tn` uses the same data: `tn web1` tests the `HostName` and `Port` that
 `web1` maps to (port 22 if the config has none). `ssh -J <Tab>` offers hosts
 for the jump host, but after options that take a file or number (`-i`, `-F`,
@@ -839,7 +849,10 @@ some scripts are large. On the reference VM, `uv`'s is 750 KB and takes 200 ms t
    and no script is read. On the first
    `gh <Tab>` of a session, the stand-in loads `gh.ps1`, which replaces the
    stand-in with gh's real completer, and the line is completed again. So the
-   first Tab is slightly slower and every later one is direct.
+   first Tab is slightly slower and every later one is direct. The replay
+   uses the full input and cursor position, including a trailing space.
+   A broken script gets one load attempt per session. Repair or refresh
+   the cache and open a new shell to retry.
 
 To add a tool, put a line in a `profile.d` snippet, then run
 `Update-ProfileCompletion`:
@@ -859,7 +872,17 @@ Things found while building this, all on the reference VM:
   and later no longer use for completion. The profile instead talks to pip
   the way pip's bash completion does (`PIP_AUTO_COMPLETE`), so it isn't in
   the cached list.
-- The cache generator gives top-level functions and filters global scope so they remain available on subsequent Tab presses.
+- Refresh parses the script and adds `global:` to unqualified script-scope
+  functions and filters, including declarations inside `if` or `try`.
+  This keeps helpers available on subsequent Tab presses. Nested helpers,
+  explicit scopes, comments and string contents keep their original text.
+- Refresh looks for a literal `Register-ArgumentCompleter` command, including
+  inside wrappers, as `Microsoft.PowerShell.Core\Register-ArgumentCompleter` or via
+  `& 'Register-ArgumentCompleter'`. It also accepts a simple top-level
+  `$cmd = 'Register-ArgumentCompleter'; & $cmd ...` with no other references
+  to that variable. Computed names and ambiguous bindings can fail validation.
+  Use `Update-ProfileCompletion -Verbose` to see why. Parsing does not run the
+  generated script or prove the registration will work.
 - **cobra-based tools (gh, kubectl, helm, docker) add a space after each
   completed word**, as bash does. That's their design, not a bug.
 - **Under `AllSigned`** the cached files (generated, unsigned) are refused on
@@ -1486,8 +1509,8 @@ ______________________________________________________________________
 | New tabs open slowly | Something heavy in the profile | Compare `$ProfileLoadMs` and the §14 timings; remove imports and external calls. |
 | Removed something from the profile but it's still there | It's still defined in the open session | Open a new tab. Reloading doesn't remove definitions (§9). |
 | `Install-Profile.ps1 cannot be loaded ... not digitally signed` | The folder came from a ZIP download (Mark of the Web) | Read the scripts, then `Get-ChildItem -Recurse \| Unblock-File` in the folder (§5). |
-| `ssh <Tab>` offers files, not hosts | No `~/.ssh/config`, or only `Host *` patterns in it | `Get-SshConfigHost` shows what was found (§10). |
-| `gh <Tab>` (or kubectl, uv...) offers files | Not cached yet | Run `Update-ProfileCompletion`, then open a new tab (§10). |
+| `ssh <Tab>` offers files, not hosts | No usable literal aliases, or an Include matched unexpected files | `Get-SshConfigHost` shows what was found (§10). |
+| `gh <Tab>` (or kubectl, uv...) offers files | Missing cache or failed first load | Check execution policy (§4), run `Update-ProfileCompletion -Verbose`, then open a new tab (§10). |
 | `gh <Tab>` offers files, and `Get-ExecutionPolicy` says `AllSigned` | The cached script is unsigned, so it's refused | Expected. Refreshing the cache doesn't help (§4). |
 | PowerShell 7 errors about format or type files under `AllSigned` | The Microsoft Store build of PowerShell 7 | Use the MSI or WinGet build on `AllSigned` machines (§4). |
 | Profile refused after editing under `AllSigned` | The edit invalidated the signature | Sign it again with `Set-AuthenticodeSignature` (§4). |
