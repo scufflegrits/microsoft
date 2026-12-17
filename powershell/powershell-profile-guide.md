@@ -1,6 +1,6 @@
 ---
 Title: PowerShell Profile Guide — .bashrc and .profile for Windows
-Version: r2.1.0
+Version: r2.1.1
 Updated: 2026-12-16
 Scope: Windows 11, PowerShell 7.6 or later
 Reference build: PowerShell 7.7.1 (Microsoft Store), PSReadLine 2.4.5, Windows 11 24H2
@@ -274,7 +274,7 @@ It reports one line per step:
 Item              Action                        Path
 ----              ------                        ----
 completion script installed                     C:\Users\you\Documents\PowerShell\profile-completion.ps1
-profile           installed r2.1.0              C:\Users\you\Documents\PowerShell\profile.ps1
+profile           installed r2.1.1              C:\Users\you\Documents\PowerShell\profile.ps1
 profile.d example copied                        C:\Users\you\Documents\PowerShell\profile.d\90-local.ps1.example
 completion cache  cached: gh, starship, uv
 ```

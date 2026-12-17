@@ -1,6 +1,6 @@
 ---
 Title: PowerShell Profile Cheat Sheet
-Version: r2.1.0
+Version: r2.1.1
 Updated: 2026-12-16
 Reference build: PowerShell 7.7.1, Windows 11 24H2 (build 26100)
 Scope: Install, commands, keys, and everyday tasks for the annotated profile.ps1 in this folder

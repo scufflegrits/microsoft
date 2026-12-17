@@ -11,8 +11,13 @@ Changes to `powershell-profile-guide.md`, `profile.ps1`, `Install-Profile.ps1`,
 Each entry says what changed, the evidence, and what was not verified. Sources
 are collected in [References](#references).
 
-## Unreleased
+## r2.1.1 — 2026-12-16
 
+- Preserved completed installer steps in the console report when a later
+  step fails under `pwsh -File`. Added coverage for stopping on the first
+  snippet error with `$ProfileFailFast`.
+- Enabled list view for PSReadLine history predictions where supported.
+- Used portable recursive copying in the Windows test wrapper.
 - Fixed first Tab after a space and preserved absolute cursor positions.
   Refresh now scopes helpers using parsed declarations and recognizes more
   registration forms. SSH completion skips invalid multiword aliases and
@@ -21,7 +26,7 @@ are collected in [References](#references).
 
 - Bound Tab to PSReadLine's Bash-style `Complete` function, which fills an
   unambiguous prefix before listing matches. Ctrl+Spacebar opens the selectable
-  completion menu directly. An interactive PTY check on win11lab completed
+  completion menu directly. An interactive PTY check on the Windows lab host completed
   `install-` on the first Tab and showed both matching files on the second.
   The Windows suite passed all 262 tests with no analyzer findings.
 - Raised the test runner's minimum Pester version to 6.3.0, matching CI and
@@ -33,7 +38,7 @@ are collected in [References](#references).
   verbosity values; and `path` suppresses access errors for inaccessible
   entries. History prediction tests now assert the profile's request without
   requiring a non-interactive console to enable prediction.
-- Windows verification on win11lab with PowerShell 7.7.1, Pester 6.3.0 and
+- Windows verification on the Windows lab host with PowerShell 7.7.1, Pester 6.3.0 and
   PSScriptAnalyzer 1.25.0 passed 262 tests with no skips or analyzer findings.
   Pester 5.9.2 was not tested; acquiring it from the VM's package source
   returned `Not Found`.
@@ -51,8 +56,10 @@ are collected in [References](#references).
   workflows and required analyzer settings stay unchanged.
 - Windows verification on PowerShell 7.6.10 and 7.7.1 passed the same 260
   tests on each engine with no skips or analyzer findings. A malformed
-  stress script failed the new check. Hosted CI remains unverified for
-  these changes.
+  stress script failed the new check. These earlier checks preceded the
+  completion fixes. Before the version bump, Windows CI on PowerShell
+  7.6.10 passed 275 tests with three skips and no analyzer findings.
+  The Windows lab covered the missing WSL, Starship and uv cases.
 
 ## r2.1.0 — 2026-12-12
 
