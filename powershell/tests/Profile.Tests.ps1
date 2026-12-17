@@ -1309,13 +1309,23 @@ Import-Module PSReadLine
         @{ Tool = 'gh'; Line = 'gh rep'; Expect = 'repo' }
         @{ Tool = 'kubectl'; Line = 'kubectl ge'; Expect = 'get' }
         @{ Tool = 'helm'; Line = 'helm ins'; Expect = 'install' }
-        @{ Tool = 'docker'; Line = 'docker bu'; Expect = 'build' }
+        # Ambiguous Docker prefixes return display descriptions alongside the names.
+        @{ Tool = 'docker'; Line = 'docker vers'; Expect = 'version' }
         @{ Tool = 'rustup'; Line = 'rustup too'; Expect = 'toolchain' }
         @{ Tool = 'starship'; Line = 'starship comp'; Expect = 'completions' }
         @{ Tool = 'uv'; Line = 'uv sel'; Expect = 'self' }
     ) {
         if ($Cached -notcontains $Tool) { Set-ItResult -Skipped -Because "$Tool not installed" }
-        Register-ProfileCachedCompletion -Path (Join-Path $env:PROFILE_COMPLETION_CACHE "$Tool.ps1")
+        $file = Join-Path $env:PROFILE_COMPLETION_CACHE "$Tool.ps1"
+        $versionArgs = switch ($Tool) {
+            'kubectl' { 'version', '--client' }
+            'helm' { 'version', '--short' }
+            default { '--version' }
+        }
+        $version = & (Get-Command $Tool -CommandType Application | Select-Object -First 1).Source @versionArgs 2>$null | Select-Object -First 1
+        $form = if (Select-String -LiteralPath $file -Pattern '^\s*Register-ArgumentCompleter\b' -Quiet) { 'direct' } else { 'other' }
+        Write-Information "$Tool cached ($form registration), $version" -InformationAction Continue
+        Register-ProfileCachedCompletion -Path $file
         Get-Completion $Line | Should -Contain $Expect
         Get-Completion $Line | Should -Contain $Expect   # second Tab: the real completer
     }
