@@ -388,6 +388,14 @@ Describe 'Backup history' {
         Set-Pair $live B
         Invoke-File '-Uninstall' | Should -Match '(?s)completion script\s+remove.*backups\s+retained'
     }
+    It 'T36 preserves the reconciliation step before a -File failure' {
+        $null = New-Stage 1 'preparing'
+        Remove-Item -LiteralPath $pkg
+        $output = & $Exe -NoProfile -NonInteractive -ExecutionPolicy Bypass -File $Installer -DocumentsPath $docs -Source $pkg -SkipCompletionCache 2>&1 | Out-String -Width 300
+        $LASTEXITCODE | Should -Be 1 -Because $output
+        $output | Should -Match 'WARNING: .*Missing source'
+        $output | Should -Match 'reconciliation\s+discard'
+    }
     It 'T37 reports success to a calling script after an earlier command failed' {
         $global:LASTEXITCODE = 7
         $null = & $Installer -DocumentsPath $docs -Undo

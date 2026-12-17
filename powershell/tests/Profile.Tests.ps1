@@ -121,6 +121,23 @@ prompt
 }
 
 Describe 'Private profile snippets' {
+    It 'rethrows the first snippet error without warning or continuing when ProfileFailFast is set' {
+        $dir = Join-Path $TestDrive 'fail-fast'
+        $snippets = New-Item -ItemType Directory -Path (Join-Path $dir 'profile.d') -Force
+        Copy-Item -LiteralPath $ProfilePath, (Join-Path $Root 'profile-completion.ps1') -Destination $dir
+        Set-Content (Join-Path $snippets.FullName '10-broken.ps1') "throw 'fixture failure'"
+        Set-Content (Join-Path $snippets.FullName '20-last.ps1') '$laterSnippetRan = $true'
+        $copy = (Join-Path $dir 'profile.ps1').Replace("'", "''")
+        $out = Invoke-Child @"
+Import-Module PSReadLine
+`$ProfileFailFast = `$true
+`$laterSnippetRan = `$false
+try { . '$copy' 3>&1 } catch { `$_.Exception.Message }
+`$laterSnippetRan
+"@
+        $out | Should -Be @('fixture failure', 'False')
+    }
+
     It 'continues startup after a snippet with <Failure>' -ForEach @(
         @{ Failure = 'a terminating error'; Body = "throw 'fixture failure'" }
         @{ Failure = 'a syntax error'; Body = 'if (' }

@@ -57,8 +57,12 @@ $files = @(
 )
 foreach ($file in $files) { $file.Path = Join-Path $installDir $file.Leaf }
 
+# pwsh -File has no calling line. Emit text there because exit 1 can
+# discard a buffered table. PowerShell callers still receive step objects.
+$fileReport = -not $MyInvocation.Line -and $MyInvocation.InvocationName -eq $PSCommandPath
 function Write-Step {
     param([string]$Item, [string]$Action, [string]$Path)
+    if ($fileReport) { return ('{0,-18} {1} {2}' -f $Item, $Action, $Path).TrimEnd() }
     [pscustomobject]@{ Item = $Item; Action = $Action; Path = $Path }
 }
 
@@ -650,8 +654,7 @@ try {
         throw 'Specify -Undo or -Uninstall to recover files.'
     }
     Invoke-ProfileSetup
-    # Not "exit 0": with pwsh -File, exiting discards the table the host is
-    # still holding. A calling script still needs the success code.
+    # Let the pipeline finish while reporting success to calling scripts.
     $global:LASTEXITCODE = 0
 } catch {
     if ($_.FullyQualifiedErrorId -like 'CompletionCacheFailed,*') { throw }
