@@ -1317,7 +1317,7 @@ Import-Module PSReadLine
     ) {
         if ($Cached -notcontains $Tool) { Set-ItResult -Skipped -Because "$Tool not installed" }
         $file = Join-Path $env:PROFILE_COMPLETION_CACHE "$Tool.ps1"
-        $versionArgs = switch ($Tool) {
+        [string[]]$versionArgs = switch ($Tool) {
             'kubectl' { 'version', '--client' }
             'helm' { 'version', '--short' }
             default { '--version' }
