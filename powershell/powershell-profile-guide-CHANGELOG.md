@@ -1,6 +1,6 @@
 ---
 Title: Changelog — PowerShell Profile Guide
-Updated: 2026-12-16
+Updated: 2026-12-18
 Companion: powershell-profile-guide
 ---
 
@@ -11,7 +11,7 @@ Changes to `powershell-profile-guide.md`, `profile.ps1`, `Install-Profile.ps1`,
 Each entry says what changed, the evidence, and what was not verified. Sources
 are collected in [References](#references).
 
-## Unreleased
+## r2.1.2 — 2026-12-18
 
 - The installer refuses a junction, symbolic link or unknown reparse point at
   `Documents\PowerShell`, and an install also refuses one at `profile.d`.
@@ -24,9 +24,22 @@ are collected in [References](#references).
 - `-WhatIf` lists the completion cache step. Folders named `*.ps1` in
   `profile.d` or the completion cache are ignored. Help for `git switch`
   mentions remote branches.
+- The installer warns when the r1 loader for Windows PowerShell 5.1 is still in
+  `Documents\WindowsPowerShell`, where it makes `powershell` report a
+  `#requires` error. It prints a rename command and leaves the file alone.
 - Documented that the installer runs local snippets to find completion tools.
 - Tests fail when a child process exits with an error. The process tests use a
-  unique name and wait for the process instead of a fixed time.
+  unique name and wait for the process instead of a fixed time. The job test
+  reports jobs that don't start.
+- The analyzer and the parse checks find scripts by themselves instead of using
+  a fixed list, and the runner prints the files it analyzed. The SSH wrapper
+  copies every script in this folder.
+- The Windows lab host on PowerShell 7.7.1 passed 304 tests with four skips and
+  no analyzer findings. The installer recovered from 151 kills and 20 races of
+  five installers. Forty fresh starts each of the old and new profile had
+  medians of 220 ms and 222 ms. Windows CI on 7.6.11 passed 294 tests with three
+  skips before the loader warning and the script discovery were added. Recovery
+  with OneDrive itself remains unverified.
 
 ## r2.1.1 — 2026-12-16
 

@@ -1,6 +1,6 @@
 ---
 Title: Changelog — PowerShell Profile Cheat Sheet
-Updated: 2026-12-16
+Updated: 2026-12-18
 Companion: powershell-profile-cheat-sheet
 ---
 
@@ -9,9 +9,10 @@ Companion: powershell-profile-cheat-sheet
 Changes to `powershell-profile-cheat-sheet.md`, newest first. Sources are
 collected in [References](#references).
 
-## Unreleased
+## r2.1.2 — 2026-12-18
 
 - Added a URI without `//` to the `open` examples.
+- Added the `#requires` error from Windows PowerShell 5.1 to the fixes.
 
 ## r2.1.1 — 2026-12-16
 
