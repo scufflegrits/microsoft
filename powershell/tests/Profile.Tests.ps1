@@ -11,7 +11,7 @@ BeforeDiscovery {
     $script:FunctionNames = @(
         'Show-ProfileHelp', 'll', '..', '...', 'mkcd', 'touch', 'Edit-Profile',
         'grep', 'ff', 'lt', 'head', 'tail', 'wc', 'du', 'open',
-        'df', 'uptime', 'pgrep', 'pkill', 'env', 'path', 'export', 'admin',
+        'df', 'uptime', 'pgrep', 'pkill', 'env', 'path', 'export', 'admin', 'psdefault', 'installdeps', 'Enable-ProfilePredictor',
         'ports', 'ipa', 'tn', 'flushdns', 'hist',
         'gs', 'ga', 'gd', 'gb', 'gsw', 'glog', 'gpl', 'gpu',
         'Get-PromptGitBranch', 'Enter-Location', 'Show-ProfileLocation',
@@ -264,6 +264,18 @@ Describe 'PSReadLine and history' {
         . $ProfilePath
         $script:HistoryPredictionOptions.Source | Should -Be 'History'
         $script:HistoryPredictionOptions.ViewStyle | Should -Be 'ListView'
+    }
+    It 'adds CompletionPredictor at startup only when it is installed (<Present>)' -ForEach @{ Present = $true }, @{ Present = $false } {
+        $modules = Join-Path $TestDrive "predictor-$Present"
+        $null = New-Item -ItemType Directory -Path $(if ($Present) { "$modules\CompletionPredictor" } else { $modules })
+        $script:Sources = @()
+        Mock Set-PSReadLineOption { if ($PesterBoundParameters.ContainsKey('PredictionSource')) { $script:Sources += "$PredictionSource" } }
+        Mock Import-Module { } -ParameterFilter { "$Name" -eq 'CompletionPredictor' }
+        $saved = $env:PSModulePath
+        $env:PSModulePath = $modules
+        try { . $ProfilePath } finally { $env:PSModulePath = $saved }
+        $Sources | Should -Be $(if ($Present) { 'History', 'HistoryAndPlugin' } else { 'History' })
+        Should -Invoke Import-Module -Times ([int]$Present) -Exactly -ParameterFilter { "$Name" -eq 'CompletionPredictor' }
     }
     It 'keeps lines that start with a space out of the history file' {
         $handler = (Get-PSReadLineOption).AddToHistoryHandler
@@ -901,6 +913,79 @@ Describe 'System' {
         Should -Invoke Start-Process -Times 1 -Exactly -ParameterFilter {
             $ArgumentList -eq ('-d "{0}"' -f (Get-Item $TestDrive).FullName.TrimEnd('\')) }
     }
+    Context 'installdeps' {
+        BeforeEach {
+            $script:Installed = $null
+            Mock Get-Module { $Installed } -ParameterFilter { $ListAvailable -and $Name -eq 'CompletionPredictor' }
+            Mock Install-PSResource { }
+            Mock Enable-ProfilePredictor { }
+        }
+        It 'installs the signed module for this user and turns it on' {
+            installdeps | Should -Match '^Installed CompletionPredictor\. '
+            Should -Invoke Install-PSResource -Times 1 -Exactly -ParameterFilter {
+                "$Name" -eq 'CompletionPredictor' -and "$Repository" -eq 'PSGallery' -and "$Scope" -eq 'CurrentUser' -and $AuthenticodeCheck }
+            Should -Invoke Enable-ProfilePredictor -Times 1 -Exactly
+        }
+        It 'does nothing when the module is already there, or with -WhatIf' {
+            installdeps -WhatIf | Should -BeNullOrEmpty
+            $script:Installed = [pscustomobject]@{ Version = '0.1.1' }
+            installdeps | Should -Be 'CompletionPredictor 0.1.1 is already installed.'
+            Should -Invoke Install-PSResource -Times 0 -Exactly
+            Should -Invoke Enable-ProfilePredictor -Times 0 -Exactly
+        }
+        It 'stops when the installation fails' {
+            Mock Install-PSResource { throw 'bad signature' }
+            { installdeps } | Should -Throw 'bad signature'
+            Should -Invoke Enable-ProfilePredictor -Times 0 -Exactly
+        }
+        It 'says so when the module cannot start here' {
+            Mock Enable-ProfilePredictor { throw 'no terminal.' }
+            installdeps | Should -Be 'Installed CompletionPredictor, but it could not start here: no terminal. Open a new tab.'
+        }
+    }
+    Context 'psdefault' {
+        BeforeEach {
+            $data = Join-Path $TestDrive ([guid]::NewGuid().ToString('n'))
+            # Each call is a new session that shares the saved choice.
+            function Invoke-Session([string]$Body, [switch]$NonInteractive) {
+                $import = if (-not $NonInteractive) { 'Import-Module PSReadLine' }
+                Invoke-Child @"
+`$env:LOCALAPPDATA = '$($data.Replace("'", "''"))'
+$import
+. '$ProfilePath'
+$Body
+"@
+            }
+            $major = "-NoProfile -Command '`$PSVersionTable.PSVersion.Major'"
+        }
+        It 'shows 5.1 by default without saving anything' {
+            Invoke-Session 'psdefault' | Should -Match '^powershell starts Windows PowerShell 5\.1\.'
+            $data | Should -Not -Exist
+        }
+        It 'switches to 7 and back, now and in new sessions' {
+            $out = Invoke-Session "psdefault 7; powershell $major; powershell.exe $major; . '$ProfilePath'; psdefault"
+            $out.Count | Should -Be 4
+            $out[0, 3] | Should -Match '^powershell starts PowerShell 7 '
+            $out[1, 2] | Should -Be @('7', '5')
+            $out = Invoke-Session "powershell $major; psdefault 5; powershell $major"
+            $out[0, 2] | Should -Be @('7', '5')
+            $out[1] | Should -Match '^powershell starts Windows PowerShell 5\.1\.'
+            Invoke-Session "psdefault; psdefault 5" | Should -Match '^powershell starts Windows PowerShell 5\.1\.'
+        }
+        It 'leaves non-interactive sessions alone' {
+            $null = Invoke-Session 'psdefault 7'
+            Invoke-Session -NonInteractive '[bool](Get-Alias powershell -ErrorAction SilentlyContinue)' | Should -Be 'False'
+        }
+        It 'rejects other versions, and changes nothing if the choice cannot be saved' {
+            Set-Content -LiteralPath $data -Value 'a file where the folder should be'
+            $out = Invoke-Session "try { psdefault 6 } catch { 'rejected' }; try { psdefault 7 } catch { 'failed' }; psdefault"
+            $out[0, 1] | Should -Be @('rejected', 'failed')
+            $out[2] | Should -Match '^powershell starts Windows PowerShell 5\.1\.'
+        }
+        It 'reports an alias from a snippet' {
+            Invoke-Session 'Set-Alias powershell Get-Date -Scope Global; psdefault' | Should -Match 'alias for Get-Date'
+        }
+    }
     It 'Edit-Profile passes editor options and a spaced profile path as separate arguments' {
         $fixture = Join-Path $TestDrive 'fixture editor.ps1'
         Set-Content -LiteralPath $fixture -Value '$args'
@@ -1523,7 +1608,9 @@ Describe 'Built-in profile help' -Tag ProfileHelp {
     It 'H1 covers the public inventory of both scripts' {
         $internal = 'prompt','Get-PromptGitBranch','Show-ProfileLocation','Enter-Location',
             'Get-ProfileCompletionLine','Invoke-ProfileCompletionCommand','Get-WslDistribution',
-            'Get-ProfileCompletionCache','Register-ProfileCachedCompletion'
+            'Get-ProfileCompletionCache','Register-ProfileCachedCompletion',
+            'Enable-ProfilePredictor',
+            'powershell'   # an alias only after "psdefault 7"
         $inventory = foreach ($tree in $trees) {
             foreach ($node in $tree.FindAll({param($n)
                 $n -is [Management.Automation.Language.FunctionDefinitionAst] -or

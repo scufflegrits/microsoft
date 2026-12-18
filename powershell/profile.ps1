@@ -109,8 +109,21 @@ $MaximumHistoryCount = 10000
 # History prediction needs PSReadLine 2.1+; list view keeps suggestions
 # distinct from filename completion. Prediction can also throw when the
 # console has no virtual terminal support, so failure is ignored.
+function Enable-ProfilePredictor {
+    # Adds CompletionPredictor's parameter and path suggestions if "installdeps"
+    # (2.6) installed it. Looking for its folder is faster than Get-Module.
+    foreach ($dir in $env:PSModulePath -split ';') {
+        if (-not $dir -or -not [IO.Directory]::Exists("$dir\CompletionPredictor")) { continue }
+        Import-Module -Name CompletionPredictor -ErrorAction Stop
+        Set-PSReadLineOption -PredictionSource HistoryAndPlugin -ErrorAction Stop
+        return
+    }
+}
 if ($__profilePsrl -ge [version]'2.1.0') {
-    try { Set-PSReadLineOption -PredictionSource History -PredictionViewStyle ListView }
+    try {
+        Set-PSReadLineOption -PredictionSource History -PredictionViewStyle ListView
+        Enable-ProfilePredictor
+    }
     catch { Write-Verbose "History prediction not available: $_" }
 }
 
@@ -422,6 +435,43 @@ function admin {                                       # elevated Windows Termin
         Start-Process -FilePath (Get-Process -Id $PID).Path -Verb RunAs
     }
 }
+function psdefault {                                   # psdefault [5|7]  (what "powershell" starts)
+    param([ValidateSet('5', '7')][string]$Version)
+    $ErrorActionPreference = 'Stop'                    # save the choice before applying it
+    $file = Join-Path $env:LOCALAPPDATA 'PowerShellProfile\powershell-7'
+    if ($Version -eq '7') {
+        if (-not (Get-Command -Name pwsh -CommandType Application -ErrorAction SilentlyContinue)) { throw 'pwsh is not on PATH.' }
+        [void][IO.Directory]::CreateDirectory((Split-Path -Parent $file))
+        [IO.File]::WriteAllText($file, '')
+        Set-Alias -Name powershell -Value pwsh -Scope Global
+    }
+    elseif ($Version -eq '5') {
+        if ([IO.File]::Exists($file)) { [IO.File]::Delete($file) }
+        Remove-Alias -Name powershell -Scope Global -Force -ErrorAction SilentlyContinue
+    }
+    # Report what typing it would do now, including an alias from a snippet.
+    $alias = Get-Alias -Name powershell -ErrorAction SilentlyContinue
+    if (-not $alias) { 'powershell starts Windows PowerShell 5.1. To change it: psdefault 7' }
+    elseif ($alias.Definition -eq 'pwsh') { 'powershell starts PowerShell 7 (powershell.exe is still 5.1). To change it: psdefault 5' }
+    else { "powershell is an alias for $($alias.Definition), set outside psdefault." }
+}
+# The file exists when "psdefault 7" was chosen on this machine. It stays out of
+# Documents, which OneDrive can copy to other machines.
+if ([IO.File]::Exists("$env:LOCALAPPDATA\PowerShellProfile\powershell-7")) {
+    Set-Alias -Name powershell -Value pwsh -Scope Global
+}
+function installdeps {                                 # optional modules the profile can use
+    [CmdletBinding(SupportsShouldProcess)]
+    param()
+    $name = 'CompletionPredictor'
+    $found = Get-Module -ListAvailable -Name $name | Select-Object -First 1
+    if ($found) { return "$name $($found.Version) is already installed." }
+    if (-not $PSCmdlet.ShouldProcess("$name from the PowerShell Gallery", 'Install for the current user')) { return }
+    # AuthenticodeCheck refuses files without a valid, trusted signature.
+    Install-PSResource -Name $name -Repository PSGallery -Scope CurrentUser -TrustRepository -AuthenticodeCheck -ErrorAction Stop
+    try { Enable-ProfilePredictor; "Installed $name. Parameter and path suggestions are on." }
+    catch { "Installed $name, but it could not start here: $($_.Exception.Message) Open a new tab." }
+}
 
 # --- 2.7 Network and history ------------------------------------------------
 function ports {                                       # ss -tlnp
@@ -617,6 +667,7 @@ menu|Topics|Link|git|githelp|Git shortcuts: gs, ga, gd, gsw, glog
 menu|Topics|Link|term|termhelp|Keys, Tab completion, and the prompt
 menu|Profile|Command|Edit-Profile|Edit-Profile|Open the profile in your editor
 menu|Profile|Command|Update-ProfileCompletion|Update-ProfileCompletion|Cache Tab completion for gh, uv, kubectl, ...
+menu|Profile|Command|installdeps|installdeps|Add parameter and path suggestions as you type
 menu|Profile|Variable||$ProfileVersion|Installed revision
 menu|Profile|Variable||$ProfileLoadMs|How long the profile took to load
 menu|Profile|Variable||$ProfileSource|The file that was loaded
@@ -659,6 +710,7 @@ file|Examples|Example||tail -f app.log|Follow a growing log
 sys|System|Command|df|df|Show free and used space on volumes
 sys|System|Command|uptime|uptime|Show boot time and time since boot
 sys|System|Command|admin|admin|Request an elevated terminal here
+sys|System|Command|psdefault|"psdefault [5|7]"|Show or choose which version powershell starts
 sys|Processes|Command|pgrep|pgrep NAME|List processes by part of a name
 sys|Processes|Command|pkill|pkill NAME|Stop by name or wildcard, asking each time
 sys|Environment|Command|env|env|List environment variables by name

@@ -11,6 +11,14 @@ Changes to `powershell-profile-guide.md`, `profile.ps1`, `Install-Profile.ps1`,
 Each entry says what changed, the evidence, and what was not verified. Sources
 are collected in [References](#references).
 
+## Unreleased
+
+- Added `psdefault`, which shows or changes whether `powershell` starts 5.1 or 7
+  at a PowerShell 7 prompt. It is off by default and remembered per machine.
+- Added `installdeps`, which installs Microsoft's CompletionPredictor module.
+  When it is installed, the profile suggests parameters and paths as you type.
+  It doesn't suggest command names; Tab completes those.
+
 ## r2.1.2 — 2026-12-18
 
 - The installer refuses a junction, symbolic link or unknown reparse point at

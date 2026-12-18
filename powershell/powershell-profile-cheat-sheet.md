@@ -121,6 +121,7 @@ ______________________________________________________________________
 | `path` | `echo $PATH \| tr : '\n'` | One entry per line; `Exists` is `False` for folders that don't exist |
 | `export NAME=value ...` | `export` | `export HTTPS_PROXY=http://proxy:8080 NO_PROXY=localhost`. This session only |
 | `admin` | n/a | New elevated Windows Terminal in the current folder (UAC prompt) |
+| `psdefault [5\|7]` | `update-alternatives` | Show or choose what `powershell` starts at a PowerShell 7 prompt. `powershell.exe` is always 5.1 ([guide §6](powershell-profile-guide.md#6-windows-powershell-51)) |
 | `sudo <command>` | `sudo` | Windows' own `sudo.exe` (Settings → System → For developers), not part of the profile |
 
 ______________________________________________________________________
@@ -249,7 +250,8 @@ Emacs edit mode, the same as bash's default:
 | `Ctrl+R` / `Ctrl+S` | Search history backward / forward |
 | `Tab` | Completes the longest common prefix; press again to list or cycle matches |
 | `Ctrl+Spacebar` | Opens the selectable completion menu |
-| `Right` or `End` | Accepts the gray history suggestion (PowerShell 7 only) |
+| `F2` | Switches suggestions between the list and gray inline text |
+| `Right` or `End` | Accepts the gray inline suggestion |
 | `Ctrl+A` / `Ctrl+E` | Start / end of line |
 | `Ctrl+K` / `Ctrl+U` | Delete to the end / start of the line |
 | `Ctrl+W` / `Alt+D` | Delete the previous / next word |
@@ -268,6 +270,7 @@ ______________________________________________________________________
 | Edit the profile | `Edit-Profile` (uses `$env:EDITOR`, including options such as `code --wait`) |
 | Refresh cached completions | `Update-ProfileCompletion`, then open a new tab |
 | Choose completion generators | Edit `$ProfileCompletionTools` in a local snippet |
+| Suggest parameters and paths as you type | `installdeps` (installs Microsoft's CompletionPredictor; `-WhatIf` previews) |
 | Disable automatic listings | `$ProfileCdList = $false` |
 | Shorten the prompt path | `$ProfilePromptPathDepth = 3` (0 shows the whole path) |
 | Set help width | `$ProfileHelpWidth = 60` (0 detects the window) |

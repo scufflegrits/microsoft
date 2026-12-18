@@ -431,6 +431,18 @@ scripts that need 7 with `pwsh`:
 pwsh -NoProfile -ExecutionPolicy Bypass -File .\myscript.ps1
 ```
 
+If you often type `powershell` out of habit, run `psdefault 7` once. At a
+PowerShell 7 prompt, `powershell` then starts `pwsh`. Run `psdefault` to see
+the current choice and `psdefault 5` to undo it. The details:
+
+- It is an alias, so `powershell.exe` still starts 5.1.
+- Command Prompt, the Run box, shortcuts, scheduled tasks and 5.1 prompts
+  don't load this profile and still start 5.1.
+- Scripts run from that prompt see the alias too.
+- `pwsh` treats a bare argument as a file. Use `powershell -Command "Get-Date"`,
+  not `powershell "Get-Date"`.
+- The choice is the file `%LOCALAPPDATA%\PowerShellProfile\powershell-7`.
+
 ______________________________________________________________________
 
 ## 7. Environment variables and PATH
@@ -513,6 +525,16 @@ On PSReadLine 2.1 and later, the profile also shows history predictions in
 completion. Tab uses Bash-style prefix completion; Ctrl+Space opens the
 selectable completion menu.
 
+**Optional: suggestions as you type.** `installdeps` installs Microsoft's
+[CompletionPredictor](https://github.com/PowerShell/CompletionPredictor)
+module for your user from the PowerShell Gallery, after checking its
+signature. When it is installed, the profile adds its suggestions to the list:
+`Get-Process -Na` suggests `Get-Process -Name`, and paths work too. It doesn't
+suggest command names. For those, press Tab. `installdeps -WhatIf` previews the
+step. The module goes in `Documents\PowerShell\Modules`, which OneDrive can
+copy to your other PCs. To remove it, run
+`Uninstall-PSResource CompletionPredictor` and open a new tab.
+
 History is saved across sessions in `(Get-PSReadLineOption).HistorySavePath`,
 one file per host, like `~/.bash_history`. The file is named after the host
 (`ConsoleHost_history.txt`). Since 2.2, PSReadLine leaves out of
@@ -585,7 +607,7 @@ Set-Alias -Name mcd -Value mkcd
 | -- | -- |
 | Basics (2.3, 2.4) | `which`, `np`, `ll`, `..`, `...`, `mkcd` (and `mcd`), `cd` (`..`, `...`, and `cd` list the folder), `touch`, `rm` (takes `-rf`), `Edit-Profile` |
 | Files and search (2.5) | `grep`, `ff`, `lt`, `head`, `tail`, `wc`, `du`, `open` |
-| System (2.6) | `df`, `uptime`, `pgrep`, `pkill`, `env`, `path`, `export`, `admin` |
+| System (2.6) | `df`, `uptime`, `pgrep`, `pkill`, `env`, `path`, `export`, `admin`, `psdefault`, `installdeps` |
 | Network and history (2.7) | `ports`, `ipa`, `tn`, `flushdns`, `hist` |
 | Git (2.8) | `gs`, `ga`, `gd`, `gb`, `gsw`, `glog`, `gpl`, `gpu` |
 
@@ -728,6 +750,10 @@ folders, and changes to it. A new folder is empty, so it lists nothing.
   question. `pgrep` matches substrings because it only lists processes.
 - **`df`** returns formatted table output, not objects. Use `Get-Volume` in
   scripts.
+- **`psdefault`** shows what `powershell` starts when you type it at a
+  PowerShell 7 prompt. `psdefault 7` makes it start `pwsh`, and `psdefault 5`
+  changes it back. The choice applies at once and in new sessions, on this
+  machine only (§6).
 - **`admin`** opens an elevated Windows Terminal in the current folder
   (through UAC). It's separate from `sudo`, which runs one command elevated
   if Sudo for Windows is enabled in Settings.
@@ -1483,7 +1509,8 @@ Check the following in a new PowerShell 7 tab.
 - [ ] `(Get-PSReadLineOption).EditMode` is `Emacs`, and
   `(Get-PSReadLineOption).MaximumHistoryCount` is `10000`.
 - [ ] In an interactive terminal, `(Get-PSReadLineOption).PredictionSource`
-  is `History` and `(Get-PSReadLineOption).PredictionViewStyle` is `ListView`.
+  is `History` (`HistoryAndPlugin` after `installdeps`) and
+  `(Get-PSReadLineOption).PredictionViewStyle` is `ListView`.
   Non-interactive test sessions may not support predictions.
 - [ ] Typing `git` then Up arrow cycles only through history lines that
   start with `git`.
