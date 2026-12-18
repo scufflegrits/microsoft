@@ -11,13 +11,18 @@ Changes to `powershell-profile-guide.md`, `profile.ps1`, `Install-Profile.ps1`,
 Each entry says what changed, the evidence, and what was not verified. Sources
 are collected in [References](#references).
 
-## Unreleased
+## r2.2.0 — 2026-12-18
 
 - Added `psdefault`, which shows or changes whether `powershell` starts 5.1 or 7
   at a PowerShell 7 prompt. It is off by default and remembered per machine.
 - Added `installdeps`, which installs Microsoft's CompletionPredictor module.
   When it is installed, the profile suggests parameters and paths as you type.
   It doesn't suggest command names; Tab completes those.
+- The Windows lab host on PowerShell 7.7.1 passed all 322 tests with no skips or
+  analyzer findings. In a live terminal there, `installdeps` installed the
+  module and `Get-Process -Na` suggested `-Name`. Median startup in a terminal
+  was 187 ms for r2.1.2, 197 ms for this version and, in a separate run, 242 ms
+  with the module. Syncing the module through OneDrive remains unverified.
 
 ## r2.1.2 — 2026-12-18
 
