@@ -101,7 +101,7 @@ ______________________________________________________________________
 | `tail [-n N] [-f] FILE` | `tail`, `tail -f` | `tail -f C:\logs\app.log` (Ctrl+C stops) |
 | `wc FILE...` | `wc` | `wc a.txt b.txt` · `Get-Content x \| wc` |
 | `du [DIR]` | `du -sh * \| sort -hr` | `du C:\Users\me\Downloads` (sorted by bytes, displayed in MB) |
-| `open [PATH\|URL]` | `xdg-open` | `open .` (Explorer) · `open https://example.com` |
+| `open [PATH\|URL]` | `xdg-open` | `open .` (Explorer) · `open https://example.com` · `open ms-settings:display` |
 
 `grep` uses regular expressions and ignores case unless you add `-s`. Its
 output is `Select-String` matches; add `| ForEach-Object Line` to get plain

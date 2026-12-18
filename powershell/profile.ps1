@@ -361,7 +361,9 @@ function du {                                          # du -sh *  (largest firs
 }
 function open {                                        # xdg-open PATH|URL  (open . = Explorer)
     param([string]$Target = '.')
-    if ($Target -match '^[a-z][a-z0-9+.-]*://') { Start-Process -FilePath $Target }
+    # "mailto:x" is a URI, but "C:\x", "HKLM:\x", and "FileSystem::C:\x" are paths.
+    if ($Target -match '^([a-z][a-z0-9+.-]+):(?!:)' -and
+        -not (Get-PSDrive -Name $Matches[1] -ErrorAction SilentlyContinue)) { Start-Process -FilePath $Target }
     else { Invoke-Item -LiteralPath $Target }
 }
 
@@ -701,7 +703,7 @@ term|Tab completion|Completion||tn, Test-NetConnection|SSH aliases for -Computer
 term|Tab completion|Completion||Enter-PSSession|SSH aliases for -HostName
 term|Tab completion|Completion||New-PSSession|SSH aliases for -HostName
 term|Tab completion|Completion||Invoke-Command|SSH aliases for -HostName
-term|Tab completion|Completion||git switch, gsw|Complete local Git branches
+term|Tab completion|Completion||git switch, gsw|Local and remote branches, no remote prefix
 term|Tab completion|Completion||gpu, gpl, gb, gd, glog|Git completions depend on the subcommand
 term|Tab completion|Completion||pkill, pgrep|Running process names
 term|Tab completion|Completion||wsl|Installed WSL distributions
@@ -848,11 +850,17 @@ Set-Alias -Name termhelp -Value Show-ProfileHelp
 # *.ps1xml and similar longer extensions.
 $__profileDir = Join-Path $PSScriptRoot 'profile.d'
 if (Test-Path -LiteralPath $__profileDir) {
-    foreach ($__profileSnippet in Get-ChildItem -LiteralPath $__profileDir -Filter *.ps1 | Where-Object Extension -eq '.ps1' | Sort-Object Name) {
+    foreach ($__profileSnippet in Get-ChildItem -LiteralPath $__profileDir -File -Filter *.ps1 | Where-Object Extension -eq '.ps1' | Sort-Object Name) {
         try { . $__profileSnippet.FullName }
         catch {
-            if (Get-Variable -Name ProfileFailFast -ValueOnly -ErrorAction SilentlyContinue) { throw }
-            Write-Warning ("Could not load profile.d/{0}: {1}" -f $__profileSnippet.Name, $_.Exception.Message)
+            if (Get-Variable -Name ProfileFailFast -ValueOnly -ErrorAction SilentlyContinue) {
+                # The cleanup below won't run. A load that failed has no load time.
+                $global:ProfileLoadMs = $null
+                Remove-Variable -Name __profile* -ErrorAction SilentlyContinue
+                throw
+            }
+            # Continue, because a caller's $WarningPreference = 'Stop' would end the load here.
+            Write-Warning ("Could not load profile.d/{0}: {1}" -f $__profileSnippet.Name, $_.Exception.Message) -WarningAction Continue
         }
     }
 }
@@ -861,7 +869,7 @@ if (Test-Path -LiteralPath $__profileDir) {
 # configured in this session, after those snippets have run.
 $__profileCache = Get-ProfileCompletionCache
 if (Test-Path -LiteralPath $__profileCache) {
-    foreach ($__profileSnippet in Get-ChildItem -LiteralPath $__profileCache -Filter *.ps1 | Where-Object Extension -eq '.ps1') {
+    foreach ($__profileSnippet in Get-ChildItem -LiteralPath $__profileCache -File -Filter *.ps1 | Where-Object Extension -eq '.ps1') {
         $__profileTool = [IO.Path]::GetFileNameWithoutExtension($__profileSnippet.Name)
         if ($ProfileCompletionTools.Contains($__profileTool)) {
             Register-ProfileCachedCompletion -Path $__profileSnippet.FullName

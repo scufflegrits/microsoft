@@ -1,7 +1,9 @@
 # profile.d\90-local.ps1.example -- copy to 90-local.ps1 and edit.
 #
 # profile.ps1 dot-sources every *.ps1 in this folder, in name order, at the
-# end of Part 2 (interactive sessions only). The .example extension keeps
+# end of Part 2 (interactive sessions). Install-Profile.ps1 also loads them, in
+# a process that can't prompt, to find completion tools added here: a snippet
+# that needs input or throws makes that step fail. The .example extension keeps
 # this file from loading. Use 90-local.ps1 for settings that belong to one
 # machine or are private; it is not tracked in git (only *.example is).
 # Uncomment the settings you want in your copy, then open a new shell.

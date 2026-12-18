@@ -9,6 +9,10 @@ Companion: powershell-profile-cheat-sheet
 Changes to `powershell-profile-cheat-sheet.md`, newest first. Sources are
 collected in [References](#references).
 
+## Unreleased
+
+- Added a URI without `//` to the `open` examples.
+
 ## r2.1.1 — 2026-12-16
 
 - Clarified which SSH aliases appear and how to diagnose a failed cache refresh.

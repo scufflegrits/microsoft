@@ -347,7 +347,8 @@ before changing anything: in File Explorer, choose **Always keep on this
 device** for the `PowerShell` folder and run it again. This was tested with
 files made through the Windows feature that OneDrive uses, not with OneDrive
 itself. The installer refuses junctions, symbolic links and other links among
-the files it manages.
+the files it manages and at the `PowerShell` folder itself. An install also
+refuses a linked `profile.d`; undo and uninstall don't use that folder.
 
 With `-Confirm`, settling an interrupted install and applying another update
 are separate decisions. Declining the second leaves the first completed.
@@ -1036,14 +1037,18 @@ Documents\PowerShell\
 ```
 
 Use it for machine-specific values (proxy settings, a work-only module), and
-for anything you'd rather not commit. Snippets only run in interactive
-sessions, because they load in Part 2. If a snippet contains a syntax
+for anything you'd rather not commit. Snippets load in Part 2, so they run in
+interactive sessions. They also run when the installer builds the completion
+cache, because they can add completion tools. That process loads PSReadLine
+but can't prompt, so a snippet shouldn't ask for input. If a snippet contains a syntax
 error or throws a terminating
 error, the profile warns with its filename and continues with the next snippet.
 Any changes the snippet made before it failed stay in the session. To stop
 on the first such error, set `$ProfileFailFast = $true` before loading the
 profile or in an earlier snippet. The installer uses this setting when it
-loads the profile to build the completion cache.
+loads the profile to build the completion cache, so a broken snippet makes
+that step fail. The installed files stay in place. After such a stop,
+`$ProfileLoadMs` is empty.
 
 The installer copies `profile.d\90-local.ps1.example`, a commented starting
 point (proxy variables, a work module, an extra cached completion, a jump-host
@@ -1051,7 +1056,7 @@ shortcut). Copy it to `90-local.ps1` and edit it. The `.example` extension
 keeps it from loading, and in this repository only `*.example` files under
 `profile.d` are tracked.
 
-The profile loads files whose extension is exactly `.ps1`. That check matters
+The profile loads files, not folders, whose extension is exactly `.ps1`. That check matters
 on Windows: `-Filter *.ps1` also matches `*.ps1xml` and other longer
 extensions that begin with `.ps1`.
 

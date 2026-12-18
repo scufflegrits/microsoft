@@ -11,6 +11,23 @@ Changes to `powershell-profile-guide.md`, `profile.ps1`, `Install-Profile.ps1`,
 Each entry says what changed, the evidence, and what was not verified. Sources
 are collected in [References](#references).
 
+## Unreleased
+
+- The installer refuses a junction, symbolic link or unknown reparse point at
+  `Documents\PowerShell`, and an install also refuses one at `profile.d`.
+  Before, writes could follow such a link out of the Documents folder.
+- A broken snippet no longer ends the load when the caller sets
+  `$WarningPreference = 'Stop'`. A stop through `$ProfileFailFast` removes the
+  helper variables and clears `$ProfileLoadMs`.
+- `open` passes URIs without `//`, such as `mailto:` and `ms-settings:`, to
+  their handlers. PowerShell drive and provider paths still open as paths.
+- `-WhatIf` lists the completion cache step. Folders named `*.ps1` in
+  `profile.d` or the completion cache are ignored. Help for `git switch`
+  mentions remote branches.
+- Documented that the installer runs local snippets to find completion tools.
+- Tests fail when a child process exits with an error. The process tests use a
+  unique name and wait for the process instead of a fixed time.
+
 ## r2.1.1 — 2026-12-16
 
 - Preserved completed installer steps in the console report when a later

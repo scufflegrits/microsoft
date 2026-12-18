@@ -110,6 +110,19 @@ Describe 'Install-Profile.ps1' {
         @(Get-ChildItem -LiteralPath $docs -Recurse).Count | Should -Be 0
     }
 
+    It 'previews the completion cache step without creating the cache' {
+        $docs = New-Docs
+        $savedCache = $env:PROFILE_COMPLETION_CACHE
+        $env:PROFILE_COMPLETION_CACHE = Join-Path $TestDrive 'preview-cache'
+        try {
+            $steps = & $Installer -DocumentsPath $docs -WhatIf 3>$null 6>$null
+            ($steps | Where-Object Item -eq 'completion cache').Action | Should -Be 'would update'
+            $env:PROFILE_COMPLETION_CACHE | Should -Not -Exist
+            @(Get-ChildItem -LiteralPath $docs -Recurse).Count | Should -Be 0
+        }
+        finally { $env:PROFILE_COMPLETION_CACHE = $savedCache }
+    }
+
     It 'installs the profile and the examples' {
         $docs = New-Docs
         $steps = Install $docs
@@ -465,6 +478,54 @@ Describe 'Backup history' {
                 $entry.LinkType | Should -BeNullOrEmpty
                 foreach ($mode in @{}, @{Undo=$true}, @{Uninstall=$true}) { $null = Invoke-Setup $mode 1 }
             } finally { [ReparseFixture]::ClearUnknown($path, $folder) }
+            Get-State $docs | Should -BeExactly $before
+        }
+        It 'T40 refuses a <State> junction at the PowerShell folder' -ForEach @(
+            @{ State = 'working' }
+            @{ State = 'dangling' }
+        ) {
+            $outside = New-Docs
+            Move-Item -LiteralPath $live -Destination "$outside\moved"
+            $null = New-Item -ItemType Junction -Path $live -Target "$outside\moved"
+            if ($State -eq 'dangling') { Rename-Item -LiteralPath "$outside\moved" -NewName 'elsewhere' }
+            try {
+                $before = Get-State $outside
+                foreach ($mode in @{}, @{WhatIf=$true}, @{Undo=$true}, @{Uninstall=$true}) {
+                    "$(Invoke-Setup $mode 1)" | Should -Match 'Unexpected link'
+                }
+                Get-State $outside | Should -BeExactly $before
+                (Get-Item -LiteralPath $live -Force).LinkType | Should -Be 'Junction'
+            } finally { [IO.Directory]::Delete($live) }
+        }
+        It 'T40 refuses to install through a junction at profile.d, but still recovers' {
+            $outside = New-Docs
+            $snippets = Join-Path $live 'profile.d'
+            if (Test-Path -LiteralPath $snippets) { Remove-Item -LiteralPath $snippets -Recurse }
+            $null = New-Item -ItemType Junction -Path $snippets -Target $outside
+            $null = New-Item -ItemType Directory -Path "$package\profile.d"
+            Set-Content "$package\profile.d\fixture.ps1.example" '# example'
+            try {
+                $before = Get-State $live
+                foreach ($mode in @{}, @{WhatIf=$true}) {
+                    "$(Invoke-Setup $mode 1)" | Should -Match 'Unexpected link'
+                }
+                Get-State $live | Should -BeExactly $before
+                # Recovery never touches profile.d.
+                $null = Invoke-Setup @{Uninstall=$true}
+                Assert-Pair $live A
+                @(Get-ChildItem -LiteralPath $outside -Force).Count | Should -Be 0
+                (Get-Item -LiteralPath $snippets -Force).LinkType | Should -Be 'Junction'
+            } finally { [IO.Directory]::Delete($snippets) }
+        }
+        It 'T46 refuses an unknown reparse point at <_>' -ForEach 'the PowerShell folder', 'profile.d' {
+            $path = if ($_ -eq 'profile.d') { Join-Path $live 'profile.d' } else { $live }
+            $null = [IO.Directory]::CreateDirectory($path)
+            $before = Get-State $docs
+            [ReparseFixture]::SetUnknown($path, $true)
+            try {
+                $modes = if ($_ -eq 'profile.d') { , @{} } else { @{}, @{Undo=$true}, @{Uninstall=$true} }
+                foreach ($mode in $modes) { "$(Invoke-Setup $mode 1)" | Should -Match 'Unexpected link' }
+            } finally { [ReparseFixture]::ClearUnknown($path, $true) }
             Get-State $docs | Should -BeExactly $before
         }
         It 'T48 finishes an interrupted install whose files became cloud files (<_>)' -ForEach 'install', 'Undo', 'Uninstall' {

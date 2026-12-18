@@ -28,9 +28,13 @@ BeforeAll {
     function Invoke-Child {
         # Runs a script in a fresh -NoProfile process of this edition and
         # returns its output lines (EncodedCommand avoids quoting problems).
+        # A child that stops early fails the test, whatever it printed first.
+        # "exit 0" keeps a final non-terminating error from counting as that.
         param([string]$Script)
-        $encoded = [Convert]::ToBase64String([Text.Encoding]::Unicode.GetBytes($Script))
-        & $Exe -NoProfile -NonInteractive -EncodedCommand $encoded 2>&1 | ForEach-Object { "$_" }
+        $encoded = [Convert]::ToBase64String([Text.Encoding]::Unicode.GetBytes("$Script`nexit 0"))
+        $lines = @(& $Exe -NoProfile -NonInteractive -EncodedCommand $encoded 2>&1 | ForEach-Object { "$_" })
+        if ($LASTEXITCODE) { throw "Child process exited with code ${LASTEXITCODE}: $($lines -join ' | ')" }
+        $lines
     }
     function Get-Completion {
         param([string]$Line)
@@ -53,6 +57,15 @@ BeforeAll {
 AfterAll {
     $env:PROFILE_COMPLETION_CACHE = $CallerCache   # $null removes it
     Set-PSReadLineOption -HistorySavePath $CallerHistoryFile
+}
+
+Describe 'Child process helper' {
+    It 'fails when the child prints the expected text and then <Name>' -ForEach @(
+        @{ Name = 'exits 1'; End = 'exit 1' }
+        @{ Name = 'throws'; End = "throw 'late failure'" }
+    ) {
+        { Invoke-Child "'sentinel'; $End" } | Should -Throw '*exited with code 1*sentinel*'
+    }
 }
 
 Describe 'Static checks' {
@@ -148,10 +161,48 @@ Describe 'Private profile snippets' {
 Import-Module PSReadLine
 `$ProfileFailFast = `$true
 `$laterSnippetRan = `$false
+`$ProfileLoadMs = 12345
 try { . '$copy' 3>&1 } catch { `$_.Exception.Message }
 `$laterSnippetRan
+@(Get-Variable __profile* -ErrorAction SilentlyContinue).Count
+`$null -eq `$ProfileLoadMs
 "@
-        $out | Should -Be @('fixture failure', 'False')
+        $out | Should -Be @('fixture failure', 'False', '0', 'True')
+    }
+
+    It 'continues after a broken snippet when the caller stops on warnings' {
+        $dir = Join-Path $TestDrive 'warning-stop'
+        $snippets = New-Item -ItemType Directory -Path (Join-Path $dir 'profile.d') -Force
+        Copy-Item -LiteralPath $ProfilePath, (Join-Path $Root 'profile-completion.ps1') -Destination $dir
+        Set-Content (Join-Path $snippets.FullName '10-broken.ps1') "throw 'fixture failure'"
+        Set-Content (Join-Path $snippets.FullName '20-last.ps1') '$laterSnippetRan = $true'
+        $copy = (Join-Path $dir 'profile.ps1').Replace("'", "''")
+        $out = Invoke-Child @"
+Import-Module PSReadLine
+`$WarningPreference = 'Stop'
+try { . '$copy' 3>&1 | ForEach-Object { "`$_" } } catch { "escaped: `$_" }
+`$laterSnippetRan
+"`$WarningPreference"
+@(Get-Variable __profile* -ErrorAction SilentlyContinue).Count
+"@
+        $out | Should -Be @('Could not load profile.d/10-broken.ps1: fixture failure', 'True', 'Stop', '0')
+    }
+
+    It 'ignores folders named like snippets or cached scripts' {
+        $dir = Join-Path $TestDrive 'script-folders'
+        $null = New-Item -ItemType Directory -Force -Path (Join-Path $dir 'profile.d\10-folder.ps1'), (Join-Path $dir 'cache\gh.ps1')
+        Copy-Item -LiteralPath $ProfilePath, (Join-Path $Root 'profile-completion.ps1') -Destination $dir
+        Set-Content (Join-Path $dir 'profile.d\20-last.ps1') '$laterSnippetRan = $true'
+        Set-Content (Join-Path $dir 'cache\uv.ps1') '# cached'
+        $copy = (Join-Path $dir 'profile.ps1').Replace("'", "''")
+        $out = Invoke-Child @"
+`$env:PROFILE_COMPLETION_CACHE = '$($dir.Replace("'", "''"))\cache'
+Import-Module PSReadLine
+. '$copy' 3>&1 | ForEach-Object { "`$_" }
+`$laterSnippetRan
+`$ProfileCompletionScripts.Keys -join ','
+"@
+        $out | Should -Be @('True', 'uv')
     }
 
     It 'continues startup after a snippet with <Failure>' -ForEach @(
@@ -597,6 +648,37 @@ Describe 'Files and search' {
         Should -Invoke Invoke-Item -Times 1 -Exactly -ParameterFilter { $LiteralPath -eq 'report[1].txt' }
         Should -Invoke Start-Process -Times 1 -Exactly -ParameterFilter { $FilePath -eq 'https://example.com' }
     }
+    It 'open sends the URI <_> to its registered handler' -ForEach 'mailto:user@example.test', 'ms-settings:display' {
+        $uri = $_
+        Mock Invoke-Item { }
+        Mock Start-Process { }
+        open $uri
+        Should -Invoke Start-Process -Times 1 -Exactly -ParameterFilter { $FilePath -eq $uri }
+        Should -Invoke Invoke-Item -Times 0 -Exactly
+    }
+    It 'open treats <_> as a path' -ForEach 'C:\foo', 'D:bar', 'HKLM:\SOFTWARE', 'Env:PATH', 'FileSystem::C:\foo' {
+        $path = $_
+        Mock Invoke-Item { }
+        Mock Start-Process { }
+        open $path
+        Should -Invoke Invoke-Item -Times 1 -Exactly -ParameterFilter { $LiteralPath -eq $path }
+        Should -Invoke Start-Process -Times 0 -Exactly
+    }
+    It 'touch creates and updates a literal bracketed name beside a wildcard match' {
+        $folder = New-Item -ItemType Directory -Path (Join-Path $TestDrive 'touch-literal')
+        $sibling = Join-Path $folder.FullName 'name1.txt'
+        $literal = Join-Path $folder.FullName 'name[1].txt'
+        $old = [datetime]'2020-01-01'
+        Set-Content -LiteralPath $sibling -Value 'sibling'
+        [IO.File]::SetLastWriteTime($sibling, $old)
+        touch $literal
+        [IO.File]::Exists($literal) | Should -BeTrue
+        [IO.File]::SetLastWriteTime($literal, $old)
+        touch $literal
+        [IO.File]::GetLastWriteTime($literal) | Should -BeGreaterThan $old
+        [IO.File]::GetLastWriteTime($sibling) | Should -Be $old
+        @(Get-ChildItem -LiteralPath $folder.FullName).Count | Should -Be 2
+    }
     It 'mkcd enters a literal bracketed name even when a wildcard sibling exists' {
         $null = New-Item -ItemType Directory -Path 'build1'
         try {
@@ -775,23 +857,29 @@ Describe 'System' {
     }
     Context 'pgrep and pkill' {
         BeforeAll {
-            $script:ProcExe = Join-Path $TestDrive 'pftestproc.exe'
+            # A unique name, so another run's process can't match.
+            $script:ProcName = 'pftest' + [guid]::NewGuid().ToString('n').Substring(0, 8)
+            $script:ProcExe = Join-Path $TestDrive "$ProcName.exe"
             Copy-Item "$env:SystemRoot\System32\PING.EXE" $ProcExe
             $script:Proc = Start-Process -FilePath $ProcExe -ArgumentList '-n 120 127.0.0.1' -WindowStyle Hidden -PassThru
-            Start-Sleep -Milliseconds 500
+            $deadline = [datetime]::Now.AddSeconds(20)
+            while (-not (Get-Process -Name $ProcName -ErrorAction SilentlyContinue) -and [datetime]::Now -lt $deadline) { Start-Sleep -Milliseconds 50 }
+            if (-not (Get-Process -Name $ProcName -ErrorAction SilentlyContinue)) {
+                throw "$ProcName (process $($Proc.Id)) was not found within 20 seconds. Exited: $($Proc.HasExited)"
+            }
         }
         AfterAll { Stop-Process -Id $Proc.Id -ErrorAction SilentlyContinue }
         It 'pgrep finds it by part of the name' {
-            (pgrep ftestpr).Id | Should -Be $Proc.Id
+            @((pgrep $ProcName.Substring(1)).Id) | Should -Be @($Proc.Id)
         }
         It 'pkill and pgrep complete process names' {
-            Get-Completion 'pkill pftest' | Should -Contain 'pftestproc'
+            Get-Completion 'pkill pftest' | Should -Contain $ProcName
         }
         It 'pkill -WhatIf leaves it running; -Confirm:$false stops it' {
-            pkill pftestproc -WhatIf
+            pkill $ProcName -WhatIf
             Get-Process -Id $Proc.Id -ErrorAction SilentlyContinue | Should -Not -BeNullOrEmpty
-            pkill pftestproc -Confirm:$false
-            Start-Sleep -Milliseconds 500
+            pkill $ProcName -Confirm:$false
+            $Proc.WaitForExit(10000) | Should -BeTrue
             Get-Process -Id $Proc.Id -ErrorAction SilentlyContinue | Should -BeNullOrEmpty
         }
     }
@@ -1656,6 +1744,10 @@ Get-Variable ProfileHelpWidth -ErrorAction SilentlyContinue
             $screen = if ($q -eq 'git') { termhelp -Plain } else { h $q -Plain }
             ($screen -join ' ') | Should -Match ('Tab completion.*?\b' + $q + '\b')
         }
+    }
+    It 'describes the branches that git switch completes' {
+        Test-HelpReady
+        ((termhelp -Plain) -join ' ') | Should -Match 'git switch, gsw\s+Local and remote branches, no remote prefix'
     }
     It 'H16 reloads silently without leaking helpers or state' {
         Test-HelpReady

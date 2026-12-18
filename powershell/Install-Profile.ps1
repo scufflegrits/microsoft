@@ -87,6 +87,19 @@ function Assert-NotLink($Entry) {
     throw "Unexpected link: $($Entry.FullName)"
 }
 
+# A link here would redirect everything beneath it. The Documents folder itself
+# may be redirected; that is the user's choice. DirectoryInfo also sees a link
+# whose target is gone. Attributes is -1 when nothing exists.
+function Assert-InstallFolder {
+    $paths = @($installDir)
+    # Recovery never touches profile.d.
+    if (-not ($Undo -or $Uninstall)) { $paths += Join-Path $installDir 'profile.d' }
+    foreach ($path in $paths) {
+        $entry = [IO.DirectoryInfo]::new($path)
+        if ([int]$entry.Attributes -ne -1) { Assert-NotLink $entry }
+    }
+}
+
 # A staged copy can inherit ReadOnly from the source. Delete only validated
 # installer-owned files, keeping the original attribute if deletion fails.
 function Remove-OwnedFile($Path) {
@@ -623,6 +636,7 @@ function Invoke-ProfileSetup {
         if ($failed) { $summary += '; failed: ' + ($failed -join ', ') }
         Write-Step 'completion cache' $summary ''
     }
+    elseif ($WhatIfPreference) { Write-Step 'completion cache' 'would update' '' }
 
     if (-not $WhatIfPreference) {
         Write-Host 'Done. Open a new tab, then check $ProfileVersion and $ProfileLoadMs.'
@@ -653,6 +667,7 @@ try {
     if ($PSCmdlet.ParameterSetName -ne 'Install' -and -not ($Undo -or $Uninstall)) {
         throw 'Specify -Undo or -Uninstall to recover files.'
     }
+    Assert-InstallFolder
     Invoke-ProfileSetup
     # Let the pipeline finish while reporting success to calling scripts.
     $global:LASTEXITCODE = 0
