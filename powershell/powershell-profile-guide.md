@@ -1276,8 +1276,8 @@ that run it, and green boxes are the checks, each with what it covers.
 | `tests\Profile.Tests.ps1` | Parse checks; prompt path abbreviation and depth, the space before `>` or `#`, the continuation prompt, the ending given to PSReadLine, virtual environment, Git branch (repository, worktree, detached HEAD), duration, running jobs, exit code, and the Windows Terminal folder report; `$ProfileVersion` equals the guide's `Version` and the changelog's top entry; the Part 1/Part 2 split in a fresh `-NoProfile` process; PSReadLine options and the history handler; every function name resolves and clashes with no built-in alias; each command's behavior in a scratch folder and git repository; `cd`, `..`, and `...` listing only when typed at the prompt, in a child process; `rm` with `-rf`, `-fr`, `-r -f`, `-r -fo`, `-WhatIf`, pipeline input, and plain `Remove-Item` behavior without flags, in a child process; every completer through `TabExpansion2`; `Update-ProfileCompletion` and the stand-in, for each installed tool; one refused attempt per session for an unsigned cached script under `AllSigned` |
 | `tests\Profile.Tests.ps1` H1–H16 | Help inventory in both scripts, alias targets, topic routing, literal search, width and wrapping, plain capture, pipelines, history overrides, interactive startup and reloads |
 | `tests\Install-Profile.Tests.ps1` | `-WhatIf` changes nothing; install, re-run (idempotent), numbered backups, `-Undo` and `-Uninstall`, interrupted writes and recovery, the lock against a second installer, links and cloud files, Mark of the Web removal, minimum version enforcement, building the completion cache, rollback after a completion-only update, rollback after a failed update and a retry, and preservation of working completions after a failed refresh |
-| `tests\Invoke-Tests.Tests.ps1` R1–R12 | Exit codes, discovery and setup failures, analyzer options, JUnit reports, literal paths, empty suites and interactive isolation |
-| `tests\Invoke-Tests.ps1` | Runs the three test files with Pester, then PSScriptAnalyzer over the scripts. The exit code is the number of failures plus findings, capped at 255. A Pester run that returns no result counts as a failure. `-ReportPath` also writes a JUnit XML report |
+| `tests\Invoke-Tests.Tests.ps1` R1–R13 | Exit codes, discovery and setup failures, analyzer options and file discovery, JUnit reports, literal paths, empty suites and interactive isolation |
+| `tests\Invoke-Tests.ps1` | Runs the three test files with Pester, then PSScriptAnalyzer over every `.ps1` in this folder and under `tests`, and lists the files it checked. It skips `profile.d`, which holds private snippets. The exit code is the number of failures plus findings, capped at 255. A Pester run that returns no result counts as a failure. `-ReportPath` also writes a JUnit XML report |
 | `tests\ReparseFixture.cs` | Makes the cloud files and unknown link types for the installer tests |
 | `tests\Stress-Installer.ps1` | Run by hand after changing the installer; takes about 15 minutes. Kills installers at each step and at random moments, and starts five at once, in a temporary folder. After each kill it checks that a rerun finishes the work and that an uninstall brings back the original files |
 | `tests\PSScriptAnalyzerSettings.psd1` | The analyzer rules that are excluded, each with its reason |
@@ -1289,8 +1289,8 @@ change that session's history path, keys, or completers. `Invoke-Pester` run
 directly does load the profile into the current session; it puts back only the
 history path and `PROFILE_COMPLETION_CACHE`.
 
-The static checks parse the profile, completion script, installer, example
-snippet, test runner, stress script and analyzer settings. A syntax error
+The static checks parse every script in this folder and under `tests`, the
+example snippet and the analyzer settings. A syntax error
 identifies the file, line and column. Parsing the stress script does not
 start the installer stress test.
 

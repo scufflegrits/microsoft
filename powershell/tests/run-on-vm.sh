@@ -39,7 +39,7 @@ if [[ -n $report_dir ]]; then
     rm -f -- "$report_dir/pwsh.xml"
 fi
 mkdir -p "$stage/$remote"
-cp -R "$here/profile.ps1" "$here/profile-completion.ps1" "$here/Install-Profile.ps1" "$here/profile.d" "$here/tests" \
+cp -R "$here"/*.ps1 "$here/profile.d" "$here/tests" \
     "$here/powershell-profile-guide.md" "$here/powershell-profile-guide-CHANGELOG.md" "$stage/$remote/"
 scp -q -r "${opts[@]}" "$stage/$remote" "$vm:"
 

@@ -101,11 +101,16 @@ if ($ReportPath -and (Test-Path -LiteralPath $ReportPath -PathType Leaf)) { Writ
 
 if (-not $SkipAnalyzer) {
     if (Get-Module -ListAvailable -Name PSScriptAnalyzer) {
-        $files = @('profile.ps1', 'profile-completion.ps1', 'Install-Profile.ps1') | ForEach-Object { Join-Path $root $_ }
-        $files += Get-ChildItem -LiteralPath $PSScriptRoot -Filter *.ps1 | ForEach-Object FullName
+        # Found, not listed, so a new script can't be missed. Scripts in
+        # profile.d are private local snippets, so that folder is left out.
+        $files = @(
+            Get-ChildItem -LiteralPath $root -File -Filter *.ps1
+            Get-ChildItem -LiteralPath $PSScriptRoot -File -Recurse -Filter *.ps1
+        ) | Where-Object Extension -eq '.ps1' | ForEach-Object FullName
         $findings = @($files | ForEach-Object {
                 Invoke-ScriptAnalyzer -Path $_ -Settings (Join-Path $PSScriptRoot 'PSScriptAnalyzerSettings.psd1')
             })
+        Write-Host ("Analyzed {0} files: {1}" -f $files.Count, (($files | ForEach-Object { [IO.Path]::GetRelativePath($root, $_) }) -join ', '))
         $findings | Format-Table -AutoSize Severity, RuleName, ScriptName, Line, Message | Out-String -Width 220 | Write-Host
         Write-Host ("PSScriptAnalyzer: {0} finding(s)" -f $findings.Count)
         $failures += $findings.Count

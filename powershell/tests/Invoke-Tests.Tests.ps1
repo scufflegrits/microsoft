@@ -13,6 +13,7 @@ BeforeAll {
             [string]$Report,
             [string]$ProfileText = '# inert',
             [string]$Driver,
+            [hashtable]$Extra = @{},   # relative path -> content, analyzed as data only
             [scriptblock]$Prepare
         )
         $root = Join-Path $TestDrive ([guid]::NewGuid().ToString())
@@ -42,6 +43,11 @@ BeforeAll {
         if ($files.Count -ne 3 -or ($files.Name | Where-Object {
             $_ -notin 'Invoke-Tests.ps1', 'PSScriptAnalyzerSettings.psd1', 'Sample.Tests.ps1'
         })) { throw "Unexpected runner fixture contents in $tests" }
+        foreach ($name in $Extra.Keys) {
+            $path = Join-Path $root $name
+            $null = [IO.Directory]::CreateDirectory((Split-Path -Parent $path))
+            Set-Content -LiteralPath $path -Value $Extra[$name]
+        }
 
         $start = [Diagnostics.ProcessStartInfo]::new((Get-Process -Id $PID).Path)
         $start.WorkingDirectory = $work
@@ -124,6 +130,24 @@ Describe 'Invoke-Tests.ps1' {
         $skip = Invoke-RunnerFixture -ProfileText $bad
         $skip.Code | Should -Be 0
         $skip.Out | Should -Not -Match 'PSAvoidUsingInvokeExpression'
+    }
+
+    It 'R13 analyzes new root and nested test scripts, but not local snippets' {
+        if (!(Get-Module -ListAvailable -Name PSScriptAnalyzer)) {
+            Set-ItResult -Skipped -Because 'PSScriptAnalyzer is not installed'
+            return
+        }
+        $bad = "Invoke-Expression 'Get-Date'"
+        $r = Invoke-RunnerFixture -Options '-RequireAnalyzer' -Extra @{
+            'New-Root.ps1' = $bad
+            'tests/nested/New-Nested.ps1' = $bad
+            'profile.d/90-local.ps1' = $bad
+        }
+        $r.Code | Should -Be 2 -Because ($r.Out + $r.Err)
+        $r.Out | Should -Match 'PSAvoidUsingInvokeExpression\s+New-Root\.ps1'
+        $r.Out | Should -Match 'PSAvoidUsingInvokeExpression\s+New-Nested\.ps1'
+        $r.Out | Should -Match 'Analyzed 7 files: .*New-Root\.ps1.*tests.nested.New-Nested\.ps1'
+        $r.Out | Should -Not -Match '90-local'
     }
 
     It 'R5 handles an unavailable analyzer in required, default and skipped modes' {

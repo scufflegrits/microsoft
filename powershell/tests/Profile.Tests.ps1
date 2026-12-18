@@ -17,6 +17,13 @@ BeforeDiscovery {
         'Get-PromptGitBranch', 'Enter-Location', 'Show-ProfileLocation',
         'Get-SshConfigHost', 'Get-WslDistribution', 'Update-ProfileCompletion',
         'Get-ProfileCompletionCache', 'Register-ProfileCachedCompletion')
+    # Found, not listed, so a new script can't be missed.
+    $sourceRoot = Split-Path -Parent $PSScriptRoot
+    $script:StaticFiles = @(
+        Get-ChildItem -LiteralPath $sourceRoot -File -Filter *.ps1
+        Get-ChildItem -LiteralPath (Join-Path $sourceRoot 'profile.d') -File -Filter *.example
+        Get-ChildItem -LiteralPath $PSScriptRoot -File -Recurse | Where-Object Extension -in '.ps1', '.psd1'
+    ) | ForEach-Object { [IO.Path]::GetRelativePath($sourceRoot, $_.FullName) }
 }
 
 BeforeAll {
@@ -70,15 +77,13 @@ Describe 'Child process helper' {
 
 Describe 'Static checks' {
     # Include standalone tools without executing them or scanning local snippets.
-    It '<_> parses without errors' -ForEach @(
-        'profile.ps1'
-        'profile-completion.ps1'
-        'Install-Profile.ps1'
-        'profile.d\90-local.ps1.example'
-        'tests\Invoke-Tests.ps1'
-        'tests\Stress-Installer.ps1'
-        'tests\PSScriptAnalyzerSettings.psd1'
-    ) {
+    It 'finds scripts in every source folder' -ForEach @{ Found = $StaticFiles } {
+        foreach ($name in 'profile.ps1', 'profile-completion.ps1', 'Install-Profile.ps1', 'profile.d\90-local.ps1.example',
+            'tests\Invoke-Tests.ps1', 'tests\Stress-Installer.ps1', 'tests\PSScriptAnalyzerSettings.psd1') {
+            $Found | Should -Contain $name
+        }
+    }
+    It '<_> parses without errors' -ForEach $StaticFiles {
         $file = Join-Path $Root $_
         $errors = $null
         $null = [System.Management.Automation.Language.Parser]::ParseFile($file, [ref]$null, [ref]$errors)
@@ -418,6 +423,7 @@ Show
 `$jobs = @(1..2 | ForEach-Object { Start-Job { Start-Sleep -Seconds 60 } })
 `$deadline = (Get-Date).AddSeconds(30)
 while (@(Get-Job -State Running).Count -lt 2 -and (Get-Date) -lt `$deadline) { Start-Sleep -Milliseconds 100 }
+if (@(Get-Job -State Running).Count -lt 2) { throw "Jobs not running after 30 seconds: `$(@(Get-Job).State -join ', ')" }
 Show
 Stop-Job -Job `$jobs[0]
 Show
