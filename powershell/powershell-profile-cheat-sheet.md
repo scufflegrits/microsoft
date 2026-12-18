@@ -290,6 +290,7 @@ ______________________________________________________________________
 | -- | -- |
 | `running scripts is disabled on this system` | `Set-ExecutionPolicy RemoteSigned -Scope CurrentUser` in **that** edition |
 | `... is not digitally signed` | `Unblock-File $PROFILE.CurrentUserAllHosts` |
+| `profile.ps1 cannot be run because it contained a "#requires" statement` | `powershell` is 5.1; run scripts with `pwsh`. Rename the old r1 loader ([guide §6](powershell-profile-guide.md#6-windows-powershell-51)) |
 | A command is missing over SSH or in a script | Part 2 only loads in interactive sessions. Use `ssh -t`, or check with `$ProfileLoadMs` |
 | `gl` lists the current folder | It's the built-in `Get-Location`. Use `glog` |
 | Prompt isn't `user@HOST ~\path >` | A prompt tool set up in `Microsoft.PowerShell_profile.ps1` replaced the profile's; remove its line and open a new tab |

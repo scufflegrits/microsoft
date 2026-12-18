@@ -414,6 +414,54 @@ Describe 'Backup history' {
         $null = & $Installer -DocumentsPath $docs -Undo
         $LASTEXITCODE | Should -Be 0
     }
+    Context 'The r1 loader for Windows PowerShell 5.1' {
+        BeforeEach {
+            # A quote and brackets, because the warning prints a command to copy.
+            $docs = Join-Path $docs "it's [one]"
+            $loader = Join-Path $docs 'WindowsPowerShell\profile.ps1'
+            $null = [IO.Directory]::CreateDirectory((Split-Path -Parent $loader))
+            # What profile-r1.4.0 wrote.
+            Set-Content -LiteralPath $loader -Encoding ascii -Value @'
+# Loader written by Install-Profile.ps1 for Windows PowerShell 5.1.
+# Load the shared PowerShell\profile.ps1 relative to this Documents folder,
+# including when Documents is redirected. Put machine-specific settings in
+# PowerShell\profile.d\90-local.ps1 so both editions pick them up.
+$__profileShared = Join-Path (Split-Path -Parent $PSScriptRoot) 'PowerShell\profile.ps1'
+if (Test-Path -LiteralPath $__profileShared) { . $__profileShared }
+Remove-Variable -Name __profileShared -ErrorAction SilentlyContinue
+'@
+        }
+        It 'T49 warns on previews, installs and reruns, changes nothing there, and prints a working command' {
+            $before = Get-State (Split-Path -Parent $loader)
+            foreach ($mode in @{WhatIf=$true}, @{}, @{}) {
+                $warning = @(Invoke-Setup $mode) -match 'Windows PowerShell 5\.1'
+                $warning.Count | Should -Be 1
+                Get-State (Split-Path -Parent $loader) | Should -BeExactly $before
+            }
+            "$warning" -match 'Rename-Item .+profile\.ps1\.old' | Should -BeTrue
+            & ([scriptblock]::Create($Matches[0]))
+            [IO.File]::Exists($loader) | Should -BeFalse
+            [IO.File]::Exists("$loader.old") | Should -BeTrue
+            "$(Invoke-Setup)" | Should -Not -Match 'Windows PowerShell 5\.1'
+        }
+        It 'T49 says nothing during <_>, which may bring r1 back' -ForEach 'Undo', 'Uninstall' {
+            $null = Invoke-Setup
+            "$(Invoke-Setup @{$_=$true})" | Should -Not -Match 'Windows PowerShell 5\.1'
+        }
+        It 'T49 ignores <Name>' -ForEach @(
+            @{ Name = 'a personal profile'; Text = "# my settings`n# Loader written by Install-Profile.ps1" }
+            @{ Name = 'an empty profile'; Text = '' }
+        ) {
+            [IO.File]::WriteAllText($loader, $Text)
+            "$(Invoke-Setup)" | Should -Not -Match 'Windows PowerShell 5\.1'
+        }
+        It 'T49 installs when that profile cannot be read' {
+            $stream = [IO.File]::Open($loader, 'Open', 'Read', 'None')
+            try { "$(Invoke-Setup)" | Should -Not -Match 'Windows PowerShell 5\.1' }
+            finally { $stream.Dispose() }
+            Assert-Pair (Join-Path $docs 'PowerShell') B
+        }
+    }
     Context 'Links and cloud files' {
         BeforeAll {
             Add-Type -Path (Join-Path $PSScriptRoot 'ReparseFixture.cs')

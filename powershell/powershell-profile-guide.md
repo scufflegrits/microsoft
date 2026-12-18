@@ -420,8 +420,16 @@ different execution policy settings and aliases such as `curl` for
 
 Run `pwsh.exe` for this profile. If an older installation left a loader in
 `Documents\WindowsPowerShell\profile.ps1`, check its contents and remove
-it only if it is the loader this project installed. The last release for
-5.1 is `profile-r1.4.0`.
+it only if it is the loader this project installed. The installer warns when
+it finds that loader and prints a command that renames it, but leaves the
+file alone. The last release for 5.1 is `profile-r1.4.0`.
+
+`powershell` always starts 5.1, even when PowerShell 7 is installed. Run
+scripts that need 7 with `pwsh`:
+
+```powershell
+pwsh -NoProfile -ExecutionPolicy Bypass -File .\myscript.ps1
+```
 
 ______________________________________________________________________
 
@@ -1275,7 +1283,7 @@ that run it, and green boxes are the checks, each with what it covers.
 | -- | -- |
 | `tests\Profile.Tests.ps1` | Parse checks; prompt path abbreviation and depth, the space before `>` or `#`, the continuation prompt, the ending given to PSReadLine, virtual environment, Git branch (repository, worktree, detached HEAD), duration, running jobs, exit code, and the Windows Terminal folder report; `$ProfileVersion` equals the guide's `Version` and the changelog's top entry; the Part 1/Part 2 split in a fresh `-NoProfile` process; PSReadLine options and the history handler; every function name resolves and clashes with no built-in alias; each command's behavior in a scratch folder and git repository; `cd`, `..`, and `...` listing only when typed at the prompt, in a child process; `rm` with `-rf`, `-fr`, `-r -f`, `-r -fo`, `-WhatIf`, pipeline input, and plain `Remove-Item` behavior without flags, in a child process; every completer through `TabExpansion2`; `Update-ProfileCompletion` and the stand-in, for each installed tool; one refused attempt per session for an unsigned cached script under `AllSigned` |
 | `tests\Profile.Tests.ps1` H1–H16 | Help inventory in both scripts, alias targets, topic routing, literal search, width and wrapping, plain capture, pipelines, history overrides, interactive startup and reloads |
-| `tests\Install-Profile.Tests.ps1` | `-WhatIf` changes nothing; install, re-run (idempotent), numbered backups, `-Undo` and `-Uninstall`, interrupted writes and recovery, the lock against a second installer, links and cloud files, Mark of the Web removal, minimum version enforcement, building the completion cache, rollback after a completion-only update, rollback after a failed update and a retry, and preservation of working completions after a failed refresh |
+| `tests\Install-Profile.Tests.ps1` | `-WhatIf` changes nothing; install, re-run (idempotent), numbered backups, `-Undo` and `-Uninstall`, interrupted writes and recovery, the lock against a second installer, links and cloud files, the warning about the r1 loader, Mark of the Web removal, minimum version enforcement, building the completion cache, rollback after a completion-only update, rollback after a failed update and a retry, and preservation of working completions after a failed refresh |
 | `tests\Invoke-Tests.Tests.ps1` R1–R13 | Exit codes, discovery and setup failures, analyzer options and file discovery, JUnit reports, literal paths, empty suites and interactive isolation |
 | `tests\Invoke-Tests.ps1` | Runs the three test files with Pester, then PSScriptAnalyzer over every `.ps1` in this folder and under `tests`, and lists the files it checked. It skips `profile.d`, which holds private snippets. The exit code is the number of failures plus findings, capped at 255. A Pester run that returns no result counts as a failure. `-ReportPath` also writes a JUnit XML report |
 | `tests\ReparseFixture.cs` | Makes the cloud files and unknown link types for the installer tests |
@@ -1506,6 +1514,7 @@ ______________________________________________________________________
 | -- | -- | -- |
 | `profile.ps1 cannot be loaded because running scripts is disabled` | Execution policy is `Restricted` for this edition | `Set-ExecutionPolicy RemoteSigned -Scope CurrentUser` in *this* edition (§4). |
 | `profile.ps1 cannot be loaded ... is not digitally signed` | The file has the Mark of the Web | `Unblock-File $PROFILE.CurrentUserAllHosts` (§4). |
+| `profile.ps1 cannot be run because it contained a "#requires" statement` | `powershell` started 5.1, and the r1 loader is still in `Documents\WindowsPowerShell` | Rename that loader, and run scripts with `pwsh` (§6). |
 | Profile works in Terminal but not in VS Code, or the reverse | The setting is in a CurrentHost file | Move it to `profile.ps1` (CurrentUserAllHosts) (§2). |
 | A script or scheduled task behaves differently from the console | It runs your profile | Add `-NoProfile` to the command line; keep output out of Part 1 (§3). |
 | `ll -Recurse` errors with "not recognized" | `ll` was defined with `Set-Alias` and arguments | Make it a function with `@args` (§9). |

@@ -87,6 +87,18 @@ function Assert-NotLink($Entry) {
     throw "Unexpected link: $($Entry.FullName)"
 }
 
+# r1 also installed a loader for Windows PowerShell 5.1. It now fails on this
+# profile's #Requires line. Only report it: 5.1's folder isn't managed here.
+function Write-OldLoaderWarning {
+    $path = Join-Path $DocumentsPath 'WindowsPowerShell\profile.ps1'
+    try { $first = @([IO.File]::ReadAllLines($path))[0] }
+    catch { return }   # absent or unreadable: nothing to report
+    if ($first -notlike '# Loader written by Install-Profile.ps1*') { return }
+    Write-Warning ("An earlier version left a loader that makes Windows PowerShell 5.1 (powershell.exe) fail on this profile. " +
+        'If you added lines of your own to it, remove only the loader lines. Otherwise run: ' +
+        "Rename-Item -LiteralPath '$($path.Replace("'", "''"))' -NewName profile.ps1.old")
+}
+
 # A link here would redirect everything beneath it. The Documents folder itself
 # may be redirected; that is the user's choice. DirectoryInfo also sees a link
 # whose target is gone. Attributes is -1 when nothing exists.
@@ -565,6 +577,7 @@ function Invoke-ProfileSetup {
         Write-Warning ("Execution policy is $policy, which blocks an unsigned profile. " +
             'Run: Set-ExecutionPolicy RemoteSigned -Scope CurrentUser.')
     }
+    Write-OldLoaderWarning
     $version = Get-ProfileFileVersion $Source
     $tasks = @()
     if ($changed) { $tasks += "Back up and install $($files.Leaf -join ', ') and publish receipt" }
