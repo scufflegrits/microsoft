@@ -9,7 +9,7 @@ Companion: powershell-profile-cheat-sheet
 Changes to `powershell-profile-cheat-sheet.md`, newest first. Sources are
 collected in [References](#references).
 
-## Unreleased
+## r2.3.1 — 2026-12-18
 
 - Described `rm` with several names.
 

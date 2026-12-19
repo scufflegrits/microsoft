@@ -11,12 +11,14 @@ Changes to `powershell-profile-guide.md`, `profile.ps1`, `Install-Profile.ps1`,
 Each entry says what changed, the evidence, and what was not verified. Sources
 are collected in [References](#references).
 
-## Unreleased
+## r2.3.1 — 2026-12-18
 
 - `rm a b` deletes both. It used to fail unless the names were separated by
   commas. An unknown option, such as `-Exlude`, still deletes nothing.
 - `tn` and SSH host completion read `HostName`, `Port` and `User` without quotes
   and trailing comments. `Port 2222 # bastion` made `tn` fail.
+- The Windows lab host on PowerShell 7.7.1 passed all 359 tests with no skips or
+  analyzer findings. `rm` was also checked in a live terminal.
 
 ## r2.3.0 — 2026-12-18
 
