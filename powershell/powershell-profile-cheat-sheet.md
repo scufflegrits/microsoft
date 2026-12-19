@@ -271,6 +271,7 @@ ______________________________________________________________________
 | Refresh cached completions | `Update-ProfileCompletion`, then open a new tab |
 | Choose completion generators | Edit `$ProfileCompletionTools` in a local snippet |
 | Suggest parameters and paths as you type | `installdeps` (installs Microsoft's CompletionPredictor; `-WhatIf` previews) |
+| Suggest a winget package for missing commands | `installdeps CommandNotFound` ([guide §8](powershell-profile-guide.md#8-psreadline-the-inputrc-of-powershell)) |
 | Disable automatic listings | `$ProfileCdList = $false` |
 | Shorten the prompt path | `$ProfilePromptPathDepth = 3` (0 shows the whole path) |
 | Set help width | `$ProfileHelpWidth = 60` (0 detects the window) |

@@ -109,15 +109,20 @@ $MaximumHistoryCount = 10000
 # History prediction needs PSReadLine 2.1+; list view keeps suggestions
 # distinct from filename completion. Prediction can also throw when the
 # console has no virtual terminal support, so failure is ignored.
+function Test-ProfileModule {
+    # Looking for a module's folder is faster than Get-Module -ListAvailable.
+    param([string]$Name)
+    foreach ($dir in $env:PSModulePath -split ';') {
+        if ($dir -and [IO.Directory]::Exists("$dir\$Name")) { return $true }
+    }
+    $false
+}
 function Enable-ProfilePredictor {
     # Adds CompletionPredictor's parameter and path suggestions if "installdeps"
-    # (2.6) installed it. Looking for its folder is faster than Get-Module.
-    foreach ($dir in $env:PSModulePath -split ';') {
-        if (-not $dir -or -not [IO.Directory]::Exists("$dir\CompletionPredictor")) { continue }
-        Import-Module -Name CompletionPredictor -ErrorAction Stop
-        Set-PSReadLineOption -PredictionSource HistoryAndPlugin -ErrorAction Stop
-        return
-    }
+    # (2.6) installed it.
+    if (-not (Test-ProfileModule CompletionPredictor)) { return }
+    Import-Module -Name CompletionPredictor -ErrorAction Stop
+    Set-PSReadLineOption -PredictionSource HistoryAndPlugin -ErrorAction Stop
 }
 if ($__profilePsrl -ge [version]'2.1.0') {
     try {
@@ -460,17 +465,80 @@ function psdefault {                                   # psdefault [5|7]  (what 
 if ([IO.File]::Exists("$env:LOCALAPPDATA\PowerShellProfile\powershell-7")) {
     Set-Alias -Name powershell -Value pwsh -Scope Global
 }
-function installdeps {                                 # optional modules the profile can use
+function Enable-ProfileCommandNotFound {
+    # Loads the module on another thread: it takes about 0.2 seconds, and what it
+    # registers works in the whole process. The variable keeps it alive and stops
+    # a second load when the profile is loaded again.
+    if ($global:ProfileCommandNotFound -or -not (Test-ProfileModule Microsoft.WinGet.CommandNotFound)) { return }
+    # PowerToys adds its own import to $PROFILE, and a second one shows an error.
+    if ([IO.File]::Exists("$PROFILE") -and [IO.File]::ReadAllText("$PROFILE").Contains('Microsoft.WinGet.CommandNotFound')) { return }
+    $shell = [powershell]::Create()
+    [void]$shell.AddScript('Import-Module -Name Microsoft.WinGet.CommandNotFound -ErrorAction Stop')
+    $global:ProfileCommandNotFound = [pscustomobject]@{ Shell = $shell; Run = $shell.BeginInvoke() }
+}
+Enable-ProfileCommandNotFound
+function Install-ProfileCommandNotFound {
+    # AuthenticodeCheck refuses this module where its catalog's certificate isn't
+    # trusted. Instead, check every code file, then copy exactly those files.
+    param([string]$Destination = (Join-Path ([Environment]::GetFolderPath('MyDocuments')) 'PowerShell\Modules'))
+    $ErrorActionPreference = 'Stop'
+    $temp = Join-Path ([IO.Path]::GetTempPath()) "profile-$([guid]::NewGuid().ToString('n'))"
+    [void][IO.Directory]::CreateDirectory($temp)
+    try {
+        Save-PSResource -Name Microsoft.WinGet.CommandNotFound -Repository PSGallery -Path $temp -TrustRepository -IncludeXml
+        $code = @(Get-ChildItem -LiteralPath $temp -Recurse -File -Force |
+            Where-Object Extension -in '.dll', '.exe', '.winmd', '.ps1', '.psm1', '.psd1', '.ps1xml', '.cdxml')
+        if (-not $code) { throw 'The download has no code files.' }
+        foreach ($file in $code) {
+            $signature = Get-AuthenticodeSignature -LiteralPath $file.FullName
+            $signer = "$($signature.SignerCertificate.Subject)"
+            $known = $signer -match '^CN="?Microsoft (Corporation|3rd Party Application Component)"?,' -or
+                ($file.Name -eq 'Newtonsoft.Json.dll' -and $signer -match '^CN="?Json\.NET \(\.NET Foundation\)"?,')
+            if ("$($signature.Status)" -ne 'Valid' -or -not $known) {
+                throw "Nothing was installed. $($file.Name) has an unexpected signature: $($signature.Status) $signer"
+            }
+        }
+        # Name\Version folders. The module itself goes last, after what it needs.
+        foreach ($source in Get-ChildItem -LiteralPath $temp -Directory | Sort-Object { $_.Name -eq 'Microsoft.WinGet.CommandNotFound' } | Get-ChildItem -Directory) {
+            $target = Join-Path $Destination "$($source.Parent.Name)\$($source.Name)"
+            if ([IO.Directory]::Exists($target)) { continue }
+            $copied = $false
+            try {
+                [void][IO.Directory]::CreateDirectory((Split-Path -Parent $target))
+                Copy-Item -LiteralPath $source.FullName -Destination $target -Recurse
+                $copied = $true
+            }
+            finally {
+                if (-not $copied -and [IO.Directory]::Exists($target)) { [IO.Directory]::Delete($target, $true) }
+            }
+        }
+    }
+    finally { [IO.Directory]::Delete($temp, $true) }
+}
+function installdeps {                                 # installdeps [CommandNotFound]  (optional modules)
     [CmdletBinding(SupportsShouldProcess)]
-    param()
-    $name = 'CompletionPredictor'
-    $found = Get-Module -ListAvailable -Name $name | Select-Object -First 1
-    if ($found) { return "$name $($found.Version) is already installed." }
-    if (-not $PSCmdlet.ShouldProcess("$name from the PowerShell Gallery", 'Install for the current user')) { return }
-    # AuthenticodeCheck refuses files without a valid, trusted signature.
-    Install-PSResource -Name $name -Repository PSGallery -Scope CurrentUser -TrustRepository -AuthenticodeCheck -ErrorAction Stop
-    try { Enable-ProfilePredictor; "Installed $name. Parameter and path suggestions are on." }
-    catch { "Installed $name, but it could not start here: $($_.Exception.Message) Open a new tab." }
+    param([ValidateSet('CompletionPredictor', 'CommandNotFound')][string]$Name = 'CompletionPredictor')
+    $module = if ($Name -eq 'CommandNotFound') { 'Microsoft.WinGet.CommandNotFound' } else { $Name }
+    $found = Get-Module -ListAvailable -Name $module | Select-Object -First 1
+    if ($found) { return "$module $($found.Version) is already installed." }
+    if ($Name -eq 'CommandNotFound' -and -not (Get-Command -Name winget -CommandType Application -ErrorAction SilentlyContinue)) { throw 'winget is not on PATH.' }
+    if (-not $PSCmdlet.ShouldProcess("$module from the PowerShell Gallery", 'Install for the current user')) { return }
+    $ConfirmPreference = 'None'                        # -Confirm asks once, not for each step
+    if ($Name -eq 'CommandNotFound') { Install-ProfileCommandNotFound }
+    else {
+        # AuthenticodeCheck refuses files without a valid, trusted signature.
+        Install-PSResource -Name $module -Repository PSGallery -Scope CurrentUser -TrustRepository -AuthenticodeCheck -ErrorAction Stop
+    }
+    try {
+        if ($Name -eq 'CommandNotFound') {
+            Enable-ProfileCommandNotFound
+            [void]$ProfileCommandNotFound.Shell.EndInvoke($ProfileCommandNotFound.Run)
+            return "Installed $module. Missing commands now get a winget suggestion."
+        }
+        Enable-ProfilePredictor
+        "Installed $module. Parameter and path suggestions are on."
+    }
+    catch { "Installed $module, but it could not start here: $($_.Exception.Message) Open a new tab." }
 }
 
 # --- 2.7 Network and history ------------------------------------------------
@@ -667,7 +735,7 @@ menu|Topics|Link|git|githelp|Git shortcuts: gs, ga, gd, gsw, glog
 menu|Topics|Link|term|termhelp|Keys, Tab completion, and the prompt
 menu|Profile|Command|Edit-Profile|Edit-Profile|Open the profile in your editor
 menu|Profile|Command|Update-ProfileCompletion|Update-ProfileCompletion|Cache Tab completion for gh, uv, kubectl, ...
-menu|Profile|Command|installdeps|installdeps|Add parameter and path suggestions as you type
+menu|Profile|Command|installdeps|installdeps [NAME]|Add suggestions, or CommandNotFound winget hints
 menu|Profile|Variable||$ProfileVersion|Installed revision
 menu|Profile|Variable||$ProfileLoadMs|How long the profile took to load
 menu|Profile|Variable||$ProfileSource|The file that was loaded

@@ -11,6 +11,22 @@ Changes to `powershell-profile-guide.md`, `profile.ps1`, `Install-Profile.ps1`,
 Each entry says what changed, the evidence, and what was not verified. Sources
 are collected in [References](#references).
 
+## Unreleased
+
+- Added `installdeps CommandNotFound`, which installs Microsoft's WinGet Command
+  Not Found module. Missing commands then get a `winget install` suggestion. The
+  profile loads it on another thread. `installdeps` checks the signature of every
+  code file but not the module's catalog.
+- The profile tests no longer load modules that `installdeps` put on the PC. With
+  CompletionPredictor installed, four Tab completion tests failed. Tab completion
+  itself worked.
+- The Windows lab host on PowerShell 7.7.1 passed all 336 tests with no skips or
+  analyzer findings. Live terminals there on 7.7.1 and 7.6.11 showed the hint for
+  `jq`. Median startup in a terminal, against r2.2.0, was 289 ms and 284 ms
+  without the module, and 311 ms and 292 ms with it. Skipping the load when
+  `$PROFILE` imports the module was tested with a stand-in module, not with
+  PowerToys.
+
 ## r2.2.0 — 2026-12-18
 
 - Added `psdefault`, which shows or changes whether `powershell` starts 5.1 or 7

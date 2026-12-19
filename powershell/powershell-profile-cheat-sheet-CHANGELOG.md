@@ -9,6 +9,10 @@ Companion: powershell-profile-cheat-sheet
 Changes to `powershell-profile-cheat-sheet.md`, newest first. Sources are
 collected in [References](#references).
 
+## Unreleased
+
+- Added `installdeps CommandNotFound`.
+
 ## r2.2.0 — 2026-12-18
 
 - Added `psdefault`, `installdeps` and the `F2` key.

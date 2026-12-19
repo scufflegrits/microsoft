@@ -535,6 +535,30 @@ step. The module goes in `Documents\PowerShell\Modules`, which OneDrive can
 copy to your other PCs. To remove it, run
 `Uninstall-PSResource CompletionPredictor` and open a new tab.
 
+**Optional: winget hints for missing commands.** `installdeps CommandNotFound`
+installs Microsoft's
+[WinGet Command Not Found](https://github.com/microsoft/winget-command-not-found)
+module. Typing `jq` when it isn't installed then shows
+`winget install --id jqlang.jq` below the error. It only suggests; it never
+installs the tool. The details:
+
+- The profile loads it on another thread, so the prompt doesn't wait. A command
+  typed in the first moments of a new tab can miss its hint.
+- If `$PROFILE` already imports the module, as PowerToys can set up, the profile
+  leaves the loading to that line.
+- It takes about 51 MB in `Documents\PowerShell\Modules`, mostly for
+  `Microsoft.WinGet.Client`. Consider that before using it where OneDrive syncs
+  Documents.
+- The strict signature check that `installdeps` uses for CompletionPredictor can
+  refuse this module, because its catalog file is signed with a certificate
+  Windows may not trust. Instead, every code file must have a valid signature
+  from Microsoft, or from the .NET Foundation for `Newtonsoft.Json.dll`. The
+  catalog and other data files aren't checked.
+- To remove it, close other PowerShell windows, run
+  `Uninstall-PSResource Microsoft.WinGet.CommandNotFound, Microsoft.WinGet.Client -Scope CurrentUser`
+  in `pwsh -NoProfile`, and open a new tab. Leave out the second name if you use
+  that module yourself.
+
 History is saved across sessions in `(Get-PSReadLineOption).HistorySavePath`,
 one file per host, like `~/.bash_history`. The file is named after the host
 (`ConsoleHost_history.txt`). Since 2.2, PSReadLine leaves out of

@@ -12,6 +12,7 @@ BeforeDiscovery {
         'Show-ProfileHelp', 'll', '..', '...', 'mkcd', 'touch', 'Edit-Profile',
         'grep', 'ff', 'lt', 'head', 'tail', 'wc', 'du', 'open',
         'df', 'uptime', 'pgrep', 'pkill', 'env', 'path', 'export', 'admin', 'psdefault', 'installdeps', 'Enable-ProfilePredictor',
+        'Test-ProfileModule', 'Enable-ProfileCommandNotFound', 'Install-ProfileCommandNotFound',
         'ports', 'ipa', 'tn', 'flushdns', 'hist',
         'gs', 'ga', 'gd', 'gb', 'gsw', 'glog', 'gpl', 'gpu',
         'Get-PromptGitBranch', 'Enter-Location', 'Show-ProfileLocation',
@@ -58,12 +59,18 @@ BeforeAll {
     $script:CallerHistoryFile = (Get-PSReadLineOption).HistorySavePath
     $script:HistoryFile = Join-Path $TestDrive 'history.txt'
     Set-PSReadLineOption -HistorySavePath $HistoryFile
+    # Modules that "installdeps" put on this PC must not load into the tests.
+    $script:CallerModulePath = $env:PSModulePath
+    $env:PSModulePath = @($env:PSModulePath -split ';' | Where-Object {
+            $_ -and -not (Test-Path -LiteralPath "$_\CompletionPredictor") -and
+            -not (Test-Path -LiteralPath "$_\Microsoft.WinGet.CommandNotFound") }) -join ';'
     . $ProfilePath
 }
 
 AfterAll {
     $env:PROFILE_COMPLETION_CACHE = $CallerCache   # $null removes it
     Set-PSReadLineOption -HistorySavePath $CallerHistoryFile
+    $env:PSModulePath = $CallerModulePath
 }
 
 Describe 'Child process helper' {
@@ -943,6 +950,105 @@ Describe 'System' {
             installdeps | Should -Be 'Installed CompletionPredictor, but it could not start here: no terminal. Open a new tab.'
         }
     }
+    Context 'installdeps CommandNotFound' {
+        BeforeAll {
+            $Module = 'Microsoft.WinGet.CommandNotFound'
+            function Set-Download([string[]]$File) {
+                $script:Download = $File
+                Mock Save-PSResource {
+                    $script:Temp = "$Path"
+                    foreach ($name in $Download) {
+                        $item = Join-Path "$Path" $name
+                        $null = New-Item -ItemType Directory -Path (Split-Path $item) -Force
+                        Set-Content -LiteralPath $item -Value $name
+                    }
+                }
+            }
+        }
+        BeforeEach {
+            $dest = Join-Path $TestDrive "[mods] $([guid]::NewGuid().ToString('n'))"
+            $script:FakeSigner = @{ 'Newtonsoft.Json.dll' = 'CN=Json.NET (.NET Foundation), O=x' }
+            $script:FakeStatus = @{}
+            Mock Get-AuthenticodeSignature {
+                $leaf = Split-Path "$LiteralPath" -Leaf
+                [pscustomobject]@{
+                    Status            = $FakeStatus[$leaf] ?? 'Valid'
+                    SignerCertificate = [pscustomobject]@{ Subject = $FakeSigner[$leaf] ?? 'CN=Microsoft Corporation, O=x' }
+                }
+            }
+            Set-Download "$Module\1.0\a.psd1", "$Module\1.0\manifest.cat", 'Microsoft.WinGet.Client\2.0\lib\Newtonsoft.Json.dll'
+        }
+        It 'copies the checked files and removes the download' {
+            Install-ProfileCommandNotFound -Destination $dest
+            foreach ($name in $Download) { Get-Content -LiteralPath (Join-Path $dest $name) | Should -Be $name }
+            $Temp | Should -Not -Exist
+            # A second run leaves a version that is already there alone.
+            Set-Content -LiteralPath "$dest\$Module\1.0\a.psd1" -Value 'mine'
+            Install-ProfileCommandNotFound -Destination $dest
+            Get-Content -LiteralPath "$dest\$Module\1.0\a.psd1" | Should -Be 'mine'
+        }
+        It 'installs nothing when a code file has <Why>' -ForEach @(
+            @{ Why = 'a bad signature'; File = 'a.psd1'; S = 'HashMismatch'; By = 'CN=Microsoft Corporation, O=x' }
+            @{ Why = 'another signer'; File = 'a.psd1'; S = 'Valid'; By = 'CN=Microsoft Corporation Fan Club, O=x' }
+            @{ Why = 'the Json.NET signer under another name'; File = 'a.psd1'; S = 'Valid'; By = 'CN=Json.NET (.NET Foundation), O=x' }
+            @{ Why = 'no signature'; File = 'Newtonsoft.Json.dll'; S = 'NotSigned'; By = '' }
+        ) {
+            $FakeStatus[$File] = $S; $FakeSigner[$File] = $By
+            { Install-ProfileCommandNotFound -Destination $dest } | Should -Throw "Nothing was installed. $File has an unexpected signature: $S*"
+            Test-Path -LiteralPath $dest | Should -BeFalse
+            $Temp | Should -Not -Exist
+        }
+        It 'refuses a download without code files' {
+            Set-Download "$Module\1.0\readme.txt"
+            { Install-ProfileCommandNotFound -Destination $dest } | Should -Throw 'The download has no code files.'
+            Test-Path -LiteralPath $dest | Should -BeFalse
+        }
+        It 'removes a partial copy so that a retry works' {
+            Mock Copy-Item { $null = New-Item -ItemType Directory -Path "$Destination"; throw 'disk full' }
+            { Install-ProfileCommandNotFound -Destination $dest } | Should -Throw 'disk full'
+            Get-ChildItem -LiteralPath $dest -Recurse -File | Should -BeNullOrEmpty
+            Test-Path -LiteralPath "$dest\Microsoft.WinGet.Client\2.0" | Should -BeFalse
+        }
+        It 'previews, installs only when needed, and needs winget' {
+            $script:Installed = $null
+            Mock Get-Module { $Installed } -ParameterFilter { $ListAvailable -and "$Name" -eq 'Microsoft.WinGet.CommandNotFound' }
+            Mock Get-Command { 'winget' } -ParameterFilter { "$Name" -eq 'winget' }
+            Mock Install-ProfileCommandNotFound { }
+            Mock Enable-ProfileCommandNotFound { throw 'no thread.' }
+            installdeps CommandNotFound -WhatIf | Should -BeNullOrEmpty
+            Should -Invoke Install-ProfileCommandNotFound -Times 0 -Exactly
+            installdeps CommandNotFound | Should -Be "Installed $Module, but it could not start here: no thread. Open a new tab."
+            Should -Invoke Install-ProfileCommandNotFound -Times 1 -Exactly
+            $script:Installed = [pscustomobject]@{ Version = '1.0' }
+            installdeps CommandNotFound | Should -Be "$Module 1.0 is already installed."
+            $script:Installed = $null
+            Mock Get-Command { } -ParameterFilter { "$Name" -eq 'winget' }
+            { installdeps CommandNotFound } | Should -Throw 'winget is not on PATH.'
+            Should -Invoke Install-ProfileCommandNotFound -Times 1 -Exactly
+        }
+        It 'loads at startup on another thread, once, and only when needed (installed: <Present>, in $PROFILE: <InProfile>)' -ForEach @(
+            @{ Present = $true; InProfile = $false }
+            @{ Present = $false; InProfile = $false }
+            @{ Present = $true; InProfile = $true }
+        ) {
+            $mods = Join-Path $TestDrive "cnf-$Present-$InProfile"
+            $hostProfile = "$mods-host.ps1"
+            Set-Content -LiteralPath $hostProfile -Value $(if ($InProfile) { "Import-Module -Name $Module" } else { '# mine' })
+            $null = New-Item -ItemType Directory -Path "$mods\$(if ($Present) { $Module } else { 'Other' })"
+            if ($Present) { Set-Content -LiteralPath "$mods\$Module\$Module.psm1" -Value '[AppDomain]::CurrentDomain.SetData("cnf", "$([AppDomain]::CurrentDomain.GetData("cnf"))[$([runspace]::DefaultRunspace.Id)]")' }
+            $out = Invoke-Child @"
+Import-Module PSReadLine
+`$env:PSModulePath = '$($mods.Replace("'", "''"));' + `$PSHOME + '\Modules'
+`$PROFILE = '$($hostProfile.Replace("'", "''"))'
+. '$ProfilePath'
+. '$ProfilePath'
+if (`$ProfileCommandNotFound) { `$null = `$ProfileCommandNotFound.Shell.EndInvoke(`$ProfileCommandNotFound.Run) }
+`$loads = [string][AppDomain]::CurrentDomain.GetData('cnf')
+'loads={0} here={1} module={2}' -f [regex]::Matches(`$loads, '\[').Count, `$loads.Contains("[`$([runspace]::DefaultRunspace.Id)]"), [bool](Get-Module $Module)
+"@
+            "$out" | Should -Match "loads=$([int]($Present -and -not $InProfile)) here=False module=False"
+        }
+    }
     Context 'psdefault' {
         BeforeEach {
             $data = Join-Path $TestDrive ([guid]::NewGuid().ToString('n'))
@@ -1609,7 +1715,7 @@ Describe 'Built-in profile help' -Tag ProfileHelp {
         $internal = 'prompt','Get-PromptGitBranch','Show-ProfileLocation','Enter-Location',
             'Get-ProfileCompletionLine','Invoke-ProfileCompletionCommand','Get-WslDistribution',
             'Get-ProfileCompletionCache','Register-ProfileCachedCompletion',
-            'Enable-ProfilePredictor',
+            'Enable-ProfilePredictor', 'Test-ProfileModule', 'Enable-ProfileCommandNotFound', 'Install-ProfileCommandNotFound',
             'powershell'   # an alias only after "psdefault 7"
         $inventory = foreach ($tree in $trees) {
             foreach ($node in $tree.FindAll({param($n)
