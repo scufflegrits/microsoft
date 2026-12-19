@@ -11,7 +11,7 @@ Changes to `powershell-profile-guide.md`, `profile.ps1`, `Install-Profile.ps1`,
 Each entry says what changed, the evidence, and what was not verified. Sources
 are collected in [References](#references).
 
-## Unreleased
+## r2.3.0 — 2026-12-18
 
 - Added `installdeps CommandNotFound`, which installs Microsoft's WinGet Command
   Not Found module. Missing commands then get a `winget install` suggestion. The
