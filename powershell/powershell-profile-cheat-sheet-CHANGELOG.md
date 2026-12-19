@@ -9,6 +9,10 @@ Companion: powershell-profile-cheat-sheet
 Changes to `powershell-profile-cheat-sheet.md`, newest first. Sources are
 collected in [References](#references).
 
+## Unreleased
+
+- Described `rm` with several names.
+
 ## r2.3.0 — 2026-12-18
 
 - Added `installdeps CommandNotFound`.

@@ -11,6 +11,13 @@ Changes to `powershell-profile-guide.md`, `profile.ps1`, `Install-Profile.ps1`,
 Each entry says what changed, the evidence, and what was not verified. Sources
 are collected in [References](#references).
 
+## Unreleased
+
+- `rm a b` deletes both. It used to fail unless the names were separated by
+  commas. An unknown option, such as `-Exlude`, still deletes nothing.
+- `tn` and SSH host completion read `HostName`, `Port` and `User` without quotes
+  and trailing comments. `Port 2222 # bastion` made `tn` fail.
+
 ## r2.3.0 — 2026-12-18
 
 - Added `installdeps CommandNotFound`, which installs Microsoft's WinGet Command

@@ -229,8 +229,9 @@ function touch {                                       # touch FILE...
 # parameters (-Recurse, -Force, -r -fo, -WhatIf). Without flags it is plain
 # Remove-Item, which asks before deleting a folder that isn't empty. -r maps to
 # -Recurse, -f to -Force (hidden and read-only items), -rf to both. A missing
-# path is still an error. The built-in rm alias would win over a function, so
-# it is removed first; del, ri, erase, rd, and rmdir stay Remove-Item.
+# path is still an error. Paths can be separated by spaces or commas. The
+# built-in rm alias would win over a function, so it is removed first; del, ri,
+# erase, rd, and rmdir stay Remove-Item.
 Remove-Item -Path Alias:rm -Force -ErrorAction SilentlyContinue
 function rm {                                          # rm [-r] [-f] [-rf] PATH...
     [Diagnostics.CodeAnalysis.SuppressMessageAttribute('PSShouldProcess', '',
@@ -250,14 +251,36 @@ function rm {                                          # rm [-r] [-f] [-rf] PATH
         [switch]$rf,
         [string]$Filter,
         [string[]]$Include,
-        [string[]]$Exclude
+        [string[]]$Exclude,
+        [Parameter(ParameterSetName = 'Path', ValueFromRemainingArguments, DontShow)]
+        [object[]]$MorePath
     )
+    begin {
+        # "rm a b" puts b here, but so does a mistyped option and its value:
+        # "rm logs -Exlude *.txt" must not delete *.txt. Dashes include the
+        # longer ones that PowerShell also accepts.
+        $more = @(foreach ($item in $MorePath) { foreach ($name in $item) { "$name" } })
+        $problem = if ($bad = $more -match '^[-\u2013-\u2015]' | Select-Object -First 1) {
+            "Unknown option $bad. For a name that starts with a dash, use .\$bad"
+        }
+        elseif ($more -and ($Filter -or $Include -or $Exclude)) {
+            'With -Filter, -Include, or -Exclude, separate the names with commas.'
+        }
+        if ($problem) {
+            $PSCmdlet.ThrowTerminatingError([Management.Automation.ErrorRecord]::new(
+                    [ArgumentException]::new("Nothing was deleted. $problem"), 'RmArgument', 'InvalidArgument', $null))
+        }
+    }
     process {
         $splat = @{}
         foreach ($key in $PSBoundParameters.Keys) { $splat[$key] = $PSBoundParameters[$key] }
         if ($splat.ContainsKey('rf')) {
             if ($rf) { $splat['Recurse'] = $true; $splat['Force'] = $true }
             $splat.Remove('rf')
+        }
+        if ($more) {
+            $splat['Path'] = @($Path) + $more
+            $splat.Remove('MorePath')
         }
         Remove-Item @splat
     }

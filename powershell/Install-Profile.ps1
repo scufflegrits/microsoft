@@ -685,6 +685,8 @@ try {
     # Let the pipeline finish while reporting success to calling scripts.
     $global:LASTEXITCODE = 0
 } catch {
+    # The profile is installed; only its completion cache failed. An error, not
+    # the warning below, lets a calling script tell the two apart.
     if ($_.FullyQualifiedErrorId -like 'CompletionCacheFailed,*') { throw }
     Write-Warning $_.Exception.Message
     exit 1

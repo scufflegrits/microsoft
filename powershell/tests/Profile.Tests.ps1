@@ -824,6 +824,49 @@ Remove-Item rf7, rf8, full -Recurse -Force -ErrorAction SilentlyContinue
         $out | Should -Contain 'full True'
         $out | Should -Contain 'missing-error'
     }
+    Context 'rm with several names' {
+        BeforeEach {
+            $rmDir = Join-Path $TestDrive ([guid]::NewGuid().ToString('n'))
+            $null = New-Item -ItemType Directory -Path "$rmDir\d1\sub", "$rmDir\d2\sub"
+            foreach ($name in 'a', 'b', 'c', 'x y', '-dash', 'keep.txt') { Set-Content -LiteralPath "$rmDir\$name" -Value 1 }
+            Push-Location -LiteralPath $rmDir
+        }
+        AfterEach { Pop-Location }
+        It '<Command> deletes <Gone>' -ForEach @(
+            @{ Command = 'rm a b'; Gone = 'a', 'b' }
+            @{ Command = 'rm a, b'; Gone = 'a', 'b' }
+            @{ Command = 'rm a, b c'; Gone = 'a', 'b', 'c' }
+            @{ Command = 'rm a b, c'; Gone = 'a', 'b', 'c' }
+            @{ Command = 'rm -rf d1 d2'; Gone = 'd1', 'd2' }
+            @{ Command = 'rm d1 d2 -rf'; Gone = 'd1', 'd2' }
+            @{ Command = 'rm -r d1 -f d2 a'; Gone = 'a', 'd1', 'd2' }
+            @{ Command = 'rm a "x y"'; Gone = 'a', 'x y' }
+            @{ Command = 'rm (Get-Item a) (Get-Item b)'; Gone = 'a', 'b' }
+            @{ Command = 'rm a .\-dash'; Gone = '-dash', 'a' }
+            @{ Command = 'rm a b -WhatIf'; Gone = @() }
+            @{ Command = 'rm a missing b -ErrorAction SilentlyContinue'; Gone = 'a', 'b' }
+            @{ Command = "'a', 'b' | rm"; Gone = 'a', 'b' }
+            @{ Command = 'rm -LiteralPath a, b'; Gone = 'a', 'b' }
+            @{ Command = 'rm * -Exclude *.txt, d?, ?dash'; Gone = 'a', 'b', 'c', 'x y' }
+        ) {
+            $before = (Get-ChildItem).Name
+            & ([scriptblock]::Create($Command)) 6>$null
+            @($before | Where-Object { $_ -notin (Get-ChildItem).Name } | Sort-Object) | Should -Be @($Gone | Sort-Object)
+        }
+        It '<Command> is refused and deletes nothing' -ForEach @(
+            @{ Command = 'rm a -Exlude *.txt'; Message = '*Unknown option -Exlude*' }
+            @{ Command = 'rm -Exlude *.txt a'; Message = '*Unknown option -Exlude*' }
+            @{ Command = 'rm -rf d1 -Depth 2'; Message = '*Unknown option -Depth*' }
+            @{ Command = "rm a $([char]0x2013)Exlude *.txt"; Message = '*Unknown option *Exlude*' }
+            @{ Command = 'rm a -Exlude:*.txt'; Message = '*Unknown option -Exlude*' }
+            @{ Command = 'rm * -Exclude a b'; Message = '*separate the names with commas*' }
+            @{ Command = 'rm -LiteralPath a b'; Message = '*' }
+        ) {
+            $before = (Get-ChildItem).Name
+            { & ([scriptblock]::Create($Command)) } | Should -Throw $Message
+            (Get-ChildItem).Name | Should -Be $before
+        }
+    }
     It 'mkcd, touch, .., and ll work together' {
         mkcd new\deeper
         (Get-Location).Path | Should -Be (Join-Path $Dir 'new\deeper')
@@ -1132,6 +1175,20 @@ Describe 'Network' {
     }
     It 'tn connects to a listening port' {
         (tn 127.0.0.1 $ListenPort).TcpTestSucceeded | Should -BeTrue
+    }
+    It 'reads ssh config values without quotes and comments, so tn can use them' {
+        $file = Join-Path $TestDrive 'ssh-values'
+        Set-Content -LiteralPath $file -Value @(
+            'Host web # front', '  HostName 127.0.0.1 # bastion', "  Port $ListenPort # bastion", '  User "bob smith" # me'
+            'Host quoted', '  HostName="h.example"', '  Port "2200"', '  User # none', '  User eve'
+            'Host a#b', '  HostName c#d.example')
+        $found = @(Get-SshConfigHost -Path $file)
+        $found.Host | Should -Be @('web', 'quoted', 'a#b')
+        $found.HostName | Should -Be @('127.0.0.1', 'h.example', 'c#d.example')
+        $found.Port | Should -Be @("$ListenPort", '2200', $null)
+        $found.User | Should -Be @('bob smith', 'eve', $null)
+        Mock Get-SshConfigHost { $found }
+        (tn web).TcpTestSucceeded | Should -BeTrue
     }
     It 'tn resolves an ssh config alias to its HostName and Port' {
         Mock Get-SshConfigHost { [pscustomobject]@{ Host = 'loop'; HostName = '127.0.0.1'; Port = "$ListenPort"; User = $null } }

@@ -235,6 +235,10 @@ ______________________________________________________________________
 `rm -r -f DIR`, and `rm -r -fo DIR` all delete a folder and everything in it,
 hidden and read-only files included. Plain `rm DIR` still asks first when the
 folder isn't empty. Add `-WhatIf` to see what would go.
+Separate several names with spaces or commas. Quote a name that contains a
+space: `rm -rf My Folder` deletes `My` and `Folder`. An unknown option stops
+`rm` before it deletes anything. With `-Filter`, `-Include`, or `-Exclude`, use
+commas.
 The other built-in aliases (`ls`, `cat`, `cp`, `mv`, `ps`, `kill`) take
 PowerShell parameters only.
 

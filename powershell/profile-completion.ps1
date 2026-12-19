@@ -86,6 +86,8 @@ function Get-SshConfigHost {
             }
             'Match' { $block = @() }
             { $_ -in 'HostName', 'Port', 'User' } {
+                # Drops quotes and a trailing comment, as ssh does.
+                $value = Split-ConfigValue $value | Select-Object -First 1
                 foreach ($b in $block) { if (-not $b.$key) { $b.$key = $value } }
             }
         }
