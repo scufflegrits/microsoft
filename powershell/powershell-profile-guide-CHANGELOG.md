@@ -11,7 +11,7 @@ Changes to `powershell-profile-guide.md`, `profile.ps1`, `Install-Profile.ps1`,
 Each entry says what changed, the evidence, and what was not verified. Sources
 are collected in [References](#references).
 
-## Unreleased
+## r2.4.3 — 2026-12-20
 
 - Moved the `color` help from `syshelp` to `termhelp`, and added `h color` to the
   main help page.
