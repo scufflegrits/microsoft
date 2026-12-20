@@ -1,6 +1,6 @@
 ---
 Title: Changelog — PowerShell Profile Guide
-Updated: 2026-12-19
+Updated: 2026-12-20
 Companion: powershell-profile-guide
 ---
 
@@ -11,7 +11,7 @@ Changes to `powershell-profile-guide.md`, `profile.ps1`, `Install-Profile.ps1`,
 Each entry says what changed, the evidence, and what was not verified. Sources
 are collected in [References](#references).
 
-## Unreleased
+## r2.4.1 — 2026-12-20
 
 - Added the full looks `color matrix`, `color amber` and `color c64`.
 - `Write-Progress` bars also show on the Windows Terminal tab and taskbar button.
