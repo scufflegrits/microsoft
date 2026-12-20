@@ -73,7 +73,7 @@ New tabs open at the **end** of the tab row (`newTabPosition: afterLastTab`).
 | Middle-click a tab | Close it |
 | `Ctrl+Alt+Shift+T` ★ | **Reopen the last closed tab or pane**. Same profile and layout; old output is not restored |
 
-Color the tab from PowerShell ([profile](../powershell/powershell-profile-guide.md#notes-on-the-new-commands)): `color blue`, `color quake`, `color reset`.
+Color or name the tab from PowerShell ([profile](../powershell/powershell-profile-guide.md#notes-on-the-new-commands)): `color blue`, `color quake`, `title web01 patching`, or both with `title web01; color red`. Undo both: `title reset; color reset`.
 
 The **X** on a tab appears only when you hover over it (`showCloseButton: "hover"`). Closing a window with several tabs asks first.
 

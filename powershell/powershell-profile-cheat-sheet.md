@@ -44,7 +44,7 @@ After installing the profile, open a new interactive tab.
 | `syshelp` or `h sys` | Processes, environment and system |
 | `nethelp` or `h net` | Network and history |
 | `githelp` or `h git` | Git shortcuts |
-| `termhelp` or `h term` | Keys, Tab completion and prompt |
+| `termhelp` or `h term` | Keys, Tab completion, prompt, tab color and title |
 | `h grep`, `h 'git switch'`, `h '-r'` | Find literal text anywhere in the topics or Profile section |
 | `h '$Profile'` | Find profile variables and settings |
 | `h \| grep git` | Filter just the menu |
@@ -122,6 +122,7 @@ ______________________________________________________________________
 | `export NAME=value ...` | `export` | `export HTTPS_PROXY=http://proxy:8080 NO_PROXY=localhost`. This session only |
 | `admin` | n/a | New elevated Windows Terminal in the current folder (UAC prompt) |
 | `color [NAME\|reset]` | n/a | Color this Windows Terminal tab for the session: `color blue`, `color 1565C0`. `quake`, `matrix`, `amber` and `c64` also recolor the pane. `color reset` undoes it all, and `color` lists the names. Help: `h color` |
+| `title [TEXT\|reset]` | n/a | Name this tab for the session: `title web01 patching`. With a color: `title web01; color red`. Undo both: `title reset; color reset`. Help: `h title` |
 | `psdefault [5\|7]` | `update-alternatives` | Show or choose what `powershell` starts at a PowerShell 7 prompt. `powershell.exe` is always 5.1 ([guide §6](powershell-profile-guide.md#6-windows-powershell-51)) |
 | `sudo <command>` | `sudo` | Windows' own `sudo.exe` (Settings → System → For developers), not part of the profile |
 
@@ -306,6 +307,7 @@ ______________________________________________________________________
 | Prompt isn't `user@HOST ~\path >` | A prompt tool set up in `Microsoft.PowerShell_profile.ps1` replaced the profile's; remove its line and open a new tab |
 | Duplicate tab opens in the home folder | The tab runs an older profile or another prompt; check `$ProfileVersion`, then open a new tab |
 | `color blue` doesn't change the tab | A color picked from the tab's right-click menu takes precedence; reset it there |
+| `title web01` doesn't rename the tab | A name typed in the tab takes precedence (rename it to nothing), and `suppressApplicationTitle` keeps a profile's title fixed |
 | `ssh <Tab>` or `gh <Tab>` offers files | Check `Get-SshConfigHost` for SSH. For cached tools, run `Update-ProfileCompletion -Verbose`, then open a new tab. `AllSigned` refuses unsigned scripts |
 | `Install-Profile.ps1 ... is not digitally signed` | The folder came from a ZIP: `Get-ChildItem -Recurse \| Unblock-File` |
 | Installer lists a tool as `failed` | Its previous cache is preserved. Retry with `Update-ProfileCompletion`, then open a new tab. |

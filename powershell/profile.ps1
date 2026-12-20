@@ -490,6 +490,8 @@ function color {                                       # color [NAME|RRGGBB|rese
     if (-not $Name) { "Tab colors: $choices. These also recolor this pane: $($looks.Keys -join ', ')."; return }
     $hex = if ($colors.Contains($Name)) { $colors[$Name] } else { $Name -replace '^#' }
     if ($Name -ne 'reset' -and $hex -notmatch '\A[0-9a-f]{6}\z') { throw "Unknown color '$Name'. Use $choices." }
+    # Only Windows Terminal sets WT_SESSION, and programs started in it inherit it.
+    # No version check: a Terminal that doesn't know a code ignores it.
     if (-not $env:WT_SESSION) { throw 'color works only in Windows Terminal.' }
     # 264 is Windows Terminal's own color table entry for the tab. OSC 4 sets an
     # entry, and OSC 104 restores the value from the Terminal profile.
@@ -508,6 +510,18 @@ function color {                                       # color [NAME|RRGGBB|rese
         "$([char]27)]$($code -replace '\b([0-9a-f]{2})([0-9a-f]{2})([0-9a-f]{2})\b', 'rgb:$1/$2/$3')$([char]27)\"
     }
     Write-Host (-join $text) -NoNewline
+}
+function title {                                       # title [TEXT|reset]  (this tab, this session)
+    # $args keeps unquoted text as typed, such as 001122 or web01 - patching.
+    $text = "$args" -replace '\p{Cc}+', ' '
+    if (-not $text.Trim()) {
+        "Tab title: $($Host.UI.RawUI.WindowTitle)"
+        'To change it: title TEXT. To restore the first title: title reset'
+        return
+    }
+    # Saved once, before the first change, so a profile reload keeps it.
+    if ($null -eq $global:ProfileFirstTitle) { $global:ProfileFirstTitle = $Host.UI.RawUI.WindowTitle }
+    $Host.UI.RawUI.WindowTitle = if ($text -eq 'reset') { $global:ProfileFirstTitle } else { $text }
 }
 function psdefault {                                   # psdefault [5|7]  (what "powershell" starts)
     param([ValidateSet('5', '7')][string]$Version)
@@ -537,7 +551,10 @@ if ([IO.File]::Exists("$env:LOCALAPPDATA\PowerShellProfile\powershell-7")) {
 function Enable-ProfileCommandNotFound {
     # Loads the module on another thread: it takes about 0.2 seconds, and what it
     # registers works in the whole process. The variable keeps it alive and stops
-    # a second load when the profile is loaded again.
+    # a second load when the profile is loaded again. It's never disposed, on
+    # purpose: the module's handlers stay registered for the whole session. If
+    # the import fails, the idle runspace only holds the error, which installdeps
+    # reads with EndInvoke.
     if ($global:ProfileCommandNotFound -or -not (Test-ProfileModule Microsoft.WinGet.CommandNotFound)) { return }
     # PowerToys adds its own import to $PROFILE, and a second one shows an error.
     if ([IO.File]::Exists("$PROFILE") -and [IO.File]::ReadAllText("$PROFILE").Contains('Microsoft.WinGet.CommandNotFound')) { return }
@@ -798,10 +815,10 @@ function Show-ProfileHelp {
     $helpData = @'
 Topic|Section|Kind|Names|Usage|Description
 menu|Topics|Link|file|filehelp|Files and search: ll, mkcd, grep, ff, du
-menu|Topics|Link|sys|syshelp|System: df, uptime, pgrep, admin, color
+menu|Topics|Link|sys|syshelp|System: df, uptime, pgrep, export, admin
 menu|Topics|Link|net|nethelp|Network and history: ports, ipa, tn, hist
 menu|Topics|Link|git|githelp|Git shortcuts: gs, ga, gd, gsw, glog
-menu|Topics|Link|term|termhelp|Keys, Tab completion, and the prompt
+menu|Topics|Link|term|termhelp|Keys, Tab completion, prompt, tab color and title
 menu|Profile|Command|Edit-Profile|Edit-Profile|Open the profile in your editor
 menu|Profile|Command|Update-ProfileCompletion|Update-ProfileCompletion|Cache Tab completion for gh, uv, kubectl, ...
 menu|Profile|Command|installdeps|installdeps [NAME]|Add suggestions, or CommandNotFound winget hints
@@ -818,6 +835,8 @@ menu|Usage|Usage||h WORD|Search all topics and profile settings
 menu|Usage|Usage||h -Plain|Omit colors, including when saving to a file
 menu|Examples|Example||h git|Open Git shortcuts
 menu|Examples|Example||h grep|Find entries containing grep
+menu|Examples|Example||h color|List tab colors and full looks, such as quake
+menu|Examples|Example||h title|Name a tab, and combine the name with a color
 menu|Examples|Example||h '$Profile'|Find profile variables
 menu|Examples|Example||"h | grep git"|Filter this menu
 menu|Examples|Example||"nethelp | grep ssh"|Filter network help for SSH
@@ -853,13 +872,6 @@ sys|Processes|Command|pkill|pkill NAME|Stop by name or wildcard, asking each tim
 sys|Environment|Command|env|env|List environment variables by name
 sys|Environment|Command|path|path|Print PATH entries on separate lines
 sys|Environment|Command|export|export NAME=value|Set a variable in this process environment
-sys|Windows Terminal tab|Command|color|"color [NAME|reset]"|Color this tab or pane, or list the choices
-sys|Windows Terminal tab|Note||red, orange, green, blue|Color only the tab
-sys|Windows Terminal tab|Note||purple, teal, gray|Color only the tab
-sys|Windows Terminal tab|Note||quake, matrix, amber, c64|Color the tab and the whole pane
-sys|Windows Terminal tab|Note||color 1565C0|Use an exact hex color for the tab
-sys|Windows Terminal tab|Note||color reset|Restore the Terminal profile's colors
-sys|Windows Terminal tab|Note||Write-Progress|Progress bars also show on the tab and taskbar
 net|Network|Command|ports|ports|List listening TCP ports and owning processes
 net|Network|Command|ipa|ipa|List preferred IP addresses and prefixes
 net|Network|Command|tn|tn HOST [PORT]|Test TCP using SSH config or default port 22
@@ -915,6 +927,18 @@ term|Prompt|Prompt||12s|Duration for commands taking at least 2 seconds
 term|Prompt|Prompt||1 job|Running background job count
 term|Prompt|Prompt||[1]|Exit code after a failure
 term|Prompt|Prompt||#|Elevated session
+term|Windows Terminal tab|Command|color|"color [NAME|reset]"|Color this tab or pane, or list the choices
+term|Windows Terminal tab|Note||red, orange, green, blue|Color only the tab
+term|Windows Terminal tab|Note||purple, teal, gray|Color only the tab
+term|Windows Terminal tab|Note||quake, matrix, amber, c64|Color the tab and the whole pane
+term|Windows Terminal tab|Note||color 1565C0|Use an exact hex color for the tab
+term|Windows Terminal tab|Note||color reset|Restore the Terminal profile's colors
+term|Windows Terminal tab|Command|title|"title [TEXT|reset]"|Name this tab, or show its current title
+term|Windows Terminal tab|Note||title web01 patching|Spaces work without quotes
+term|Windows Terminal tab|Note||title 'R&D; phase 2'|Quote text that has ; & # ( ) $ or quote marks
+term|Windows Terminal tab|Note||title web01; color red|Name and color the tab together
+term|Windows Terminal tab|Note||title reset; color reset|Restore the first title and the colors
+term|Windows Terminal tab|Note||Write-Progress|Progress bars also show on the tab and taskbar
 '@
     $rows = $helpData | ConvertFrom-Csv -Delimiter '|'
     $topics = @{}

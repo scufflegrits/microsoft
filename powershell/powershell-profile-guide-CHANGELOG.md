@@ -11,6 +11,18 @@ Changes to `powershell-profile-guide.md`, `profile.ps1`, `Install-Profile.ps1`,
 Each entry says what changed, the evidence, and what was not verified. Sources
 are collected in [References](#references).
 
+## Unreleased
+
+- Moved the `color` help from `syshelp` to `termhelp`, and added `h color` to the
+  main help page.
+- Added `title`, which names the current tab. `title web01; color red` sets the
+  name and color together. `termhelp` and `h title` show how.
+- Comments in `profile.ps1`, `profile-completion.ps1` and `Install-Profile.ps1`
+  explain choices that reviewers had asked about.
+- The Windows lab host on PowerShell 7.7.1 passed all 386 tests with no skips or
+  analyzer findings. In a live Windows Terminal tab, `title` renamed the tab, kept
+  the name after a program changed it, and `title reset` restored it.
+
 ## r2.4.2 — 2026-12-20
 
 - Help lists every color name and full look. Try `h color`.

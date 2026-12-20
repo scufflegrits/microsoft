@@ -345,6 +345,8 @@ function Update-ProfileCompletion {
             if ($token.Text -ne $definition.Name) { Write-Verbose 'Cannot locate completion helper name.'; return }
             $Text = $Text.Insert($token.Extent.StartOffset, 'global:')
         }
+        # Parse again: a wrong offset would break the script. Then nothing is cached,
+        # and an earlier cache file stays as it was.
         $null = [System.Management.Automation.Language.Parser]::ParseInput($Text, [ref]$null, [ref]$errors)
         if ($errors) { Write-Verbose $errors[0].Message; return }
         $Text

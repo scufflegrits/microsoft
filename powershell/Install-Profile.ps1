@@ -155,6 +155,8 @@ function Read-Record($Folder, $Name) {
         }
         if ($rows -isnot [array] -or $rows.Count -ne 2) { throw 'Expected two records' }
         $index = @{}
+        # The hashes come from Get-FileHash, which writes uppercase. -notmatch ignores
+        # case on purpose: a hash that only differs in case is still the same hash.
         foreach ($row in $rows) {
             if ($row -isnot [pscustomobject] -or $row.Item -isnot [string] -or $row.Item -notin $files.ForEach({ $_.Item }) -or $index.ContainsKey($row.Item) -or
                 $row.InstalledHash -isnot [string] -or $row.InstalledHash -notmatch '^[a-f0-9]{64}\z' -or
@@ -517,6 +519,10 @@ function Invoke-ProfileSetup {
         }
         if ($index.Cleanup) { $summary += 'clean up staging leftovers' }
         if ($pending -or $plan -or $index.Cleanup) {
+            # Under -WhatIf, ShouldProcess prints one generic line, so each step is
+            # previewed with Write-Step instead. The ShouldProcess calls further down
+            # pair with an elseif ($WhatIfPreference) branch for the same reason.
+            # Change -WhatIf or -Confirm handling in both places together.
             if ($WhatIfPreference) {
                 if ($pending) { Write-Step 'reconciliation' "would $description" $pending.Path }
                 if ($plan) {
@@ -622,7 +628,7 @@ function Invoke-ProfileSetup {
             New-Item -ItemType Directory -Confirm:$false -Force -Path $targetDir | Out-Null
             [IO.File]::Copy($example.FullName, $dest, $false)
             Write-Step 'profile.d example' 'copied' $dest
-        } elseif ($WhatIfPreference) { Write-Step 'profile.d example' 'would copy' $dest }
+        } elseif ($WhatIfPreference) { Write-Step 'profile.d example' 'would copy' $dest }   # -WhatIf preview; see reconciliation
     }
 
     # Completion cache, built by the installed profile in a clean child process.

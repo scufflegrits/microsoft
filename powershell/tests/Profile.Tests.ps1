@@ -11,7 +11,7 @@ BeforeDiscovery {
     $script:FunctionNames = @(
         'Show-ProfileHelp', 'll', '..', '...', 'mkcd', 'touch', 'Edit-Profile',
         'grep', 'ff', 'lt', 'head', 'tail', 'wc', 'du', 'open',
-        'df', 'uptime', 'pgrep', 'pkill', 'env', 'path', 'export', 'admin', 'color', 'psdefault', 'installdeps', 'Enable-ProfilePredictor',
+        'df', 'uptime', 'pgrep', 'pkill', 'env', 'path', 'export', 'admin', 'color', 'title', 'psdefault', 'installdeps', 'Enable-ProfilePredictor',
         'Test-ProfileModule', 'Enable-ProfileCommandNotFound', 'Install-ProfileCommandNotFound',
         'ports', 'ipa', 'tn', 'flushdns', 'hist',
         'gs', 'ga', 'gd', 'gb', 'gsw', 'glog', 'gpl', 'gpu',
@@ -1166,6 +1166,50 @@ if (`$ProfileCommandNotFound) { `$null = `$ProfileCommandNotFound.Shell.EndInvok
             Get-Completion 'color bl' | Should -Be 'blue'
         }
     }
+    Context 'title' {
+        # A hidden console of its own, so the test never renames the caller's window.
+        BeforeAll {
+            function Invoke-Title([string]$Body) {
+                $out = Join-Path $TestDrive "$([guid]::NewGuid().ToString('n')).txt"
+                $script = Join-Path $TestDrive 'title.ps1'
+                Set-Content -LiteralPath $script -Value @"
+Import-Module PSReadLine
+. '$($ProfilePath.Replace("'", "''"))'
+function now { `$Host.UI.RawUI.WindowTitle }
+`$Host.UI.RawUI.WindowTitle = 'first'
+& { $Body } *>&1 | Out-File -LiteralPath '$($out.Replace("'", "''"))'
+"@
+                $child = Start-Process -FilePath (Get-Process -Id $PID).Path -WindowStyle Hidden -PassThru -ArgumentList (
+                    "-NoLogo -NoProfile -ExecutionPolicy Bypass -File `"$script`"")
+                if (-not $child.WaitForExit(60000)) { $child.Kill(); throw 'The title session did not finish.' }
+                @(Get-Content -LiteralPath $out)
+            }
+        }
+        It 'keeps the text as typed, and reset restores the first title' {
+            Invoke-Title @'
+title web01 patching; now
+title 001122 - phase 1.50 -x; now
+title 'R&D; phase 2'; now
+title "a$([char]27)]0;b$([char]7)c"; now
+title RESET; now
+'@ | Should -BeExactly 'web01 patching', '001122 - phase 1.50 -x', 'R&D; phase 2', 'a ]0;b c', 'first'
+        }
+        It 'shows the title without changing it' {
+            Invoke-Title "title; title ''; now; title web01; title" | Should -BeExactly @(
+                'Tab title: first', 'To change it: title TEXT. To restore the first title: title reset'
+                'Tab title: first', 'To change it: title TEXT. To restore the first title: title reset'
+                'first'
+                'Tab title: web01', 'To change it: title TEXT. To restore the first title: title reset')
+        }
+        It 'keeps the first title when the profile is loaded again' {
+            Invoke-Title "title one; . '$($ProfilePath.Replace("'", "''"))'; title two; title reset; now" | Should -BeExactly 'first'
+        }
+        It 'combines with color in one line' {
+            $out = Invoke-Title "`$env:WT_SESSION = 'test'; title web01; color red; now" | Out-String
+            $out | Should -Match '4;264;rgb:B0/00/20'
+            $out | Should -Match 'web01'
+        }
+    }
     Context 'psdefault' {
         BeforeEach {
             $data = Join-Path $TestDrive ([guid]::NewGuid().ToString('n'))
@@ -2075,11 +2119,21 @@ Get-Variable ProfileHelpWidth -ErrorAction SilentlyContinue
             ($screen -join ' ') | Should -Match ('Tab completion.*?\b' + $q + '\b')
         }
     }
-    It 'shows every color name for h color, and finds each look' {
+    It 'shows color on the main page and every color name in termhelp and h color' {
         Test-HelpReady
+        (h -Plain) -join ' ' | Should -Match '\bh color\b'
+        foreach ($name in Get-Completion 'color ') { (termhelp -Plain) -join ' ' | Should -Match "\b$name\b" }
         $screen = (h color -Plain) -join ' '
         foreach ($name in Get-Completion 'color ') { $screen | Should -Match "\b$name\b" }
         foreach ($look in 'quake', 'matrix', 'amber', 'c64') { (h $look -Plain) -join ' ' | Should -Match "\b$look\b.*whole pane" }
+    }
+    It 'shows title on the main page, and how to combine it with color' {
+        Test-HelpReady
+        (h -Plain) -join ' ' | Should -Match '\bh title\b'
+        foreach ($screen in (termhelp -Plain), (h title -Plain)) {
+            $screen -join ' ' | Should -Match 'title web01; color red'
+            $screen -join ' ' | Should -Match 'title reset; color reset'
+        }
     }
     It 'describes the branches that git switch completes' {
         Test-HelpReady

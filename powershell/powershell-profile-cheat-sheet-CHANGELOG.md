@@ -9,6 +9,11 @@ Companion: powershell-profile-cheat-sheet
 Changes to `powershell-profile-cheat-sheet.md`, newest first. Sources are
 collected in [References](#references).
 
+## Unreleased
+
+- `termhelp` now covers tab colors and titles.
+- Added `title`, alone and combined with `color`.
+
 ## r2.4.2 — 2026-12-20
 
 - Added how to turn off tab progress and why `color` may not change the tab.

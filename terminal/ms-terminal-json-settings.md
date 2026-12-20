@@ -644,20 +644,27 @@ than restoring an earlier one, so the tab then shows the profile's fixed
 - The marking lasts for that tab only. Settings and profiles don't change, and
   a new tab or a reopened one starts with its profile's normal look.
 
-#### Change the colors from PowerShell
+#### Change the colors and title from PowerShell
 
 This repository's [PowerShell profile](../powershell/powershell-profile-guide.md#notes-on-the-new-commands)
-adds a `color` command for the current tab. It needs no `settings.json` entry:
+adds `color` and `title` commands for the current tab. They need no
+`settings.json` entry:
 
 ```powershell
 color blue      # tab color only
 color quake     # tab and pane colors; also matrix, amber and c64
 color reset     # back to the Terminal profile's colors
+
+title web01 patching        # name the tab
+title web01; color red      # name and color it together
+title reset; color reset    # undo both
 ```
 
-It lasts for the session. `color` sets the same color as a profile's `tabColor`,
+Both last for the session. `color` sets the same color as a profile's `tabColor`,
 so a color from the tab's right-click menu or the `setTabColor` action, such as
-**Mark tab as PROD**, stays on top of it.
+**Mark tab as PROD**, stays on top of it. In the same way, a name typed in the tab
+renamer stays on top of `title`, and a profile with `suppressApplicationTitle`
+ignores `title`.
 
 ### Themes (window and tab chrome)
 

@@ -11,7 +11,7 @@ in [References](#references).
 
 ## Unreleased
 
-- Tabs: added the PowerShell profile's `color` command.
+- Tabs: added the PowerShell profile's `color` and `title` commands.
 - Copy and paste: right-click now pastes directly and uses the paste warnings.
 
 ## r1.0.1 — 2026-11-22
