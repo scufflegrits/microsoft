@@ -1,7 +1,7 @@
 ---
 Title: PowerShell Profile Guide — .bashrc and .profile for Windows
-Version: r2.3.1
-Updated: 2026-12-18
+Version: r2.4.0
+Updated: 2026-12-19
 Scope: Windows 11, PowerShell 7.6 or later
 Reference build: PowerShell 7.7.1 (Microsoft Store), PSReadLine 2.4.5, Windows 11 24H2
 Companion: powershell-profile-cheat-sheet, Powershell-Script-Guide, starship-powershell-guide, ms-terminal-json-settings
@@ -274,7 +274,7 @@ It reports one line per step:
 Item              Action                        Path
 ----              ------                        ----
 completion script installed                     C:\Users\you\Documents\PowerShell\profile-completion.ps1
-profile           installed r2.3.1              C:\Users\you\Documents\PowerShell\profile.ps1
+profile           installed r2.4.0              C:\Users\you\Documents\PowerShell\profile.ps1
 profile.d example copied                        C:\Users\you\Documents\PowerShell\profile.d\90-local.ps1.example
 completion cache  cached: gh, starship, uv
 ```
@@ -783,9 +783,10 @@ folders, and changes to it. A new folder is empty, so it lists nothing.
   comment). `color quake` also gives the current pane a Quake console look:
   brown background, gold text and a matching palette. Other colors change only
   the tab, so a later `color blue` keeps that look. `color reset` restores the
-  Terminal profile's tab and pane colors, and `color` lists the names. It lasts for the session and doesn't edit `settings.json`. A
-  color picked from the tab's right-click menu or set with `wt --tabColor` takes
-  precedence. In a split tab, the active pane's color shows.
+  Terminal profile's tab and pane colors, and `color` lists the names. Colors
+  last for the session and don't change `settings.json`. A tab color picked from
+  the right-click menu or set with `wt --tabColor` takes precedence. In a split
+  tab, the active pane's color shows.
 - **`admin`** opens an elevated Windows Terminal in the current folder
   (through UAC). It's separate from `sudo`, which runs one command elevated
   if Sudo for Windows is enabled in Settings.

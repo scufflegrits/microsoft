@@ -1,6 +1,6 @@
 ---
 Title: Changelog — PowerShell Profile Guide
-Updated: 2026-12-18
+Updated: 2026-12-19
 Companion: powershell-profile-guide
 ---
 
@@ -11,7 +11,7 @@ Changes to `powershell-profile-guide.md`, `profile.ps1`, `Install-Profile.ps1`,
 Each entry says what changed, the evidence, and what was not verified. Sources
 are collected in [References](#references).
 
-## Unreleased
+## r2.4.0 — 2026-12-19
 
 - Added `color`, which colors the current Windows Terminal tab for the session.
   It takes a name, a hex color or `reset`, and Tab completes the names.
