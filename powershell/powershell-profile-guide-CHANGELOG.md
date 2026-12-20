@@ -11,7 +11,7 @@ Changes to `powershell-profile-guide.md`, `profile.ps1`, `Install-Profile.ps1`,
 Each entry says what changed, the evidence, and what was not verified. Sources
 are collected in [References](#references).
 
-## Unreleased
+## r2.4.2 — 2026-12-20
 
 - Help lists every color name and full look. Try `h color`.
 - Added `color` and tab progress to the setup checks (§17), and `color` to
