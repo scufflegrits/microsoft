@@ -463,6 +463,38 @@ function admin {                                       # elevated Windows Termin
         Start-Process -FilePath (Get-Process -Id $PID).Path -Verb RunAs
     }
 }
+function color {                                       # color [NAME|RRGGBB|reset]  (this tab, this session)
+    param([ArgumentCompletions('red', 'orange', 'green', 'blue', 'purple', 'teal', 'gray', 'quake', 'reset')][string]$Name)
+    $colors = [ordered]@{
+        red = 'B00020'; orange = 'B26A00'; green = '2E7D32'; blue = '1565C0'
+        purple = '6A1B9A'; teal = '00796B'; gray = '5A5D63'; quake = '6B4423'
+    }
+    $choices = "$($colors.Keys -join ', '), reset, or a hex color such as 1565C0 or '#1565C0'"
+    if (-not $Name) { "Tab colors: $choices. quake also recolors this pane."; return }
+    $hex = if ($colors.Contains($Name)) { $colors[$Name] } else { $Name -replace '^#' }
+    if ($Name -ne 'reset' -and $hex -notmatch '\A[0-9a-f]{6}\z') { throw "Unknown color '$Name'. Use $choices." }
+    if (-not $env:WT_SESSION) { throw 'color works only in Windows Terminal.' }
+    # 264 is Windows Terminal's own color table entry for the tab. OSC 4 sets an
+    # entry, and OSC 104 restores the value from the Terminal profile.
+    # Entries 0-15 are the text palette. OSC 10, 11, 12 and 17 set the foreground,
+    # background, cursor and selection; 110, 111, 112 and 117 restore them.
+    $codes = if ($Name -eq 'reset') { "104;264;$(0..15 -join ';')", '110', '111', '112', '117' }
+    else {
+        "4;264;$hex"
+        if ($Name -eq 'quake') {
+            $palette = -split @'
+120D0A 9E2A2B 5C7A47 C88A36 4A6B82 7A4968 567D7E C2A887
+59483B D64045 8AB060 F2C14E 739EB8 A86B90 7FB3B5 F0DEC4
+'@
+            '4;' + ((0..15 | ForEach-Object { "$_;$($palette[$_])" }) -join ';')
+            '10;D4B483', '11;18120E', '12;F2C14E', '17;4A321F'
+        }
+    }
+    $text = foreach ($code in $codes) {
+        "$([char]27)]$($code -replace '\b([0-9a-f]{2})([0-9a-f]{2})([0-9a-f]{2})\b', 'rgb:$1/$2/$3')$([char]27)\"
+    }
+    Write-Host (-join $text) -NoNewline
+}
 function psdefault {                                   # psdefault [5|7]  (what "powershell" starts)
     param([ValidateSet('5', '7')][string]$Version)
     $ErrorActionPreference = 'Stop'                    # save the choice before applying it
@@ -802,6 +834,7 @@ sys|System|Command|df|df|Show free and used space on volumes
 sys|System|Command|uptime|uptime|Show boot time and time since boot
 sys|System|Command|admin|admin|Request an elevated terminal here
 sys|System|Command|psdefault|"psdefault [5|7]"|Show or choose which version powershell starts
+sys|System|Command|color|"color [NAME|reset]"|Color this Windows Terminal tab, or list colors
 sys|Processes|Command|pgrep|pgrep NAME|List processes by part of a name
 sys|Processes|Command|pkill|pkill NAME|Stop by name or wildcard, asking each time
 sys|Environment|Command|env|env|List environment variables by name

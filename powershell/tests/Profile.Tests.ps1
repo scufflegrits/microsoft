@@ -11,7 +11,7 @@ BeforeDiscovery {
     $script:FunctionNames = @(
         'Show-ProfileHelp', 'll', '..', '...', 'mkcd', 'touch', 'Edit-Profile',
         'grep', 'ff', 'lt', 'head', 'tail', 'wc', 'du', 'open',
-        'df', 'uptime', 'pgrep', 'pkill', 'env', 'path', 'export', 'admin', 'psdefault', 'installdeps', 'Enable-ProfilePredictor',
+        'df', 'uptime', 'pgrep', 'pkill', 'env', 'path', 'export', 'admin', 'color', 'psdefault', 'installdeps', 'Enable-ProfilePredictor',
         'Test-ProfileModule', 'Enable-ProfileCommandNotFound', 'Install-ProfileCommandNotFound',
         'ports', 'ipa', 'tn', 'flushdns', 'hist',
         'gs', 'ga', 'gd', 'gb', 'gsw', 'glog', 'gpl', 'gpu',
@@ -1090,6 +1090,58 @@ if (`$ProfileCommandNotFound) { `$null = `$ProfileCommandNotFound.Shell.EndInvok
 'loads={0} here={1} module={2}' -f [regex]::Matches(`$loads, '\[').Count, `$loads.Contains("[`$([runspace]::DefaultRunspace.Id)]"), [bool](Get-Module $Module)
 "@
             "$out" | Should -Match "loads=$([int]($Present -and -not $InProfile)) here=False module=False"
+        }
+    }
+    Context 'color' {
+        BeforeEach {
+            $savedSession = $env:WT_SESSION
+            $env:WT_SESSION = 'test'
+            $esc = [char]27
+        }
+        AfterEach { $env:WT_SESSION = $savedSession }
+        It 'sends <Code> for <Name>' -ForEach @(
+            @{ Name = 'blue'; Code = '4;264;rgb:15/65/C0' }
+            @{ Name = 'RED'; Code = '4;264;rgb:B0/00/20' }
+            @{ Name = '#1565c0'; Code = '4;264;rgb:15/65/c0' }
+            @{ Name = '001122'; Code = '4;264;rgb:00/11/22' }
+        ) {
+            color $Name 6>&1 | Should -BeExactly "$esc]$Code$esc\"
+            color $Name 6>$null | Should -BeNullOrEmpty
+        }
+        It 'recolors the pane for quake, and reset restores every color it set' {
+            $sent = "$(color quake 6>&1)" -split [regex]::Escape("$esc\")
+            $sent | Should -BeExactly @(
+                "$esc]4;264;rgb:6B/44/23"
+                "$esc]4;0;rgb:12/0D/0A;1;rgb:9E/2A/2B;2;rgb:5C/7A/47;3;rgb:C8/8A/36;4;rgb:4A/6B/82;5;rgb:7A/49/68;6;rgb:56/7D/7E;7;rgb:C2/A8/87;" +
+                '8;rgb:59/48/3B;9;rgb:D6/40/45;10;rgb:8A/B0/60;11;rgb:F2/C1/4E;12;rgb:73/9E/B8;13;rgb:A8/6B/90;14;rgb:7F/B3/B5;15;rgb:F0/DE/C4'
+                "$esc]10;rgb:D4/B4/83"
+                "$esc]11;rgb:18/12/0E"
+                "$esc]12;rgb:F2/C1/4E"
+                "$esc]17;rgb:4A/32/1F"
+                '')
+            "$(color reset 6>&1)" -split [regex]::Escape("$esc\") | Should -BeExactly @(
+                "$esc]104;264;0;1;2;3;4;5;6;7;8;9;10;11;12;13;14;15"
+                "$esc]110", "$esc]111", "$esc]112", "$esc]117", '')
+        }
+        It 'keeps the zeros of an unquoted hex color' {
+            color 001122 6>&1 | Should -BeExactly "$esc]4;264;rgb:00/11/22$esc\"
+        }
+        It 'rejects <_> without sending anything' -ForEach 'mauve', '#12345', '1234567', '#', "1565C0`n" {
+            Mock Write-Host { }
+            { color $_ } | Should -Throw 'Unknown color*red, orange*'
+            Should -Invoke Write-Host -Times 0 -Exactly
+        }
+        It 'lists colors anywhere but sets them only in Windows Terminal' {
+            $env:WT_SESSION = $null
+            color | Should -Match '^Tab colors: red, orange, .*reset'
+            { color blue } | Should -Throw 'color works only in Windows Terminal.'
+            { color reset } | Should -Throw 'color works only in Windows Terminal.'
+        }
+        It 'completes color names, and each one works' {
+            $names = Get-Completion 'color '
+            $names | Should -Be @('red', 'orange', 'green', 'blue', 'purple', 'teal', 'gray', 'quake', 'reset')
+            foreach ($name in $names) { color $name 6>&1 | Should -Match '264' }
+            Get-Completion 'color bl' | Should -Be 'blue'
         }
     }
     Context 'psdefault' {

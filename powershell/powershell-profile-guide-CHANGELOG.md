@@ -11,6 +11,20 @@ Changes to `powershell-profile-guide.md`, `profile.ps1`, `Install-Profile.ps1`,
 Each entry says what changed, the evidence, and what was not verified. Sources
 are collected in [References](#references).
 
+## Unreleased
+
+- Added `color`, which colors the current Windows Terminal tab for the session.
+  It takes a name, a hex color or `reset`, and Tab completes the names.
+  `color quake` also changes the pane's text, background, cursor and selection
+  colors. `color reset` restores them.
+- The Windows lab host on PowerShell 7.7.1 passed all 373 tests with no skips or
+  analyzer findings. In a live Windows Terminal 1.25 window there, `color blue`,
+  `color quake`, a hex color and `color reset` changed the tab as expected, and a
+  color set with `wt --tabColor` took precedence. Terminal reported every
+  `color quake` color as set, and the original colors after `color reset`.
+  Terminal 1.24, split tabs and colors picked from the right-click menu were
+  checked only in Terminal's source code.
+
 ## r2.3.1 — 2026-12-18
 
 - `rm a b` deletes both. It used to fail unless the names were separated by

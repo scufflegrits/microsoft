@@ -631,7 +631,7 @@ Set-Alias -Name mcd -Value mkcd
 | -- | -- |
 | Basics (2.3, 2.4) | `which`, `np`, `ll`, `..`, `...`, `mkcd` (and `mcd`), `cd` (`..`, `...`, and `cd` list the folder), `touch`, `rm` (takes `-rf`), `Edit-Profile` |
 | Files and search (2.5) | `grep`, `ff`, `lt`, `head`, `tail`, `wc`, `du`, `open` |
-| System (2.6) | `df`, `uptime`, `pgrep`, `pkill`, `env`, `path`, `export`, `admin`, `psdefault`, `installdeps` |
+| System (2.6) | `df`, `uptime`, `pgrep`, `pkill`, `env`, `path`, `export`, `admin`, `color`, `psdefault`, `installdeps` |
 | Network and history (2.7) | `ports`, `ipa`, `tn`, `flushdns`, `hist` |
 | Git (2.8) | `gs`, `ga`, `gd`, `gb`, `gsw`, `glog`, `gpl`, `gpu` |
 
@@ -778,6 +778,14 @@ folders, and changes to it. A new folder is empty, so it lists nothing.
   PowerShell 7 prompt. `psdefault 7` makes it start `pwsh`, and `psdefault 5`
   changes it back. The choice applies at once and in new sessions, on this
   machine only (§6).
+- **`color`** colors the current Windows Terminal tab: `color blue`,
+  `color 1565C0` or `color '#1565C0'` (quote the `#`, which otherwise starts a
+  comment). `color quake` also gives the current pane a Quake console look:
+  brown background, gold text and a matching palette. Other colors change only
+  the tab, so a later `color blue` keeps that look. `color reset` restores the
+  Terminal profile's tab and pane colors, and `color` lists the names. It lasts for the session and doesn't edit `settings.json`. A
+  color picked from the tab's right-click menu or set with `wt --tabColor` takes
+  precedence. In a split tab, the active pane's color shows.
 - **`admin`** opens an elevated Windows Terminal in the current folder
   (through UAC). It's separate from `sudo`, which runs one command elevated
   if Sudo for Windows is enabled in Settings.
