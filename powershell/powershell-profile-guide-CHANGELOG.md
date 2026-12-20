@@ -11,6 +11,14 @@ Changes to `powershell-profile-guide.md`, `profile.ps1`, `Install-Profile.ps1`,
 Each entry says what changed, the evidence, and what was not verified. Sources
 are collected in [References](#references).
 
+## Unreleased
+
+- Help lists every color name and full look. Try `h color`.
+- Added `color` and tab progress to the setup checks (§17), and `color` to
+  troubleshooting (§18).
+- The Windows lab host on PowerShell 7.7.1 passed all 380 tests with no skips or
+  analyzer findings.
+
 ## r2.4.1 — 2026-12-20
 
 - Added the full looks `color matrix`, `color amber` and `color c64`.

@@ -784,9 +784,10 @@ folders, and changes to it. A new folder is empty, so it lists nothing.
   the current pane's background, text, cursor, selection and 16-color palette.
   Other colors change only the tab, so a later `color blue` keeps the look.
   `color reset` restores the Terminal profile's tab and pane colors, and `color`
-  lists the names. Colors last for the session and don't change `settings.json`.
-  A tab color picked from the right-click menu or set with `wt --tabColor` takes
-  precedence. In a split tab, the active pane's color shows.
+  lists the names (`h color` describes them). Colors last for the session and
+  don't change `settings.json`. A tab color picked from the right-click menu or
+  set with `wt --tabColor` takes precedence. In a split tab, the active pane's
+  color shows.
 - **`Write-Progress`** bars also show on the tab and the taskbar button in
   Windows Terminal, until the prompt returns. The profile turns on PowerShell's
   own option for this. To turn it off, put
@@ -1560,6 +1561,9 @@ Check the following in a new PowerShell 7 tab.
   nothing: Part 2 is skipped for non-interactive sessions.
 - [ ] `pwsh -Command '$env:EDITOR'` prints the editor: Part 1 still runs.
 - [ ] `$ProfileVersion` matches the `Version` at the top of this guide.
+- [ ] In Windows Terminal, `color blue` colors the tab, `color quake` also
+  recolors the pane, and `color reset` restores both.
+- [ ] In Windows Terminal, `$PSStyle.Progress.UseOSCIndicator` is `True`.
 - [ ] `git switch <Tab>` offers your branches, and `ssh <Tab>` your
   `~/.ssh/config` hosts.
 - [ ] `Update-ProfileCompletion` lists each tool as `cached` or
@@ -1586,6 +1590,8 @@ ______________________________________________________________________
 | `ll -Recurse` errors with "not recognized" | `ll` was defined with `Set-Alias` and arguments | Make it a function with `@args` (§9). |
 | Prompt isn't `user@HOST ~\path >` | A prompt engine (Starship, Oh My Posh) set up in `Microsoft.PowerShell_profile.ps1`, which loads last | Remove its line from that file and open a new tab (§12). |
 | `$env:` change not seen by another program | `$env:` is process-only | Use `[Environment]::SetEnvironmentVariable(..., 'User')` and open a new window (§7). |
+| `color blue` doesn't change the tab | A color from the tab's right-click menu, the `setTabColor` action or `wt --tabColor` takes precedence | Reset the color in the tab's right-click menu. For `wt --tabColor`, open the tab without it (§9). |
+| `color reset` doesn't clear the tab color | It restores the Terminal profile's own `tabColor` | Expected. Change `tabColor` in Terminal's `settings.json` (§9). |
 | New tabs open slowly | Something heavy in the profile | Compare `$ProfileLoadMs` and the §14 timings; remove imports and external calls. |
 | Removed something from the profile but it's still there | It's still defined in the open session | Open a new tab. Reloading doesn't remove definitions (§9). |
 | `Install-Profile.ps1 cannot be loaded ... not digitally signed` | The folder came from a ZIP download (Mark of the Web) | Read the scripts, then `Get-ChildItem -Recurse \| Unblock-File` in the folder (§5). |

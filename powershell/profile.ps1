@@ -798,7 +798,7 @@ function Show-ProfileHelp {
     $helpData = @'
 Topic|Section|Kind|Names|Usage|Description
 menu|Topics|Link|file|filehelp|Files and search: ll, mkcd, grep, ff, du
-menu|Topics|Link|sys|syshelp|System: df, uptime, pgrep, export, admin
+menu|Topics|Link|sys|syshelp|System: df, uptime, pgrep, admin, color
 menu|Topics|Link|net|nethelp|Network and history: ports, ipa, tn, hist
 menu|Topics|Link|git|githelp|Git shortcuts: gs, ga, gd, gsw, glog
 menu|Topics|Link|term|termhelp|Keys, Tab completion, and the prompt
@@ -848,12 +848,18 @@ sys|System|Command|df|df|Show free and used space on volumes
 sys|System|Command|uptime|uptime|Show boot time and time since boot
 sys|System|Command|admin|admin|Request an elevated terminal here
 sys|System|Command|psdefault|"psdefault [5|7]"|Show or choose which version powershell starts
-sys|System|Command|color|"color [NAME|reset]"|Color this tab or pane, or list the choices
 sys|Processes|Command|pgrep|pgrep NAME|List processes by part of a name
 sys|Processes|Command|pkill|pkill NAME|Stop by name or wildcard, asking each time
 sys|Environment|Command|env|env|List environment variables by name
 sys|Environment|Command|path|path|Print PATH entries on separate lines
 sys|Environment|Command|export|export NAME=value|Set a variable in this process environment
+sys|Windows Terminal tab|Command|color|"color [NAME|reset]"|Color this tab or pane, or list the choices
+sys|Windows Terminal tab|Note||red, orange, green, blue|Color only the tab
+sys|Windows Terminal tab|Note||purple, teal, gray|Color only the tab
+sys|Windows Terminal tab|Note||quake, matrix, amber, c64|Color the tab and the whole pane
+sys|Windows Terminal tab|Note||color 1565C0|Use an exact hex color for the tab
+sys|Windows Terminal tab|Note||color reset|Restore the Terminal profile's colors
+sys|Windows Terminal tab|Note||Write-Progress|Progress bars also show on the tab and taskbar
 net|Network|Command|ports|ports|List listening TCP ports and owning processes
 net|Network|Command|ipa|ipa|List preferred IP addresses and prefixes
 net|Network|Command|tn|tn HOST [PORT]|Test TCP using SSH config or default port 22

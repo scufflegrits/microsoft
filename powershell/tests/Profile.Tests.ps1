@@ -2075,6 +2075,12 @@ Get-Variable ProfileHelpWidth -ErrorAction SilentlyContinue
             ($screen -join ' ') | Should -Match ('Tab completion.*?\b' + $q + '\b')
         }
     }
+    It 'shows every color name for h color, and finds each look' {
+        Test-HelpReady
+        $screen = (h color -Plain) -join ' '
+        foreach ($name in Get-Completion 'color ') { $screen | Should -Match "\b$name\b" }
+        foreach ($look in 'quake', 'matrix', 'amber', 'c64') { (h $look -Plain) -join ' ' | Should -Match "\b$look\b.*whole pane" }
+    }
     It 'describes the branches that git switch completes' {
         Test-HelpReady
         ((termhelp -Plain) -join ' ') | Should -Match 'git switch, gsw\s+Local and remote branches, no remote prefix'

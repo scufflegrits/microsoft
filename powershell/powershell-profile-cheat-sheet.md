@@ -121,7 +121,7 @@ ______________________________________________________________________
 | `path` | `echo $PATH \| tr : '\n'` | One entry per line; `Exists` is `False` for folders that don't exist |
 | `export NAME=value ...` | `export` | `export HTTPS_PROXY=http://proxy:8080 NO_PROXY=localhost`. This session only |
 | `admin` | n/a | New elevated Windows Terminal in the current folder (UAC prompt) |
-| `color [NAME\|reset]` | n/a | Color this Windows Terminal tab for the session: `color blue`, `color 1565C0`. `quake`, `matrix`, `amber` and `c64` also recolor the pane. `color reset` undoes it all, and `color` lists the names |
+| `color [NAME\|reset]` | n/a | Color this Windows Terminal tab for the session: `color blue`, `color 1565C0`. `quake`, `matrix`, `amber` and `c64` also recolor the pane. `color reset` undoes it all, and `color` lists the names. Help: `h color` |
 | `psdefault [5\|7]` | `update-alternatives` | Show or choose what `powershell` starts at a PowerShell 7 prompt. `powershell.exe` is always 5.1 ([guide §6](powershell-profile-guide.md#6-windows-powershell-51)) |
 | `sudo <command>` | `sudo` | Windows' own `sudo.exe` (Settings → System → For developers), not part of the profile |
 
@@ -279,6 +279,7 @@ ______________________________________________________________________
 | Suggest a winget package for missing commands | `installdeps CommandNotFound` ([guide §8](powershell-profile-guide.md#8-psreadline-the-inputrc-of-powershell)) |
 | Disable automatic listings | `$ProfileCdList = $false` |
 | Shorten the prompt path | `$ProfilePromptPathDepth = 3` (0 shows the whole path) |
+| Keep progress bars off the tab and taskbar | `$PSStyle.Progress.UseOSCIndicator = $false` |
 | Set help width | `$ProfileHelpWidth = 60` (0 detects the window) |
 | Reload after editing | `. $PROFILE.CurrentUserAllHosts` (a new tab is cleaner) |
 | See which file loaded | `$ProfileSource` |
@@ -304,6 +305,7 @@ ______________________________________________________________________
 | `gl` lists the current folder | It's the built-in `Get-Location`. Use `glog` |
 | Prompt isn't `user@HOST ~\path >` | A prompt tool set up in `Microsoft.PowerShell_profile.ps1` replaced the profile's; remove its line and open a new tab |
 | Duplicate tab opens in the home folder | The tab runs an older profile or another prompt; check `$ProfileVersion`, then open a new tab |
+| `color blue` doesn't change the tab | A color picked from the tab's right-click menu takes precedence; reset it there |
 | `ssh <Tab>` or `gh <Tab>` offers files | Check `Get-SshConfigHost` for SSH. For cached tools, run `Update-ProfileCompletion -Verbose`, then open a new tab. `AllSigned` refuses unsigned scripts |
 | `Install-Profile.ps1 ... is not digitally signed` | The folder came from a ZIP: `Get-ChildItem -Recurse \| Unblock-File` |
 | Installer lists a tool as `failed` | Its previous cache is preserved. Retry with `Update-ProfileCompletion`, then open a new tab. |
