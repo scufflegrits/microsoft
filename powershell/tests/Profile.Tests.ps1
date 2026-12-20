@@ -161,6 +161,20 @@ prompt
     }
 }
 
+Describe 'Progress on the tab' {
+    It 'is <On> when WT_SESSION is "<Session>"' -ForEach @(
+        @{ Session = 'test'; On = 'True' }
+        @{ Session = ''; On = 'False' }
+    ) {
+        Invoke-Child @"
+`$env:WT_SESSION = '$Session'
+Import-Module PSReadLine
+. '$ProfilePath'
+`$PSStyle.Progress.UseOSCIndicator
+"@ | Should -Be $On
+    }
+}
+
 Describe 'Private profile snippets' {
     It 'rethrows the first snippet error without warning or continuing when ProfileFailFast is set' {
         $dir = Join-Path $TestDrive 'fail-fast'
@@ -1123,6 +1137,14 @@ if (`$ProfileCommandNotFound) { `$null = `$ProfileCommandNotFound.Shell.EndInvok
                 "$esc]104;264;0;1;2;3;4;5;6;7;8;9;10;11;12;13;14;15"
                 "$esc]110", "$esc]111", "$esc]112", "$esc]117", '')
         }
+        It 'sets the tab and all 20 pane colors for <_>' -ForEach 'quake', 'matrix', 'amber', 'c64' {
+            $sent = "$(color $_ 6>&1)"
+            $rgb = 'rgb:[0-9A-F]{2}/[0-9A-F]{2}/[0-9A-F]{2}'
+            $end = "$esc\\"
+            $palette = (0..15 | ForEach-Object { "$_;$rgb" }) -join ';'
+            $sent | Should -MatchExactly "^$esc\]4;264;$rgb$end$esc\]4;$palette$end$esc\]10;$rgb$end$esc\]11;$rgb$end$esc\]12;$rgb$end$esc\]17;$rgb$end$"
+            color | Should -Match "recolor this pane: .*\b$_\b"
+        }
         It 'keeps the zeros of an unquoted hex color' {
             color 001122 6>&1 | Should -BeExactly "$esc]4;264;rgb:00/11/22$esc\"
         }
@@ -1139,7 +1161,7 @@ if (`$ProfileCommandNotFound) { `$null = `$ProfileCommandNotFound.Shell.EndInvok
         }
         It 'completes color names, and each one works' {
             $names = Get-Completion 'color '
-            $names | Should -Be @('red', 'orange', 'green', 'blue', 'purple', 'teal', 'gray', 'quake', 'reset')
+            $names | Should -Be @('red', 'orange', 'green', 'blue', 'purple', 'teal', 'gray', 'quake', 'matrix', 'amber', 'c64', 'reset')
             foreach ($name in $names) { color $name 6>&1 | Should -Match '264' }
             Get-Completion 'color bl' | Should -Be 'blue'
         }

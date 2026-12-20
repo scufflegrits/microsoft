@@ -11,6 +11,17 @@ Changes to `powershell-profile-guide.md`, `profile.ps1`, `Install-Profile.ps1`,
 Each entry says what changed, the evidence, and what was not verified. Sources
 are collected in [References](#references).
 
+## Unreleased
+
+- Added the full looks `color matrix`, `color amber` and `color c64`.
+- `Write-Progress` bars also show on the Windows Terminal tab and taskbar button.
+- The Windows lab host on PowerShell 7.7.1 passed all 379 tests with no skips or
+  analyzer findings. In a live Windows Terminal 1.25 window there, Terminal
+  reported every color of each look as set, and the original colors after
+  `color reset`. The tab's progress ring appeared, and cleared at the next prompt
+  after a command that finished and one that failed. The taskbar button and
+  Ctrl+C were not checked.
+
 ## r2.4.0 — 2026-12-19
 
 - Added `color`, which colors the current Windows Terminal tab for the session.

@@ -121,7 +121,7 @@ ______________________________________________________________________
 | `path` | `echo $PATH \| tr : '\n'` | One entry per line; `Exists` is `False` for folders that don't exist |
 | `export NAME=value ...` | `export` | `export HTTPS_PROXY=http://proxy:8080 NO_PROXY=localhost`. This session only |
 | `admin` | n/a | New elevated Windows Terminal in the current folder (UAC prompt) |
-| `color [NAME\|reset]` | n/a | Color this Windows Terminal tab for the session: `color blue`, `color 1565C0`. `color quake` also recolors the pane. `color reset` undoes it all, and `color` lists the names |
+| `color [NAME\|reset]` | n/a | Color this Windows Terminal tab for the session: `color blue`, `color 1565C0`. `quake`, `matrix`, `amber` and `c64` also recolor the pane. `color reset` undoes it all, and `color` lists the names |
 | `psdefault [5\|7]` | `update-alternatives` | Show or choose what `powershell` starts at a PowerShell 7 prompt. `powershell.exe` is always 5.1 ([guide §6](powershell-profile-guide.md#6-windows-powershell-51)) |
 | `sudo <command>` | `sudo` | Windows' own `sudo.exe` (Settings → System → For developers), not part of the profile |
 

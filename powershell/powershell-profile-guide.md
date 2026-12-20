@@ -780,13 +780,19 @@ folders, and changes to it. A new folder is empty, so it lists nothing.
   machine only (§6).
 - **`color`** colors the current Windows Terminal tab: `color blue`,
   `color 1565C0` or `color '#1565C0'` (quote the `#`, which otherwise starts a
-  comment). `color quake` also gives the current pane a Quake console look:
-  brown background, gold text and a matching palette. Other colors change only
-  the tab, so a later `color blue` keeps that look. `color reset` restores the
-  Terminal profile's tab and pane colors, and `color` lists the names. Colors
-  last for the session and don't change `settings.json`. A tab color picked from
-  the right-click menu or set with `wt --tabColor` takes precedence. In a split
-  tab, the active pane's color shows.
+  comment). `quake`, `matrix`, `amber` and `c64` are full looks: they also change
+  the current pane's background, text, cursor, selection and 16-color palette.
+  Other colors change only the tab, so a later `color blue` keeps the look.
+  `color reset` restores the Terminal profile's tab and pane colors, and `color`
+  lists the names. Colors last for the session and don't change `settings.json`.
+  A tab color picked from the right-click menu or set with `wt --tabColor` takes
+  precedence. In a split tab, the active pane's color shows.
+- **`Write-Progress`** bars also show on the tab and the taskbar button in
+  Windows Terminal, until the prompt returns. The profile turns on PowerShell's
+  own option for this. To turn it off, put
+  `$PSStyle.Progress.UseOSCIndicator = $false` in a
+  [snippet](#13-profiled-snippets). Programs that draw their own progress
+  aren't affected.
 - **`admin`** opens an elevated Windows Terminal in the current folder
   (through UAC). It's separate from `sudo`, which runs one command elevated
   if Sudo for Windows is enabled in Settings.

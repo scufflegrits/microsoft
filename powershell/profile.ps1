@@ -106,6 +106,10 @@ Set-PSReadLineOption @__profilePsrlOptions
 # Engine history is separate from PSReadLine's saved command history.
 $MaximumHistoryCount = 10000
 
+# Windows Terminal: show Write-Progress on the tab and taskbar too (OSC 9;4).
+# Other terminals can give that sequence another meaning, so leave them alone.
+if ($env:WT_SESSION) { $PSStyle.Progress.UseOSCIndicator = $true }
+
 # History prediction needs PSReadLine 2.1+; list view keeps suggestions
 # distinct from filename completion. Prediction can also throw when the
 # console has no virtual terminal support, so failure is ignored.
@@ -464,13 +468,26 @@ function admin {                                       # elevated Windows Termin
     }
 }
 function color {                                       # color [NAME|RRGGBB|reset]  (this tab, this session)
-    param([ArgumentCompletions('red', 'orange', 'green', 'blue', 'purple', 'teal', 'gray', 'quake', 'reset')][string]$Name)
+    param([ArgumentCompletions('red', 'orange', 'green', 'blue', 'purple', 'teal', 'gray', 'quake', 'matrix', 'amber', 'c64', 'reset')][string]$Name)
     $colors = [ordered]@{
         red = 'B00020'; orange = 'B26A00'; green = '2E7D32'; blue = '1565C0'
-        purple = '6A1B9A'; teal = '00796B'; gray = '5A5D63'; quake = '6B4423'
+        purple = '6A1B9A'; teal = '00796B'; gray = '5A5D63'
+        quake = '6B4423'; matrix = '0F5C2E'; amber = '8A5A00'; c64 = '6C5EB5'
+    }
+    # Full looks: foreground, background, cursor, selection, then the 16 text
+    # colors in ANSI order (black, red, green, yellow, blue, purple, cyan, white).
+    $looks = [ordered]@{
+        quake  = 'D4B483 18120E F2C14E 4A321F 120D0A 9E2A2B 5C7A47 C88A36 4A6B82 7A4968 567D7E C2A887 ' +
+            '59483B D64045 8AB060 F2C14E 739EB8 A86B90 7FB3B5 F0DEC4'
+        matrix = '4AF07A 050F08 7CFFA0 14532D 07140B E0524A 2FBF5B C9D24A 2E9E8F 7FB069 3FD0A0 A8E6B8 ' +
+            '4F8560 FF6B61 5CFF8F E8F06A 4FC7B5 A6D98A 6FF0C4 D8FFE2'
+        amber  = 'FFB000 1A0F00 FFD060 5A3A00 140B00 E5533D A3A83A E69A00 B98A4A D07A4A C9A45C E8C27A ' +
+            '8F6A34 FF7259 C9CF55 FFC83D DDB070 F09A68 EBCB86 FFE9BF'
+        c64    = 'A79BEB 352879 B5ABF5 1E1650 1E1650 F09484 94E089 CBD67C A299F0 D49ADF 7FD3DB D0D0D0 ' +
+            '8F88C4 F8B0A2 B8F5AC E8F28A B5ABF5 DDA8E6 9AE6EC FFFFFF'
     }
     $choices = "$($colors.Keys -join ', '), reset, or a hex color such as 1565C0 or '#1565C0'"
-    if (-not $Name) { "Tab colors: $choices. quake also recolors this pane."; return }
+    if (-not $Name) { "Tab colors: $choices. These also recolor this pane: $($looks.Keys -join ', ')."; return }
     $hex = if ($colors.Contains($Name)) { $colors[$Name] } else { $Name -replace '^#' }
     if ($Name -ne 'reset' -and $hex -notmatch '\A[0-9a-f]{6}\z') { throw "Unknown color '$Name'. Use $choices." }
     if (-not $env:WT_SESSION) { throw 'color works only in Windows Terminal.' }
@@ -481,13 +498,10 @@ function color {                                       # color [NAME|RRGGBB|rese
     $codes = if ($Name -eq 'reset') { "104;264;$(0..15 -join ';')", '110', '111', '112', '117' }
     else {
         "4;264;$hex"
-        if ($Name -eq 'quake') {
-            $palette = -split @'
-120D0A 9E2A2B 5C7A47 C88A36 4A6B82 7A4968 567D7E C2A887
-59483B D64045 8AB060 F2C14E 739EB8 A86B90 7FB3B5 F0DEC4
-'@
+        if ($looks.Contains($Name)) {
+            $foreground, $background, $cursor, $selection, $palette = -split $looks[$Name]
             '4;' + ((0..15 | ForEach-Object { "$_;$($palette[$_])" }) -join ';')
-            '10;D4B483', '11;18120E', '12;F2C14E', '17;4A321F'
+            "10;$foreground", "11;$background", "12;$cursor", "17;$selection"
         }
     }
     $text = foreach ($code in $codes) {
@@ -834,7 +848,7 @@ sys|System|Command|df|df|Show free and used space on volumes
 sys|System|Command|uptime|uptime|Show boot time and time since boot
 sys|System|Command|admin|admin|Request an elevated terminal here
 sys|System|Command|psdefault|"psdefault [5|7]"|Show or choose which version powershell starts
-sys|System|Command|color|"color [NAME|reset]"|Color this Windows Terminal tab, or list colors
+sys|System|Command|color|"color [NAME|reset]"|Color this tab or pane, or list the choices
 sys|Processes|Command|pgrep|pgrep NAME|List processes by part of a name
 sys|Processes|Command|pkill|pkill NAME|Stop by name or wildcard, asking each time
 sys|Environment|Command|env|env|List environment variables by name

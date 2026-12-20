@@ -9,6 +9,10 @@ Companion: powershell-profile-cheat-sheet
 Changes to `powershell-profile-cheat-sheet.md`, newest first. Sources are
 collected in [References](#references).
 
+## Unreleased
+
+- Added the `matrix`, `amber` and `c64` looks to `color`.
+
 ## r2.4.0 — 2026-12-19
 
 - Added `color`.
