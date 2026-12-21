@@ -1168,19 +1168,51 @@ if (`$ProfileCommandNotFound) { `$null = `$ProfileCommandNotFound.Shell.EndInvok
     }
     Context 'title' {
         # A hidden console of its own, so the test never renames the caller's window.
+        # Read-Host is replaced by a function that prints each question and answers
+        # from -Answers in order ('^C' stops like Ctrl+C); with none left it fails.
         BeforeAll {
-            function Invoke-Title([string]$Body) {
-                $out = Join-Path $TestDrive "$([guid]::NewGuid().ToString('n')).txt"
-                $script = Join-Path $TestDrive 'title.ps1'
-                Set-Content -LiteralPath $script -Value @"
+            function Invoke-Title([string]$Body, [string[]]$Answers = @(), [switch]$Typed, [switch]$RedirectInput) {
+                $id = [guid]::NewGuid().ToString('n')
+                $out = Join-Path $TestDrive "$id.txt"
+                $answerFile = Join-Path $TestDrive "$id.json"
+                ConvertTo-Json -InputObject @($Answers) | Set-Content -LiteralPath $answerFile
+                $setup = Join-Path $TestDrive "$id-setup.ps1"
+                Set-Content -LiteralPath $setup -Value @"
 Import-Module PSReadLine
 . '$($ProfilePath.Replace("'", "''"))'
 function now { `$Host.UI.RawUI.WindowTitle }
 `$Host.UI.RawUI.WindowTitle = 'first'
-& { $Body } *>&1 | Out-File -LiteralPath '$($out.Replace("'", "''"))'
+`$global:TitleAnswers = [Collections.Queue]::new([string[]]@(Get-Content -Raw -LiteralPath '$answerFile' | ConvertFrom-Json))
+function global:Read-Host([string]`$Prompt) {
+    Write-Host "asked: `$Prompt"
+    if (-not `$TitleAnswers.Count) { throw 'Asked with no answer left.' }
+    `$answer = `$TitleAnswers.Dequeue()
+    if (`$answer -eq '^C') { throw [Management.Automation.PipelineStoppedException]::new() }
+    `$answer
+}
 "@
-                $child = Start-Process -FilePath (Get-Process -Id $PID).Path -WindowStyle Hidden -PassThru -ArgumentList (
-                    "-NoLogo -NoProfile -ExecutionPolicy Bypass -File `"$script`"")
+                # -File runs Body inside a script (CommandOrigin Internal).
+                # -EncodedCommand runs it as if typed at the prompt (Runspace).
+                $arguments = if ($Typed) {
+                    # A trap, not try, so each line stays a top-level command.
+                    $lines = foreach ($line in $Body -split "\r?\n") { if ($line) { "$line *>&1 | Out-File -Append -LiteralPath '$out'" } }
+                    $command = ". '$setup'`ntrap { 'stopped' | Out-File -Append -LiteralPath '$out'; continue }`n" + ($lines -join "`n")
+                    "-NoLogo -NoProfile -ExecutionPolicy Bypass -EncodedCommand $([Convert]::ToBase64String([Text.Encoding]::Unicode.GetBytes($command)))"
+                }
+                else {
+                    $script = Join-Path $TestDrive "$id.ps1"
+                    Set-Content -LiteralPath $script -Value ". '$setup'`n& { $Body } *>&1 | Out-File -Append -LiteralPath '$out'"
+                    "-NoLogo -NoProfile -ExecutionPolicy Bypass -File `"$script`""
+                }
+                $start = @{ FilePath = (Get-Process -Id $PID).Path; ArgumentList = $arguments; PassThru = $true }
+                if ($RedirectInput) {
+                    $empty = Join-Path $TestDrive "$id-in.txt"
+                    Set-Content -LiteralPath $empty -Value ''
+                    $start.RedirectStandardInput = $empty
+                    $start.NoNewWindow = $true
+                }
+                else { $start.WindowStyle = 'Hidden' }
+                $child = Start-Process @start
                 if (-not $child.WaitForExit(60000)) { $child.Kill(); throw 'The title session did not finish.' }
                 @(Get-Content -LiteralPath $out)
             }
@@ -1203,6 +1235,22 @@ title RESET; now
         }
         It 'keeps the first title when the profile is loaded again' {
             Invoke-Title "title one; . '$($ProfilePath.Replace("'", "''"))'; title two; title reset; now" | Should -BeExactly 'first'
+        }
+        It 'asks for the name when typed alone, and takes any characters' {
+            $asked = 'asked: New title (Enter keeps it)'
+            $answers = 'al;kjdf;lajfdl;ajsdf;', 'TESTING !@#$%^&*()', '"quoted" $x `n #c', 'reset', '', '^C'
+            Invoke-Title -Typed -Answers $answers ("title`nnow`n" * 6) | Should -BeExactly @(
+                foreach ($pair in ('first', 'al;kjdf;lajfdl;ajsdf;'), ('al;kjdf;lajfdl;ajsdf;', 'TESTING !@#$%^&*()'),
+                    ('TESTING !@#$%^&*()', '"quoted" $x `n #c'), ('"quoted" $x `n #c', 'reset'), ('reset', 'reset')) {
+                    "Tab title: $($pair[0])", $asked, $pair[1]
+                }
+                'Tab title: reset', $asked, 'stopped', 'reset')
+        }
+        It 'never asks when a script calls it or input is piped' {
+            Invoke-Title 'title; now' | Should -BeExactly @(
+                'Tab title: first', 'To change it: title TEXT. To restore the first title: title reset', 'first')
+            Invoke-Title -Typed -RedirectInput "title`nnow" | Should -BeExactly @(
+                'Tab title: first', 'To change it: title TEXT. To restore the first title: title reset', 'first')
         }
         It 'combines with color in one line' {
             $out = Invoke-Title "`$env:WT_SESSION = 'test'; title web01; color red; now" | Out-String
@@ -2133,6 +2181,8 @@ Get-Variable ProfileHelpWidth -ErrorAction SilentlyContinue
         foreach ($screen in (termhelp -Plain), (h title -Plain)) {
             $screen -join ' ' | Should -Match 'title web01; color red'
             $screen -join ' ' | Should -Match 'title reset; color reset'
+            $screen -join ' ' | Should -Match 'Ask for a name; any characters work'
+            $screen -join ' ' | Should -Match 'Rename Tab, Ctrl\+Shift\+R'
         }
     }
     It 'describes the branches that git switch completes' {

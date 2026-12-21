@@ -513,15 +513,30 @@ function color {                                       # color [NAME|RRGGBB|rese
 }
 function title {                                       # title [TEXT|reset]  (this tab, this session)
     # $args keeps unquoted text as typed, such as 001122 or web01 - patching.
+    # PowerShell reads the line first, so ; & # ( ) and quotes never reach $args
+    # unquoted: "title a;b" names the tab "a" and runs b as a command.
     $text = "$args" -replace '\p{Cc}+', ' '
+    $asked = $false
     if (-not $text.Trim()) {
-        "Tab title: $($Host.UI.RawUI.WindowTitle)"
-        'To change it: title TEXT. To restore the first title: title reset'
-        return
+        # Ask only when the command was typed at the prompt with a keyboard.
+        # A script that calls title (CommandOrigin Internal) or piped input
+        # gets the name and usage instead, and never waits.
+        if ($MyInvocation.CommandOrigin -ne 'Runspace' -or [Console]::IsInputRedirected) {
+            "Tab title: $($Host.UI.RawUI.WindowTitle)"
+            'To change it: title TEXT. To restore the first title: title reset'
+            return
+        }
+        Write-Host "Tab title: $($Host.UI.RawUI.WindowTitle)"
+        # Read-Host returns the line exactly as typed. Enter keeps the title,
+        # and Ctrl+C stops here.
+        $text = "$(Read-Host 'New title (Enter keeps it)')" -replace '\p{Cc}+', ' '
+        if (-not $text.Trim()) { return }
+        $asked = $true
     }
     # Saved once, before the first change, so a profile reload keeps it.
     if ($null -eq $global:ProfileFirstTitle) { $global:ProfileFirstTitle = $Host.UI.RawUI.WindowTitle }
-    $Host.UI.RawUI.WindowTitle = if ($text -eq 'reset') { $global:ProfileFirstTitle } else { $text }
+    # "reset" typed at the question is a title like any other.
+    $Host.UI.RawUI.WindowTitle = if ($text -eq 'reset' -and -not $asked) { $global:ProfileFirstTitle } else { $text }
 }
 function psdefault {                                   # psdefault [5|7]  (what "powershell" starts)
     param([ValidateSet('5', '7')][string]$Version)
@@ -933,11 +948,13 @@ term|Windows Terminal tab|Note||purple, teal, gray|Color only the tab
 term|Windows Terminal tab|Note||quake, matrix, amber, c64|Color the tab and the whole pane
 term|Windows Terminal tab|Note||color 1565C0|Use an exact hex color for the tab
 term|Windows Terminal tab|Note||color reset|Restore the Terminal profile's colors
-term|Windows Terminal tab|Command|title|"title [TEXT|reset]"|Name this tab, or show its current title
+term|Windows Terminal tab|Command|title|"title [TEXT|reset]"|Name this tab; alone, it asks for the name
+term|Windows Terminal tab|Note||title|Ask for a name; any characters work
 term|Windows Terminal tab|Note||title web01 patching|Spaces work without quotes
-term|Windows Terminal tab|Note||title 'R&D; phase 2'|Quote text that has ; & # ( ) $ or quote marks
-term|Windows Terminal tab|Note||title web01; color red|Name and color the tab together
+term|Windows Terminal tab|Note||title 'R&D; phase 2'|Inline, quote text with ; & # ( ) $ or quotes
+term|Windows Terminal tab|Note||title web01; color red|; ends the title and starts the next command
 term|Windows Terminal tab|Note||title reset; color reset|Restore the first title and the colors
+term|Windows Terminal tab|Note||Rename Tab, Ctrl+Shift+R|Terminal's renamer; its name overrides title
 term|Windows Terminal tab|Note||Write-Progress|Progress bars also show on the tab and taskbar
 '@
     $rows = $helpData | ConvertFrom-Csv -Delimiter '|'

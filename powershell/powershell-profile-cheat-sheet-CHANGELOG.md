@@ -9,6 +9,10 @@ Companion: powershell-profile-cheat-sheet
 Changes to `powershell-profile-cheat-sheet.md`, newest first. Sources are
 collected in [References](#references).
 
+## Unreleased
+
+- `title` alone asks for the name. Added why `title a;b` runs `b`.
+
 ## r2.4.3 — 2026-12-20
 
 - `termhelp` now covers tab colors and titles.

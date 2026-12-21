@@ -656,6 +656,7 @@ color quake     # tab and pane colors; also matrix, amber and c64
 color reset     # back to the Terminal profile's colors
 
 title web01 patching        # name the tab
+title                       # asks for the name; any characters work
 title web01; color red      # name and color it together
 title reset; color reset    # undo both
 ```
@@ -664,7 +665,9 @@ Both last for the session. `color` sets the same color as a profile's `tabColor`
 so a color from the tab's right-click menu or the `setTabColor` action, such as
 **Mark tab as PROD**, stays on top of it. In the same way, a name typed in the tab
 renamer stays on top of `title`, and a profile with `suppressApplicationTitle`
-ignores `title`.
+ignores `title`. Typed on the same line, `;` ends the title and starts the next
+command, so quote names with symbols, or type `title` alone and answer the
+question.
 
 ### Themes (window and tab chrome)
 

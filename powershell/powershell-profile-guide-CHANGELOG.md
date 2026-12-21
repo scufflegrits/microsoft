@@ -11,6 +11,17 @@ Changes to `powershell-profile-guide.md`, `profile.ps1`, `Install-Profile.ps1`,
 Each entry says what changed, the evidence, and what was not verified. Sources
 are collected in [References](#references).
 
+## Unreleased
+
+- `title` alone asks for the new name and uses the answer exactly as typed, so
+  names can contain `;`, `&`, `#`, parentheses and quotes. A script that calls
+  `title` is never asked. Help, §9 notes and troubleshooting (§18) explain why
+  `title a;b` runs `b`, and mention Terminal's Rename Tab.
+- The Windows lab host on PowerShell 7.7.1 passed all 388 tests with no skips or
+  analyzer findings. In a live Windows Terminal tab, answers typed at the question,
+  `al;kjdf;lajfdl;ajsdf;` and `TESTING !@#$%^&*()`, became the tab's exact name,
+  and Enter kept it.
+
 ## r2.4.3 — 2026-12-20
 
 - Moved the `color` help from `syshelp` to `termhelp`, and added `h color` to the

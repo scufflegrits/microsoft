@@ -14,7 +14,8 @@ the entries point to them.
 ## Unreleased
 
 - §7: how to change the tab's title, and the tab and pane colors, from PowerShell
-  with the profile's `title` and `color` commands.
+  with the profile's `title` and `color` commands. `title` alone asks for the
+  name, for names with symbols.
 - §12 quake window note: the profile's load time now points to the
   PowerShell Profile Guide's §14 rather than repeating a figure that changes
   with each profile release.

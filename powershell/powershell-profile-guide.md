@@ -789,14 +789,20 @@ folders, and changes to it. A new folder is empty, so it lists nothing.
   set with `wt --tabColor` takes precedence. In a split tab, the active pane's
   color shows.
 - **`title`** names the current tab: `title CHG0012345` or
-  `title web01 patching`. Quote text that has `;`, `&`, `|`, `#`, parentheses,
-  `$` or quote marks: `title 'R&D; phase 2'`. Combine it with a color on one line:
-  `title web01; color red`, then `title reset; color reset` to undo both.
-  `title reset` restores the title from before the first `title`, and `title`
-  shows the current one. It lasts for the session. A name typed with
-  `Ctrl+Shift+R` or **Rename Tab** takes precedence, and Terminal profiles with
-  `suppressApplicationTitle` ignore `title`. In a split tab, the active pane's
-  title shows.
+  `title web01 patching`. Type `title` alone to see the current name and be
+  asked for a new one. The answer is used exactly as typed, so it can contain
+  any characters, such as `TESTING !@#$%^&*()`. Enter keeps the name. Typed
+  after `title` on the same line, text with `;`, `&`, `|`, `#`, parentheses, `$`
+  or quote marks needs quotes: `title 'R&D; phase 2'`. PowerShell reads the line
+  before `title` runs, so `;` ends the title and starts the next command. That's
+  what lets you combine it with a color: `title web01; color red`, then
+  `title reset; color reset` to undo both. `title reset` restores the title from
+  before the first `title`. A script that calls `title` alone gets the current
+  name and is never asked. It lasts for the session. Terminal's own **Rename
+  Tab** (right-click the tab, or `Ctrl+Shift+R` with this repository's Terminal
+  settings) also takes any characters, and its name takes precedence over
+  `title`. Terminal profiles with `suppressApplicationTitle` ignore `title`. In
+  a split tab, the active pane's title shows.
 - **`Write-Progress`** bars also show on the tab and the taskbar button in
   Windows Terminal, until the prompt returns. The profile turns on PowerShell's
   own option for this. To turn it off, put
@@ -1574,7 +1580,7 @@ Check the following in a new PowerShell 7 tab.
 - [ ] In Windows Terminal, `color blue` colors the tab, `color quake` also
   recolors the pane, and `color reset` restores both.
 - [ ] `title web01; color red` names and colors the tab, and
-  `title reset; color reset` undoes both.
+  `title reset; color reset` undoes both. `title` alone asks for a name.
 - [ ] In Windows Terminal, `$PSStyle.Progress.UseOSCIndicator` is `True`.
 - [ ] `git switch <Tab>` offers your branches, and `ssh <Tab>` your
   `~/.ssh/config` hosts.
@@ -1604,6 +1610,7 @@ ______________________________________________________________________
 | `$env:` change not seen by another program | `$env:` is process-only | Use `[Environment]::SetEnvironmentVariable(..., 'User')` and open a new window (§7). |
 | `color blue` doesn't change the tab | A color from the tab's right-click menu, the `setTabColor` action or `wt --tabColor` takes precedence | Reset the color in the tab's right-click menu. For `wt --tabColor`, open the tab without it (§9). |
 | `color reset` doesn't clear the tab color | It restores the Terminal profile's own `tabColor` | Expected. Change `tabColor` in Terminal's `settings.json` (§9). |
+| `title a;b` names the tab `a` and reports that `b` isn't recognized | PowerShell reads `;` as the end of a command before `title` runs | Type `title` alone and enter the name when asked, or quote it: `title 'a;b'`. |
 | `title web01` doesn't rename the tab | A name typed in the tab takes precedence, and `suppressApplicationTitle` in the Terminal profile keeps its title fixed | Clear the typed name (rename the tab to nothing). For a fixed title, change the Terminal profile's `settings.json`. |
 | New tabs open slowly | Something heavy in the profile | Compare `$ProfileLoadMs` and the §14 timings; remove imports and external calls. |
 | Removed something from the profile but it's still there | It's still defined in the open session | Open a new tab. Reloading doesn't remove definitions (§9). |
