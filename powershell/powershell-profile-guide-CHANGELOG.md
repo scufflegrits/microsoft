@@ -11,7 +11,7 @@ Changes to `powershell-profile-guide.md`, `profile.ps1`, `Install-Profile.ps1`,
 Each entry says what changed, the evidence, and what was not verified. Sources
 are collected in [References](#references).
 
-## Unreleased
+## r2.4.4 — 2026-12-20
 
 - `title` alone asks for the new name and uses the answer exactly as typed, so
   names can contain `;`, `&`, `#`, parentheses and quotes. A script that calls

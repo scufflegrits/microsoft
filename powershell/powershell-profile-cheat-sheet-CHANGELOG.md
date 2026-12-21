@@ -9,7 +9,7 @@ Companion: powershell-profile-cheat-sheet
 Changes to `powershell-profile-cheat-sheet.md`, newest first. Sources are
 collected in [References](#references).
 
-## Unreleased
+## r2.4.4 — 2026-12-20
 
 - `title` alone asks for the name. Added why `title a;b` runs `b`.
 
