@@ -1263,6 +1263,80 @@ function sshconfig {                                   # $EDITOR ~/.ssh/config
         if ($after) { $after } else { "Checked after saving: ssh can read $Path." }
     }
 }
+function puttysessions {                               # PuTTY saved sessions, as ssh config
+    # PuTTY's saved sessions: host, port, user, protocol and key file. The
+    # installed PuTTY and the standalone putty.exe both keep them in the
+    # registry, under HKCU\Software\SimonTatham\PuTTY\Sessions, with names
+    # URL-encoded ("My Server" is My%20Server). A host typed as user@host is
+    # saved that way, with UserName empty. Portable builds that keep sessions
+    # in files aren't read. -Config prints a matching Host entry for each SSH
+    # session, to add to ~/.ssh/config yourself; nothing is written.
+    param(
+        [Parameter(Position = 0)][string]$Name = '*', [switch]$Config,
+        [string]$RegistryPath = 'HKCU:\Software\SimonTatham\PuTTY\Sessions',
+        [string]$ConfigPath = (Join-Path $HOME '.ssh\config'))
+    $sessions = foreach ($key in Get-ChildItem -LiteralPath $RegistryPath -ErrorAction SilentlyContinue) {
+        $sessionName = [Uri]::UnescapeDataString($key.PSChildName)
+        if ($sessionName -eq 'Default Settings' -or $sessionName -notlike $Name) { continue }
+        $hostName = "$($key.GetValue('HostName'))"
+        $user = "$($key.GetValue('UserName'))"
+        if ($hostName -match '^(.*)@([^@]+)$') { if (-not $user) { $user = $Matches[1] }; $hostName = $Matches[2] }
+        $session = [pscustomobject]@{
+            Name = $sessionName; Host = $hostName; Port = $key.GetValue('PortNumber'); User = $user
+            Protocol = "$($key.GetValue('Protocol'))"; KeyFile = "$($key.GetValue('PublicKeyFile'))"
+        }
+        $view = [Management.Automation.PSPropertySet]::new('DefaultDisplayPropertySet', [string[]]('Name', 'Host', 'Port', 'User', 'Protocol', 'KeyFile'))
+        $session.PSObject.Members.Add([Management.Automation.PSMemberSet]::new('PSStandardMembers', [Management.Automation.PSMemberInfo[]]@($view)))
+        $session
+    }
+    if (-not $sessions) {
+        if (-not (Test-Path -LiteralPath $RegistryPath)) { "No PuTTY sessions saved for this user ($RegistryPath)." }
+        return
+    }
+    if (-not $Config) { return $sessions | Sort-Object Name }
+
+    $known = @(Get-SshConfigHost -Path $ConfigPath)
+    "# From PuTTY's saved sessions. Not written anywhere: add what you want to"
+    "# $ConfigPath yourself (sshconfig opens it)."
+    foreach ($session in $sessions | Sort-Object Name) {
+        ''
+        if ($session.Protocol -ne 'ssh') { "# '$($session.Name)' uses $($session.Protocol), not SSH: skipped."; continue }
+        if (-not $session.Host) { "# '$($session.Name)' has no host name: skipped."; continue }
+        # A Host name ssh and Tab completion handle: spaces become dashes.
+        $alias = ($session.Name -replace '\s+', '-') -replace '[^A-Za-z0-9._-]', ''
+        if ($alias -notmatch '^[A-Za-z0-9]') { $alias = "putty-$alias" }
+        $port = if ($session.Port) { [int]$session.Port } else { 22 }
+        $same = $known | Where-Object {
+            ($_.HostName -eq $session.Host -or (-not $_.HostName -and $_.Host -eq $session.Host)) -and
+            ([int]$(if ($_.Port) { $_.Port } else { 22 })) -eq $port -and (-not $session.User -or $_.User -eq $session.User)
+        } | Select-Object -First 1
+        if ($same) { "# '$($session.Name)' is already in the config as 'Host $($same.Host)'."; continue }
+        if ($known.Host -contains $alias) { "# '$($session.Name)': 'Host $alias' is already used for another server; pick another name." }
+        "# PuTTY session '$($session.Name)'"
+        "Host $alias"
+        "    HostName $($session.Host)"
+        if ($session.User) { "    User $($session.User)" }
+        if ($port -ne 22) { "    Port $port" }
+        if ($session.KeyFile) {
+            # The converted key's suggested name has no spaces, so the line
+            # needs no quotes; any other path with spaces is quoted.
+            $keyName = [IO.Path]::GetFileNameWithoutExtension($session.KeyFile) -replace '\s+', '-'
+            if ($session.KeyFile -like '*.ppk') {
+                "    IdentityFile ~/.ssh/$keyName"
+                # Windows puttygen.exe has no command-line conversion (it
+                # shows "PuTTYgen command line error"), so the steps are its menus.
+                "# $($session.KeyFile) is a PuTTY key, which OpenSSH can't read. Convert it first:"
+                "#   PuTTYgen: File > Load private key, then Conversions > Export OpenSSH key,"
+                "#   saved as $(Join-Path $HOME ".ssh\$keyName")"
+            }
+            else {
+                $keyPath = $session.KeyFile.Replace('\', '/')
+                if ($keyPath -match '\s') { $keyPath = '"' + $keyPath + '"' }
+                "    IdentityFile $keyPath"
+            }
+        }
+    }
+}
 
 # --- 2.8 Git ----------------------------------------------------------------
 # Each passes extra arguments through: gd --staged, glog -50, gpu -u origin x.
@@ -1411,7 +1485,7 @@ Topic|Section|Kind|Names|Usage|Description
 menu|Topics|Link|file|filehelp|Files and search: ll, mkcd, grep, ff, du
 menu|Topics|Link|sys|syshelp|System: sysinfo, df, uptime, pgrep, psmodules
 menu|Topics|Link|net|nethelp|Network and history: ports, ipa, tn, hist
-menu|Topics|Link|ssh|sshhelp|SSH: sshcopyid, sshkeys, sshconfig
+menu|Topics|Link|ssh|sshhelp|SSH: sshcopyid, sshkeys, sshconfig, PuTTY
 menu|Topics|Link|git|githelp|Git shortcuts: gs, ga, gd, gsw, glog
 menu|Topics|Link|term|termhelp|Keys, Tab completion, prompt, tab color and title
 menu|Profile|Command|Edit-Profile|Edit-Profile|Open the profile in your editor
@@ -1500,6 +1574,9 @@ ssh|SSH config|Note||ssh web01|Then connects with that user and key
 ssh|SSH config|Note||Existing entries|Reported with the line to add; never changed
 ssh|SSH config|Note||config.bak-DATE|Backup made before each change
 ssh|SSH config|Note||sshcopyid -NoConfig HOST|Copy the key only; leave the config alone
+ssh|PuTTY|Command|puttysessions|"puttysessions [-Config]"|PuTTY saved sessions: host, port, user, key
+ssh|PuTTY|Note||puttysessions -Config|Host entries to add to ~/.ssh/config yourself
+ssh|PuTTY|Note||.ppk keys|Convert with puttygen before OpenSSH can use them
 ssh|Tab completion|Completion||ssh, scp, sftp|SSH config aliases without spaces
 ssh|Tab completion|Completion||sshcopyid HOST, -Key|Hosts from SSH config, and key names
 git|Status|Command|gs|gs|git status -sb

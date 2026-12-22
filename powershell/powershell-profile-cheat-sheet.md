@@ -43,7 +43,7 @@ After installing the profile, open a new interactive tab.
 | `filehelp` or `h file` | Folders, files and search |
 | `syshelp` or `h sys` | Processes, environment and system |
 | `nethelp` or `h net` | Network and history |
-| `sshhelp` or `h ssh` | SSH keys, `sshconfig` and SSH config hosts |
+| `sshhelp` or `h ssh` | SSH keys, `sshconfig`, PuTTY sessions and SSH config hosts |
 | `githelp` or `h git` | Git shortcuts |
 | `termhelp` or `h term` | Keys, Tab completion, prompt, tab color and title |
 | `h grep`, `h 'git switch'`, `h '-r'` | Find literal text anywhere in the topics or Profile section |
@@ -142,6 +142,7 @@ ______________________________________________________________________
 | `flushdns` | `resolvectl flush-caches` | Needs an elevated session |
 | `sshcopyid [user@]HOST ...` | `ssh-copy-id` | Asks which key, copies it to Linux hosts, checks a key login, then offers a `~/.ssh/config` entry. `-Key NAME`, `-Port N`, `-NoConfig`. Also `ssh-copy-id` |
 | `sshkeys` | `ssh-keygen -l` | Your public keys with type, comment and SHA256 fingerprint |
+| `puttysessions` | | PuTTY's saved sessions: host, port, user, protocol, key file. `-Config` prints `Host` entries to add yourself; `.ppk` keys need converting in PuTTYgen |
 | `sshconfig` | `$EDITOR ~/.ssh/config` | Opens it (creating it if missing) after checking permissions and syntax. `-Check` only checks; `-Fix` repairs permissions |
 | `hist TEXT` | `history \| grep` | Searches the saved history from **every** session. The last 30 matches |
 | Up arrow / `Ctrl+R` | `PROMPT_COMMAND='history -a'` | All tabs share one history file. Up arrow: this tab's commands, plus the file as it was when the tab opened. `Ctrl+R` and `hist` also find commands from other open tabs |

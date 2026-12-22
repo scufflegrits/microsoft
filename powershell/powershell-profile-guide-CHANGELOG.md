@@ -13,6 +13,16 @@ are collected in [References](#references).
 
 ## Unreleased
 
+- Added `puttysessions`, which lists PuTTY's saved sessions and, with
+  `-Config`, prints matching `~/.ssh/config` Host entries without writing
+  them. Tested on the Windows lab host with PuTTY 0.85 (signed by Simon
+  Tatham): the MSI install and the standalone `putty.exe` both saved sessions,
+  entered and saved through PuTTY's own window, to
+  `HKCU\Software\SimonTatham\PuTTY\Sessions` with URL-encoded names, kept
+  a typed `user@host` in `HostName`, wrote no files, and stored an accepted
+  host key under `SshHostKeys`. Windows `puttygen.exe` refused command-line
+  options ("PuTTYgen command line error"), so the `.ppk` note gives its menu
+  steps. Not verified: portable PuTTY builds.
 - Added `sysinfo`, a summary of the machine read from the registry and CIM
   without elevation or running other programs, ending with a hint for
   `sysinfo -Tools`, which adds Python, pip, uv, Git, Node.js, .NET SDK, gh and

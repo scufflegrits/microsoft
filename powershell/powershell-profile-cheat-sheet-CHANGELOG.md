@@ -11,6 +11,7 @@ collected in [References](#references).
 
 ## Unreleased
 
+- Added `puttysessions`.
 - Added `sysinfo` and `path` scopes.
 - Added `psmodules`.
 - Added `sshconfig`.

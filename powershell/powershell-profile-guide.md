@@ -632,7 +632,7 @@ Set-Alias -Name mcd -Value mkcd
 | Basics (2.3, 2.4) | `which`, `np`, `ll`, `..`, `...`, `mkcd` (and `mcd`), `cd` (`..`, `...`, and `cd` list the folder), `touch`, `rm` (takes `-rf`), `Edit-Profile` |
 | Files and search (2.5) | `grep`, `ff`, `lt`, `head`, `tail`, `wc`, `du`, `open` |
 | System (2.6) | `sysinfo`, `df`, `uptime`, `pgrep`, `pkill`, `env`, `path`, `export`, `admin`, `color`, `title`, `psdefault`, `psmodules`, `installdeps` |
-| Network and history (2.7) | `ports`, `ipa`, `tn`, `flushdns`, `hist`, `sshkeys`, `sshcopyid` (and `ssh-copy-id`), `sshconfig` |
+| Network and history (2.7) | `ports`, `ipa`, `tn`, `flushdns`, `hist`, `sshkeys`, `sshcopyid` (and `ssh-copy-id`), `sshconfig`, `puttysessions` |
 | Git (2.8) | `gs`, `ga`, `gd`, `gb`, `gsw`, `glog`, `gpl`, `gpu` |
 
 ### Built-in profile help
@@ -885,6 +885,19 @@ folders, and changes to it. A new folder is empty, so it lists nothing.
   needs no elevation because the file is yours. With an editor that waits,
   such as `code --wait`, it checks again after you save and close; Notepad
   returns at once, so run `sshconfig -Check` after saving there.
+- **`puttysessions`** lists PuTTY's saved sessions with host, port, user,
+  protocol and key file. The installed PuTTY (MSI) and the standalone
+  `putty.exe` both save sessions in the registry, under
+  `HKCU\Software\SimonTatham\PuTTY\Sessions`, with URL-encoded names
+  (`My Server` is `My%20Server`), and trusted host keys under `SshHostKeys`.
+  A host typed as `user@host` is saved that way, so `puttysessions` splits off
+  the user. `puttysessions -Config` prints a `Host` entry for each SSH session
+  to add to `~/.ssh/config` yourself; it writes nothing, skips non-SSH
+  sessions, and says when a session's server and user are already in the
+  config or its name is taken. OpenSSH can't read PuTTY's `.ppk` keys: convert
+  one in PuTTYgen (File > Load private key, then Conversions > Export OpenSSH
+  key). Windows `puttygen.exe` has no command-line conversion. Portable builds
+  that keep sessions in files aren't read.
 - **`hist`** searches the saved history file, so it finds commands from
   every past session using the same history file. `Get-History` (`history`) only sees the
   current session.

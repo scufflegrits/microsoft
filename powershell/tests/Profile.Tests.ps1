@@ -14,7 +14,7 @@ BeforeDiscovery {
         'df', 'uptime', 'pgrep', 'pkill', 'env', 'path', 'export', 'admin', 'color', 'title', 'psdefault', 'installdeps', 'Enable-ProfilePredictor',
         'Test-ProfileModule', 'Enable-ProfileCommandNotFound', 'Install-ProfileCommandNotFound',
         'ports', 'ipa', 'tn', 'flushdns', 'hist', 'sshkeys', 'sshcopyid', 'Invoke-ProfileSsh', 'Get-ProfileSshSetting', 'Add-ProfileSshConfigHost',
-        'psmodules', 'Get-ProfileModuleRoot', 'sysinfo', 'Get-ProfileRestartReason', 'Get-ProfileToolInfo',
+        'puttysessions', 'psmodules', 'Get-ProfileModuleRoot', 'sysinfo', 'Get-ProfileRestartReason', 'Get-ProfileToolInfo',
         'sshconfig', 'Get-ProfileSshFileProblem', 'Repair-ProfileSshFile', 'Test-ProfileSshConfigSyntax', 'Invoke-ProfileEditor',
         'gs', 'ga', 'gd', 'gb', 'gsw', 'glog', 'gpl', 'gpu',
         'Get-PromptGitBranch', 'Enter-Location', 'Show-ProfileLocation',
@@ -1854,6 +1854,61 @@ Describe 'psmodules' {
             ($roots.Path | Select-Object -Unique).Count | Should -Be $roots.Count
         }
         finally { $env:PSModulePath = $saved }
+    }
+}
+
+Describe 'puttysessions' {
+    BeforeAll {
+        $script:Reg = 'HKCU:\Software\PowerShellProfileTests\PuTTY\Sessions'
+        function New-Session([string]$Encoded, [hashtable]$Values) {
+            $key = New-Item -Path "$Reg\$Encoded" -Force
+            foreach ($name in $Values.Keys) {
+                $type = if ($Values[$name] -is [int]) { 'DWord' } else { 'String' }
+                $null = New-ItemProperty -LiteralPath $key.PSPath -Name $name -Value $Values[$name] -PropertyType $type
+            }
+        }
+        Remove-Item 'HKCU:\Software\PowerShellProfileTests\PuTTY' -Recurse -Force -ErrorAction SilentlyContinue
+        # As PuTTY 0.85 saved them on the Windows lab host: a user typed into
+        # the host box stays in HostName, with UserName empty.
+        New-Session 'My%20MSI%20Server' @{ HostName = 'sysadmin@10.31.31.109'; PortNumber = 22; Protocol = 'ssh'; UserName = ''; PublicKeyFile = '' }
+        New-Session 'exe-session' @{ HostName = '10.31.31.110'; PortNumber = 2222; Protocol = 'ssh'; UserName = 'ops'; PublicKeyFile = 'C:\keys\work key.ppk' }
+        New-Session 'plain%20key' @{ HostName = 'db1.lab'; PortNumber = 22; Protocol = 'ssh'; UserName = ''; PublicKeyFile = 'C:\My Keys\db1' }
+        New-Session 'switch' @{ HostName = '10.0.0.9'; PortNumber = 23; Protocol = 'telnet' }
+        New-Session 'Default%20Settings' @{ HostName = ''; PortNumber = 22; Protocol = 'ssh' }
+    }
+    AfterAll { Remove-Item 'HKCU:\Software\PowerShellProfileTests\PuTTY' -Recurse -Force -ErrorAction SilentlyContinue }
+    BeforeEach { $script:Config = Join-Path $TestDrive "$([guid]::NewGuid().ToString('n')).config" }
+    It 'lists sessions with decoded names and the user split from the host' {
+        $rows = @(puttysessions -RegistryPath $Reg)
+        $rows | ForEach-Object { "$($_.Name)|$($_.Host)|$($_.Port)|$($_.User)|$($_.Protocol)|$($_.KeyFile)" } | Should -Be @(
+            'exe-session|10.31.31.110|2222|ops|ssh|C:\keys\work key.ppk'
+            'My MSI Server|10.31.31.109|22|sysadmin|ssh|'
+            'plain key|db1.lab|22||ssh|C:\My Keys\db1'
+            'switch|10.0.0.9|23||telnet|')
+        $rows[0].PSStandardMembers.DefaultDisplayPropertySet.ReferencedPropertyNames | Should -Be @('Name', 'Host', 'Port', 'User', 'Protocol', 'KeyFile')
+        @(puttysessions my* -RegistryPath $Reg).Name | Should -Be 'My MSI Server'
+    }
+    It '-Config prints Host entries, a .ppk conversion note, and writes nothing' {
+        $out = @(puttysessions -Config -RegistryPath $Reg -ConfigPath $Config)
+        $text = $out -join "`n"
+        $text | Should -Match "(?m)^Host exe-session`n    HostName 10\.31\.31\.110`n    User ops`n    Port 2222`n    IdentityFile ~/\.ssh/work-key$"
+        $text | Should -Match "(?m)^#   PuTTYgen: File > Load private key, then Conversions > Export OpenSSH key,$"
+        $text | Should -Match "(?m)^Host My-MSI-Server`n    HostName 10\.31\.31\.109`n    User sysadmin$"
+        $text | Should -Match '(?m)^    IdentityFile "C:/My Keys/db1"$'
+        $text | Should -Match "(?m)^# 'switch' uses telnet, not SSH: skipped\.$"
+        $text | Should -Not -Match 'Default'
+        Test-Path -LiteralPath $Config | Should -BeFalse
+    }
+    It '-Config reports a session already in the config, and a Host name in use' {
+        Set-Content -LiteralPath $Config -Value "Host rhel9`n    HostName 10.31.31.109`n    User sysadmin`nHost exe-session`n    HostName other.lab"
+        $before = Get-Content -LiteralPath $Config -Raw
+        $text = @(puttysessions -Config -RegistryPath $Reg -ConfigPath $Config) -join "`n"
+        $text | Should -Match "(?m)^# 'My MSI Server' is already in the config as 'Host rhel9'\.$"
+        $text | Should -Match "(?m)^# 'exe-session': 'Host exe-session' is already used for another server; pick another name\.$"
+        Get-Content -LiteralPath $Config -Raw | Should -Be $before
+    }
+    It 'says when PuTTY has saved nothing' {
+        puttysessions -RegistryPath 'HKCU:\Software\PowerShellProfileTests\NoPuTTY' | Should -Match '^No PuTTY sessions saved for this user'
     }
 }
 
