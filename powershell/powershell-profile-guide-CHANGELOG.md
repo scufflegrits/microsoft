@@ -13,6 +13,11 @@ are collected in [References](#references).
 
 ## Unreleased
 
+- Added `psmodules`, which lists installed modules for PowerShell 7 and
+  Windows PowerShell 5.1 with version, number of versions, folder, which
+  PowerShell loads them and the repository. On the Windows lab host it listed
+  11 installed modules in under a second; `-BuiltIn` adds about a hundred more
+  in about 4 seconds.
 - Added `sshconfig`, which opens `~/.ssh/config` in `$env:EDITOR` (creating
   it if missing) after reporting an owner or permissions Windows OpenSSH would
   refuse, and lines `ssh -G` can't read. `-Check` only checks; `-Fix` repairs

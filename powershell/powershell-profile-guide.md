@@ -631,7 +631,7 @@ Set-Alias -Name mcd -Value mkcd
 | -- | -- |
 | Basics (2.3, 2.4) | `which`, `np`, `ll`, `..`, `...`, `mkcd` (and `mcd`), `cd` (`..`, `...`, and `cd` list the folder), `touch`, `rm` (takes `-rf`), `Edit-Profile` |
 | Files and search (2.5) | `grep`, `ff`, `lt`, `head`, `tail`, `wc`, `du`, `open` |
-| System (2.6) | `df`, `uptime`, `pgrep`, `pkill`, `env`, `path`, `export`, `admin`, `color`, `title`, `psdefault`, `installdeps` |
+| System (2.6) | `df`, `uptime`, `pgrep`, `pkill`, `env`, `path`, `export`, `admin`, `color`, `title`, `psdefault`, `psmodules`, `installdeps` |
 | Network and history (2.7) | `ports`, `ipa`, `tn`, `flushdns`, `hist`, `sshkeys`, `sshcopyid` (and `ssh-copy-id`), `sshconfig` |
 | Git (2.8) | `gs`, `ga`, `gd`, `gb`, `gsw`, `glog`, `gpl`, `gpu` |
 
@@ -810,6 +810,16 @@ folders, and changes to it. A new folder is empty, so it lists nothing.
   `$PSStyle.Progress.UseOSCIndicator = $false` in a
   [snippet](#13-profiled-snippets). Programs that draw their own progress
   aren't affected.
+- **`psmodules`** lists installed PowerShell modules, like `pip list`: the
+  newest version in each module folder, how many versions are there, the
+  folder (`User, 7`, `All users, 7`, `User, 5.1`, `All users, 5.1`), which
+  PowerShell loads it (`RunsIn`), and the repository it came from when
+  PSResourceGet installed it. `psmodules az*` filters by name, `-All` lists
+  every version, and `-BuiltIn` adds the hundred or so modules that come with
+  Windows and PowerShell 7. Windows PowerShell 5.1 only looks in its own
+  folders; PowerShell 7 also loads the 5.1 all-users modules, and Windows
+  modules not marked for 7 load through Windows PowerShell compatibility
+  (`5.1, 7 (compat)`).
 - **`admin`** opens an elevated Windows Terminal in the current folder
   (through UAC). It's separate from `sudo`, which runs one command elevated
   if Sudo for Windows is enabled in Settings.

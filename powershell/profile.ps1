@@ -461,6 +461,86 @@ function export {                                      # export NAME=value ...
         Set-Item -LiteralPath "Env:$name" -Value $value
     }
 }
+function Get-ProfileModuleRoot {
+    # The folders PowerShell 7 and Windows PowerShell 5.1 load modules from,
+    # labeled, in search order, then any other PSModulePath entries. 5.1 only
+    # searches its own three; 7 searches its three plus the 5.1 all-users and
+    # Windows folders.
+    $docs = [Environment]::GetFolderPath('MyDocuments')
+    $known = [ordered]@{
+        (Join-Path $docs 'PowerShell\Modules')                                = 'User, 7'
+        (Join-Path $env:ProgramFiles 'PowerShell\Modules')                    = 'All users, 7'
+        (Join-Path $PSHOME 'Modules')                                         = 'Built in, 7'
+        (Join-Path $docs 'WindowsPowerShell\Modules')                         = 'User, 5.1'
+        (Join-Path $env:ProgramFiles 'WindowsPowerShell\Modules')             = 'All users, 5.1'
+        (Join-Path $env:SystemRoot 'System32\WindowsPowerShell\v1.0\Modules') = 'Windows'
+    }
+    $seen = [Collections.Generic.HashSet[string]]::new([StringComparer]::OrdinalIgnoreCase)
+    $all = @($known.Keys) + @($env:PSModulePath -split ';' | Where-Object { $_ })
+    foreach ($path in $all) {
+        $full = $path.TrimEnd('\')
+        if (-not $seen.Add($full)) { continue }
+        [pscustomobject]@{ Path = $full; Where = if ($known.Contains($path)) { $known[$path] } else { 'Other' } }
+    }
+}
+function psmodules {                                   # pip list, for PowerShell modules
+    # Installed PowerShell modules for PowerShell 7 and Windows PowerShell 5.1:
+    # the newest version in each folder, how many versions it has there, where
+    # it is, which PowerShell loads it, and the repository it came from.
+    # NAME takes wildcards (psmodules az*); -All lists every version.
+    # Modules that come with Windows or PowerShell 7 (about a hundred) are left
+    # out unless -BuiltIn.
+    param([Parameter(Position = 0)][string[]]$Name = '*', [switch]$All, [switch]$BuiltIn)
+    $roots = @(Get-ProfileModuleRoot | Where-Object {
+            [IO.Directory]::Exists($_.Path) -and ($BuiltIn -or $_.Where -notin 'Windows', 'Built in, 7') })
+    # Get-Module -ListAvailable reads PSModulePath, so point it at every folder
+    # for this one call. -SkipEditionCheck lists Windows modules not marked for 7.
+    $saved = $env:PSModulePath
+    try {
+        $env:PSModulePath = $roots.Path -join ';'
+        $found = @(Get-Module -ListAvailable -SkipEditionCheck -Name $Name -ErrorAction SilentlyContinue)
+    }
+    finally { $env:PSModulePath = $saved }
+    # Which repository installed each version, where PSResourceGet knows it.
+    $sources = @{}
+    if (Get-Command Get-InstalledPSResource -ErrorAction SilentlyContinue) {
+        foreach ($resource in Get-InstalledPSResource -Name $Name -ErrorAction SilentlyContinue) {
+            $sources["$($resource.Name)|$($resource.Version)"] = $resource.Repository
+        }
+    }
+    $rows = foreach ($module in $found) {
+        $root = $roots | Where-Object { $module.ModuleBase.StartsWith($_.Path + '\', 'OrdinalIgnoreCase') } |
+            Sort-Object { $_.Path.Length } -Descending | Select-Object -First 1
+        $where = if ($root) { $root.Where } else { 'Other' }
+        # 7 checks CompatiblePSEditions only in the Windows folder: modules
+        # there not marked Core load through Windows PowerShell compatibility.
+        $runsIn = switch ($where) {
+            'User, 5.1' { '5.1' }
+            'All users, 5.1' { '5.1, 7' }
+            'Windows' { if ($module.CompatiblePSEditions -contains 'Core') { '5.1, 7' } else { '5.1, 7 (compat)' } }
+            default { '7' }
+        }
+        [pscustomobject]@{
+            Name = $module.Name; Version = $module.Version; Versions = 1; Where = $where; RunsIn = $runsIn
+            Source = $sources["$($module.Name)|$($module.Version)"]; Path = $module.ModuleBase
+        }
+    }
+    $order = @{}; $i = 0; foreach ($root in $roots) { if (-not $order.Contains($root.Where)) { $order[$root.Where] = $i++ } }
+    $rows = @($rows | Sort-Object -Unique -Property Name, Where, Version, Path)
+    if (-not $All) {
+        $rows = foreach ($group in $rows | Group-Object Name, Where) {
+            $newest = $group.Group | Sort-Object Version -Descending | Select-Object -First 1
+            $newest.Versions = @($group.Group.Version | Select-Object -Unique).Count
+            $newest
+        }
+    }
+    $view = [Management.Automation.PSPropertySet]::new('DefaultDisplayPropertySet',
+        [string[]]('Name', 'Version', 'Versions', 'Where', 'RunsIn', 'Source'))
+    $rows | Sort-Object Name, { $order[$_.Where] }, @{ e = 'Version'; Descending = $true } | ForEach-Object {
+        $_.PSObject.Members.Add([Management.Automation.PSMemberSet]::new('PSStandardMembers', [Management.Automation.PSMemberInfo[]]@($view)))
+        $_
+    }
+}
 function admin {                                       # elevated Windows Terminal here
     $here = $PWD.ProviderPath
     if ($here.EndsWith('\')) { $here += '.' }          # "C:\" would escape the quote
@@ -1184,7 +1264,7 @@ function Show-ProfileHelp {
     $helpData = @'
 Topic|Section|Kind|Names|Usage|Description
 menu|Topics|Link|file|filehelp|Files and search: ll, mkcd, grep, ff, du
-menu|Topics|Link|sys|syshelp|System: df, uptime, pgrep, export, admin
+menu|Topics|Link|sys|syshelp|System: df, uptime, pgrep, psmodules, admin
 menu|Topics|Link|net|nethelp|Network and history: ports, ipa, tn, hist
 menu|Topics|Link|ssh|sshhelp|SSH: sshcopyid, sshkeys, sshconfig
 menu|Topics|Link|git|githelp|Git shortcuts: gs, ga, gd, gsw, glog
@@ -1242,6 +1322,11 @@ sys|Processes|Command|pkill|pkill NAME|Stop by name or wildcard, asking each tim
 sys|Environment|Command|env|env|List environment variables by name
 sys|Environment|Command|path|path|Print PATH entries on separate lines
 sys|Environment|Command|export|export NAME=value|Set a variable in this process environment
+sys|Modules|Command|psmodules|"psmodules [NAME] [-All]"|Installed modules for PowerShell 7 and 5.1
+sys|Modules|Note||psmodules az*|Only names starting with az
+sys|Modules|Note||psmodules -All|Every version, not just the newest
+sys|Modules|Note||psmodules -BuiltIn|Also the modules Windows and PowerShell include
+sys|Modules|Note||RunsIn|7, 5.1, or both; (compat) loads via 5.1
 net|Network|Command|ports|ports|List listening TCP ports and owning processes
 net|Network|Command|ipa|ipa|List preferred IP addresses and prefixes
 net|Network|Command|tn|tn HOST [PORT]|Test TCP using SSH config or default port 22

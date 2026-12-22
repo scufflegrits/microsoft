@@ -14,6 +14,7 @@ BeforeDiscovery {
         'df', 'uptime', 'pgrep', 'pkill', 'env', 'path', 'export', 'admin', 'color', 'title', 'psdefault', 'installdeps', 'Enable-ProfilePredictor',
         'Test-ProfileModule', 'Enable-ProfileCommandNotFound', 'Install-ProfileCommandNotFound',
         'ports', 'ipa', 'tn', 'flushdns', 'hist', 'sshkeys', 'sshcopyid', 'Invoke-ProfileSsh', 'Get-ProfileSshSetting', 'Add-ProfileSshConfigHost',
+        'psmodules', 'Get-ProfileModuleRoot',
         'sshconfig', 'Get-ProfileSshFileProblem', 'Repair-ProfileSshFile', 'Test-ProfileSshConfigSyntax', 'Invoke-ProfileEditor',
         'gs', 'ga', 'gd', 'gb', 'gsw', 'glog', 'gpl', 'gpu',
         'Get-PromptGitBranch', 'Enter-Location', 'Show-ProfileLocation',
@@ -1714,6 +1715,74 @@ Describe 'SSH keys' {
     }
 }
 
+Describe 'psmodules' {
+    BeforeAll {
+        $script:ModRoot = Join-Path $TestDrive 'modules'
+        function New-TestModule([string]$Root, [string]$Name, [string]$Version, [string[]]$Editions) {
+            $dir = Join-Path $ModRoot "$Root\$Name\$Version"
+            [void][IO.Directory]::CreateDirectory($dir)
+            $manifest = @{ Path = "$dir\$Name.psd1"; ModuleVersion = $Version }
+            if ($Editions) { $manifest.CompatiblePSEditions = $Editions }
+            New-ModuleManifest @manifest
+        }
+        New-TestModule user7 PftAlpha 1.0
+        New-TestModule user7 PftAlpha 2.0
+        New-TestModule user7 PftBeta 1.0
+        New-TestModule all51 PftAlpha 0.5
+        New-TestModule all51 PftGamma 1.0
+        New-TestModule windows PftWinCore 1.0 Core, Desktop
+        New-TestModule windows PftWinDesk 1.0 Desktop
+        New-TestModule builtin7 PftBuiltin 7.0
+    }
+    Context 'listing' {
+        BeforeEach {
+            Mock Get-ProfileModuleRoot {
+                [pscustomobject]@{ Path = "$ModRoot\user7"; Where = 'User, 7' }
+                [pscustomobject]@{ Path = "$ModRoot\builtin7"; Where = 'Built in, 7' }
+                [pscustomobject]@{ Path = "$ModRoot\all51"; Where = 'All users, 5.1' }
+                [pscustomobject]@{ Path = "$ModRoot\windows"; Where = 'Windows' }
+            }
+            Mock Get-InstalledPSResource { [pscustomobject]@{ Name = 'PftAlpha'; Version = [version]'2.0'; Repository = 'PSGallery' } }
+        }
+        It 'lists the newest version in each folder, without built-in folders' {
+            $saved = $env:PSModulePath
+            $rows = @(psmodules Pft*)
+            $env:PSModulePath | Should -Be $saved
+            $rows | ForEach-Object { "$($_.Name) $($_.Version) $($_.Versions) $($_.Where) $($_.RunsIn) $($_.Source)".Trim() } | Should -Be @(
+                'PftAlpha 2.0 2 User, 7 7 PSGallery'
+                'PftAlpha 0.5 1 All users, 5.1 5.1, 7'
+                'PftBeta 1.0 1 User, 7 7'
+                'PftGamma 1.0 1 All users, 5.1 5.1, 7')
+            $rows[0].PSStandardMembers.DefaultDisplayPropertySet.ReferencedPropertyNames | Should -Be @('Name', 'Version', 'Versions', 'Where', 'RunsIn', 'Source')
+            $rows[0].Path | Should -Be "$ModRoot\user7\PftAlpha\2.0"
+        }
+        It '-BuiltIn adds Windows and PowerShell modules, with which PowerShell loads them' {
+            $rows = @(psmodules PftW*, PftB* -BuiltIn)
+            $rows | ForEach-Object { "$($_.Name) $($_.Where) $($_.RunsIn)" } | Should -Be @(
+                'PftBeta User, 7 7'
+                'PftBuiltin Built in, 7 7'
+                'PftWinCore Windows 5.1, 7'
+                'PftWinDesk Windows 5.1, 7 (compat)')
+        }
+        It '-All lists every version, and NAME filters' {
+            @(psmodules PftAlpha -All | ForEach-Object { "$($_.Version) $($_.Where)" }) | Should -Be @('2.0 User, 7', '1.0 User, 7', '0.5 All users, 5.1')
+            @(psmodules PftG*).Name | Should -Be 'PftGamma'
+            @(psmodules NoSuchPftModule) | Should -BeNullOrEmpty
+        }
+    }
+    It 'Get-ProfileModuleRoot labels the six module folders and adds other PSModulePath entries once' {
+        $saved = $env:PSModulePath
+        try {
+            $env:PSModulePath = "$saved;C:\PftExtra;C:\PftExtra\"
+            $roots = @(Get-ProfileModuleRoot)
+            $roots.Where[0..5] | Should -Be @('User, 7', 'All users, 7', 'Built in, 7', 'User, 5.1', 'All users, 5.1', 'Windows')
+            @($roots | Where-Object Path -eq 'C:\PftExtra').Where | Should -Be 'Other'
+            ($roots.Path | Select-Object -Unique).Count | Should -Be $roots.Count
+        }
+        finally { $env:PSModulePath = $saved }
+    }
+}
+
 Describe 'SSH config file' {
     BeforeAll {
         $script:HaveSsh = [bool](Get-Command ssh -CommandType Application -ErrorAction SilentlyContinue)
@@ -2231,6 +2300,7 @@ Describe 'Built-in profile help' -Tag ProfileHelp {
             'Enable-ProfilePredictor', 'Test-ProfileModule', 'Enable-ProfileCommandNotFound', 'Install-ProfileCommandNotFound',
             'Invoke-ProfileSsh', 'Get-ProfileSshSetting', 'Add-ProfileSshConfigHost',
             'Get-ProfileSshFileProblem', 'Repair-ProfileSshFile', 'Test-ProfileSshConfigSyntax', 'Invoke-ProfileEditor',
+            'Get-ProfileModuleRoot',
             'powershell'   # an alias only after "psdefault 7"
         $inventory = foreach ($tree in $trees) {
             foreach ($node in $tree.FindAll({param($n)

@@ -11,6 +11,7 @@ collected in [References](#references).
 
 ## Unreleased
 
+- Added `psmodules`.
 - Added `sshconfig`.
 - Added how history is shared across tabs.
 
