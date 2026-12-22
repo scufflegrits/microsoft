@@ -140,6 +140,7 @@ ______________________________________________________________________
 | `sshcopyid [user@]HOST ...` | `ssh-copy-id` | Asks which key, copies it to Linux hosts, checks a key login, then offers a `~/.ssh/config` entry. `-Key NAME`, `-Port N`, `-NoConfig`. Also `ssh-copy-id` |
 | `sshkeys` | `ssh-keygen -l` | Your public keys with type, comment and SHA256 fingerprint |
 | `hist TEXT` | `history \| grep` | Searches the saved history from **every** session. The last 30 matches |
+| Up arrow / `Ctrl+R` | `PROMPT_COMMAND='history -a'` | All tabs share one history file. Up arrow: this tab's commands, plus the file as it was when the tab opened. `Ctrl+R` and `hist` also find commands from other open tabs |
 | `hist` | `history 30` | The last 30 saved lines |
 | `history` / `r N` | `history` / `!N` | Built in: this session's history, and run entry N again |
 | ` command` (leading space) | `HISTCONTROL=ignorespace` | Not saved to the history file. In 7, Up-arrow still finds it until the tab closes |

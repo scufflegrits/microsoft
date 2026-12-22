@@ -13,6 +13,10 @@ are collected in [References](#references).
 
 ## Unreleased
 
+- Added a §9 note on history across tabs. Tested in PowerShell 7.7.1 with two
+  live Windows Terminal tabs on the Windows lab host: after tab A ran a
+  command, the Up arrow in tab B, opened earlier, recalled B's own command,
+  while `Ctrl+R` found and ran A's. Not verified: Windows PowerShell 5.1.
 - `sshcopyid` was tested live, from a Windows Terminal tab in PowerShell 7.7.1,
   against RHEL 8.10 (OpenSSH 8.0) and RHEL 10.2 (OpenSSH 9.9), both with
   SELinux enforcing, and Debian 13 (OpenSSH 10.0, `sh` is dash, no

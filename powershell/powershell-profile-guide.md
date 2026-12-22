@@ -845,6 +845,12 @@ folders, and changes to it. A new folder is empty, so it lists nothing.
 - **`hist`** searches the saved history file, so it finds commands from
   every past session using the same history file. `Get-History` (`history`) only sees the
   current session.
+- **History across tabs**: every tab adds each command to the same history
+  file as soon as it runs. A new tab loads all of it. In a tab that's already
+  open, the Up arrow recalls only that tab's own commands and what was in the
+  file when the tab opened, so it stays predictable; `Ctrl+R` and `hist` also
+  find commands just run in other open tabs. This is PSReadLine's default; the
+  profile doesn't change it.
 
 Built-in aliases that surprise people coming from bash:
 
