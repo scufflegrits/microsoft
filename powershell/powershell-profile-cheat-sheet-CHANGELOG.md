@@ -11,6 +11,7 @@ collected in [References](#references).
 
 ## Unreleased
 
+- Added `sshconfig`.
 - Added how history is shared across tabs.
 
 ## r2.4.5 — 2026-12-21

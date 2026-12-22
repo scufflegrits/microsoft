@@ -289,12 +289,15 @@ function rm {                                          # rm [-r] [-f] [-rf] PATH
         Remove-Item @splat
     }
 }
-function Edit-Profile {                                # $EDITOR ~/.bashrc
+function Invoke-ProfileEditor {
+    # Opens Path in $env:EDITOR, or Notepad when EDITOR isn't set. Shared by
+    # Edit-Profile and sshconfig, so both follow the same rule.
+    param([Parameter(Mandatory)][string]$Path)
     $editor = $env:EDITOR
     if ([string]::IsNullOrWhiteSpace($editor)) { $editor = 'notepad' }
     if ([IO.File]::Exists($editor)) {
         # A full executable path alone can contain spaces even without quotes.
-        & $editor $ProfileSource
+        & $editor $Path
         return
     }
     # Tokenize in argument position so quoted paths and options stay together.
@@ -307,8 +310,9 @@ function Edit-Profile {                                # $EDITOR ~/.bashrc
         throw 'Set EDITOR to an executable followed by optional literal arguments. Quote paths that contain spaces.'
     }
     $editorArgs = @($parts | Select-Object -Skip 1 -ExpandProperty Content)
-    & ($parts[0].Content) @editorArgs $ProfileSource
+    & ($parts[0].Content) @editorArgs $Path
 }
+function Edit-Profile { Invoke-ProfileEditor $ProfileSource }   # $EDITOR ~/.bashrc
 # No "reload" function: dot-sourcing inside a function loads into that
 # function's scope, which is discarded. Reload by typing:  . $PROFILE.CurrentUserAllHosts
 
@@ -842,7 +846,8 @@ function Add-ProfileSshConfigHost {
         [IO.File]::Copy($ConfigPath, $backup)
     }
     else { [void][IO.Directory]::CreateDirectory((Split-Path -Parent $ConfigPath)) }
-    # Appended as UTF-8 without a BOM: Windows OpenSSH can't read a BOM.
+    # Appended as UTF-8 without a BOM, as OpenSSH on Linux expects. (Windows
+    # OpenSSH 9.5 reads either.)
     [IO.File]::AppendAllText($ConfigPath, $block, [Text.UTF8Encoding]::new($false))
     "Added to $ConfigPath$(if ($backup) { " (backup: $(Split-Path -Leaf $backup))" }):"
     $lines | ForEach-Object { "    $_" }
@@ -923,6 +928,116 @@ function sshcopyid {                                   # ssh-copy-id [-i KEY] [-
     }
 }
 Set-Alias -Name ssh-copy-id -Value sshcopyid
+function Get-ProfileSshFileProblem {
+    # Why Windows OpenSSH would refuse this config file ("Bad owner or
+    # permissions"): the owner must be the user, SYSTEM or Administrators, and
+    # no one else may write to it. Others may read it. Checked against OpenSSH
+    # 9.5 on Windows 11: write or append access for Users or Everyone is
+    # refused; read, delete and change-permissions access are not.
+    param([string]$Path)
+    $acl = Get-Acl -LiteralPath $Path
+    $me = [Security.Principal.WindowsIdentity]::GetCurrent().User.Value
+    $trusted = $me, 'S-1-5-18', 'S-1-5-32-544'
+    $nameOf = {
+        param($sid)
+        try { $sid.Translate([Security.Principal.NTAccount]).Value } catch { $sid.Value }
+    }
+    $owner = $acl.GetOwner([Security.Principal.SecurityIdentifier])
+    if ($trusted -notcontains $owner.Value) { "it is owned by $(& $nameOf $owner)" }
+    # Write data, append data, generic write, generic all.
+    $writeRights = 0x2 -bor 0x4 -bor 0x40000000 -bor 0x10000000
+    $writers = foreach ($rule in $acl.GetAccessRules($true, $true, [Security.Principal.SecurityIdentifier])) {
+        if ($rule.AccessControlType -eq 'Allow' -and $trusted -notcontains $rule.IdentityReference.Value -and
+            ([int64]$rule.FileSystemRights -band $writeRights)) { & $nameOf $rule.IdentityReference }
+    }
+    foreach ($name in $writers | Select-Object -Unique) { "$name can change it" }
+}
+function Repair-ProfileSshFile {
+    # Leaves access to the user, SYSTEM and Administrators only, with full
+    # control and no inherited entries, and makes the user the owner if the
+    # owner isn't one of those. The user owns the file, so no elevation.
+    param([string]$Path)
+    $acl = Get-Acl -LiteralPath $Path
+    $me = [Security.Principal.WindowsIdentity]::GetCurrent().User
+    $acl.SetAccessRuleProtection($true, $false)
+    foreach ($rule in @($acl.GetAccessRules($true, $false, [Security.Principal.SecurityIdentifier]))) {
+        $acl.PurgeAccessRules($rule.IdentityReference)
+    }
+    foreach ($sid in $me.Value, 'S-1-5-18', 'S-1-5-32-544') {
+        $acl.AddAccessRule([Security.AccessControl.FileSystemAccessRule]::new(
+                [Security.Principal.SecurityIdentifier]$sid, 'FullControl', 'Allow'))
+    }
+    if (@($me.Value, 'S-1-5-18', 'S-1-5-32-544') -notcontains $acl.GetOwner([Security.Principal.SecurityIdentifier]).Value) {
+        $acl.SetOwner($me)
+    }
+    Set-Acl -LiteralPath $Path -AclObject $acl
+}
+function Test-ProfileSshConfigSyntax {
+    # ssh's own complaints about the config, such as "line 3: Bad
+    # configuration option: bogus", or nothing. ssh -G reads it without
+    # connecting. Its output goes to files: through pipes, with no console,
+    # ssh -G waits forever after an error (Windows OpenSSH 9.5).
+    param([string]$Path)
+    $ssh = Get-Command ssh -CommandType Application -ErrorAction SilentlyContinue | Select-Object -First 1
+    if (-not $ssh) { return }
+    $base = Join-Path ([IO.Path]::GetTempPath()) "sshconfig-$([guid]::NewGuid().ToString('n'))"
+    [IO.File]::WriteAllText("$base.in", '')
+    try {
+        $process = Start-Process -FilePath $ssh.Source -NoNewWindow -PassThru `
+            -ArgumentList '-T', '-G', '-F', "`"$Path`"", 'sshconfig-check' `
+            -RedirectStandardInput "$base.in" -RedirectStandardOutput "$base.out" -RedirectStandardError "$base.err"
+        $null = $process.Handle   # keeps the exit code readable after exit
+        if (-not $process.WaitForExit(10000)) { $process.Kill(); 'ssh did not finish reading it'; return }
+        if ($process.ExitCode) {
+            $lines = @(Get-Content -LiteralPath "$base.err" | Where-Object { $_ -match '\S' })
+            $located = @($lines | Where-Object { $_ -match '(line \d+: .*)$' } | ForEach-Object { $Matches[1] })
+            if ($located) { $located } else { $lines }
+        }
+    }
+    finally { Remove-Item -LiteralPath "$base.in", "$base.out", "$base.err" -ErrorAction SilentlyContinue }
+}
+function sshconfig {                                   # $EDITOR ~/.ssh/config
+    # Opens the SSH config in $env:EDITOR or Notepad, creating it if missing,
+    # after reporting what would make ssh refuse it: an owner or permissions
+    # Windows OpenSSH won't accept, or a line ssh can't read. -Check only
+    # checks; -Fix repairs the permissions and doesn't open the editor.
+    # An editor that waits (EDITOR='code --wait') gets the file checked again
+    # once it returns, if it was saved. Notepad returns at once, so run
+    # sshconfig -Check after saving there.
+    [CmdletBinding()]
+    param([switch]$Check, [switch]$Fix, [string]$Path = (Join-Path $HOME '.ssh\config'))
+    if (-not [IO.File]::Exists($Path)) {
+        if ($Check -or $Fix) { "No $Path yet. sshconfig alone creates it."; return }
+        [void][IO.Directory]::CreateDirectory((Split-Path -Parent $Path))
+        [IO.File]::WriteAllText($Path, '')
+        "Created $Path (empty)."
+    }
+    else {
+        $problems = @(Get-ProfileSshFileProblem $Path)
+        if ($problems -and $Fix) {
+            Repair-ProfileSshFile $Path
+            $left = @(Get-ProfileSshFileProblem $Path)
+            if ($left) { foreach ($problem in $left) { "Could not fix ${Path}: $problem." } }
+            else { "Fixed ${Path}: only you, SYSTEM and Administrators can change it now." }
+        }
+        elseif ($problems) {
+            foreach ($problem in $problems) { "ssh will refuse ${Path}: $problem." }
+            'To fix: sshconfig -Fix'
+        }
+        elseif ($Fix) { "Nothing to fix: the owner and permissions of $Path are fine." }
+        $syntax = @(Test-ProfileSshConfigSyntax $Path)
+        foreach ($line in $syntax) { "ssh can't read ${Path}: $line" }
+        if ($Check -and -not $problems -and -not $syntax) { "$Path is fine: ssh can read it, and only you, SYSTEM and Administrators can change it." }
+    }
+    if ($Check -or $Fix) { return }
+    $saved = [IO.File]::GetLastWriteTimeUtc($Path)
+    Invoke-ProfileEditor $Path
+    if ([IO.File]::Exists($Path) -and [IO.File]::GetLastWriteTimeUtc($Path) -ne $saved) {
+        $after = @(Get-ProfileSshFileProblem $Path | ForEach-Object { "ssh will refuse ${Path}: $_." }) +
+        @(Test-ProfileSshConfigSyntax $Path | ForEach-Object { "ssh can't read ${Path}: $_" })
+        if ($after) { $after } else { "Checked after saving: ssh can read $Path." }
+    }
+}
 
 # --- 2.8 Git ----------------------------------------------------------------
 # Each passes extra arguments through: gd --staged, glog -50, gpu -u origin x.
@@ -1071,7 +1186,7 @@ Topic|Section|Kind|Names|Usage|Description
 menu|Topics|Link|file|filehelp|Files and search: ll, mkcd, grep, ff, du
 menu|Topics|Link|sys|syshelp|System: df, uptime, pgrep, export, admin
 menu|Topics|Link|net|nethelp|Network and history: ports, ipa, tn, hist
-menu|Topics|Link|ssh|sshhelp|SSH keys: sshcopyid, sshkeys, SSH config hosts
+menu|Topics|Link|ssh|sshhelp|SSH: sshcopyid, sshkeys, sshconfig
 menu|Topics|Link|git|githelp|Git shortcuts: gs, ga, gd, gsw, glog
 menu|Topics|Link|term|termhelp|Keys, Tab completion, prompt, tab color and title
 menu|Profile|Command|Edit-Profile|Edit-Profile|Open the profile in your editor
@@ -1144,6 +1259,9 @@ ssh|Keys|Note||sshcopyid -Port 2222 HOST|Connect on another port
 ssh|Keys|Note||ssh-copy-id|The same command, by its Linux name
 ssh|Keys|Note||Linux and Unix servers|Needs sh on the server; not for Windows servers
 ssh|Keys|Command|sshkeys|sshkeys|List your keys: type, comment, fingerprint
+ssh|SSH config|Command|sshconfig|"sshconfig [-Check|-Fix]"|Edit ~/.ssh/config after checking it
+ssh|SSH config|Note||sshconfig -Check|Permissions and syntax only; run after saving
+ssh|SSH config|Note||sshconfig -Fix|Only you, SYSTEM and Administrators can change it
 ssh|SSH config|Note||Name for ~/.ssh/config|After a working login, add a Host entry
 ssh|SSH config|Note||ssh web01|Then connects with that user and key
 ssh|SSH config|Note||Existing entries|Reported with the line to add; never changed

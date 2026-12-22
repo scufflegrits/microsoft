@@ -14,6 +14,7 @@ BeforeDiscovery {
         'df', 'uptime', 'pgrep', 'pkill', 'env', 'path', 'export', 'admin', 'color', 'title', 'psdefault', 'installdeps', 'Enable-ProfilePredictor',
         'Test-ProfileModule', 'Enable-ProfileCommandNotFound', 'Install-ProfileCommandNotFound',
         'ports', 'ipa', 'tn', 'flushdns', 'hist', 'sshkeys', 'sshcopyid', 'Invoke-ProfileSsh', 'Get-ProfileSshSetting', 'Add-ProfileSshConfigHost',
+        'sshconfig', 'Get-ProfileSshFileProblem', 'Repair-ProfileSshFile', 'Test-ProfileSshConfigSyntax', 'Invoke-ProfileEditor',
         'gs', 'ga', 'gd', 'gb', 'gsw', 'glog', 'gpl', 'gpu',
         'Get-PromptGitBranch', 'Enter-Location', 'Show-ProfileLocation',
         'Get-SshConfigHost', 'Get-WslDistribution', 'Update-ProfileCompletion',
@@ -1713,6 +1714,78 @@ Describe 'SSH keys' {
     }
 }
 
+Describe 'SSH config file' {
+    BeforeAll {
+        $script:HaveSsh = [bool](Get-Command ssh -CommandType Application -ErrorAction SilentlyContinue)
+        function Add-Access([string]$Path, [string]$Sid, [string]$Rights) {
+            $acl = Get-Acl -LiteralPath $Path
+            $acl.AddAccessRule([Security.AccessControl.FileSystemAccessRule]::new(
+                    [Security.Principal.SecurityIdentifier]$Sid, $Rights, 'Allow'))
+            Set-Acl -LiteralPath $Path -AclObject $acl
+        }
+    }
+    BeforeEach {
+        $script:Config = Join-Path $TestDrive "$([guid]::NewGuid().ToString('n'))\config"
+        Mock Invoke-ProfileEditor { "editor: $Path" }
+    }
+    It 'creates a missing config, empty, then opens it' {
+        sshconfig -Path $Config | Should -Be @("Created $Config (empty).", "editor: $Config")
+        [IO.File]::ReadAllBytes($Config).Count | Should -Be 0
+    }
+    It '-Check and -Fix create nothing and open nothing' {
+        sshconfig -Path $Config -Check | Should -Be "No $Config yet. sshconfig alone creates it."
+        sshconfig -Path $Config -Fix | Should -Be "No $Config yet. sshconfig alone creates it."
+        Test-Path -LiteralPath $Config | Should -BeFalse
+        Should -Invoke Invoke-ProfileEditor -Times 0 -Exactly
+    }
+    It 'says a good config is fine' {
+        if (-not $HaveSsh) { Set-ItResult -Skipped -Because 'ssh is not installed' }
+        $null = sshconfig -Path $Config
+        Set-Content -LiteralPath $Config -Value "Host web1`n    HostName 10.0.0.5"
+        sshconfig -Path $Config -Check | Should -Be "$Config is fine: ssh can read it, and only you, SYSTEM and Administrators can change it."
+        Should -Invoke Invoke-ProfileEditor -Times 1 -Exactly
+    }
+    It 'reports a line ssh cannot read, then still opens the editor' {
+        if (-not $HaveSsh) { Set-ItResult -Skipped -Because 'ssh is not installed' }
+        $null = sshconfig -Path $Config
+        Set-Content -LiteralPath $Config -Value "Host web1`n    HostName 10.0.0.5`n    Bogus yes"
+        $sw = [Diagnostics.Stopwatch]::StartNew()
+        sshconfig -Path $Config | Should -Be @("ssh can't read ${Config}: line 3: Bad configuration option: bogus", "editor: $Config")
+        $sw.Elapsed.TotalSeconds | Should -BeLessThan 9
+    }
+    It 'checks again after an editor that waits saves the file' {
+        if (-not $HaveSsh) { Set-ItResult -Skipped -Because 'ssh is not installed' }
+        $null = sshconfig -Path $Config
+        Mock Invoke-ProfileEditor { [IO.File]::WriteAllText($Path, "Host a`n    Bogus yes`n"); [IO.File]::SetLastWriteTimeUtc($Path, [datetime]::UtcNow.AddMinutes(1)) }
+        sshconfig -Path $Config | Should -Be "ssh can't read ${Config}: line 2: Bad configuration option: bogus"
+        Mock Invoke-ProfileEditor { [IO.File]::WriteAllText($Path, "Host a`n    HostName b`n"); [IO.File]::SetLastWriteTimeUtc($Path, [datetime]::UtcNow.AddMinutes(2)) }
+        # The old error is reported before opening; the saved file is fine.
+        sshconfig -Path $Config | Should -Be @("ssh can't read ${Config}: line 2: Bad configuration option: bogus", "Checked after saving: ssh can read $Config.")
+    }
+    It 'reports and fixes others who can change it, but not readers' {
+        $null = sshconfig -Path $Config
+        Add-Access $Config 'S-1-1-0' 'Read'
+        @(Get-ProfileSshFileProblem $Config) | Should -BeNullOrEmpty
+        Add-Access $Config 'S-1-5-32-545' 'Modify'
+        Add-Access $Config 'S-1-1-0' 'AppendData'
+        $users = ([Security.Principal.SecurityIdentifier]'S-1-5-32-545').Translate([Security.Principal.NTAccount]).Value
+        $everyone = ([Security.Principal.SecurityIdentifier]'S-1-1-0').Translate([Security.Principal.NTAccount]).Value
+        $out = @(sshconfig -Path $Config -Check)
+        $out | Should -Contain "ssh will refuse ${Config}: $users can change it."
+        $out | Should -Contain "ssh will refuse ${Config}: $everyone can change it."
+        $out | Should -Contain 'To fix: sshconfig -Fix'
+        @(sshconfig -Path $Config -Fix)[0] | Should -Be "Fixed ${Config}: only you, SYSTEM and Administrators can change it now."
+        $acl = Get-Acl -LiteralPath $Config
+        $acl.AreAccessRulesProtected | Should -BeTrue
+        $me = [Security.Principal.WindowsIdentity]::GetCurrent().User.Value
+        @($acl.GetAccessRules($true, $true, [Security.Principal.SecurityIdentifier]) | ForEach-Object { $_.IdentityReference.Value } | Sort-Object) |
+            Should -Be @(@($me, 'S-1-5-18', 'S-1-5-32-544') | Sort-Object)
+        @(Get-ProfileSshFileProblem $Config) | Should -BeNullOrEmpty
+        sshconfig -Path $Config -Fix | Select-Object -First 1 | Should -Be "Nothing to fix: the owner and permissions of $Config are fine."
+        Should -Invoke Invoke-ProfileEditor -Times 1 -Exactly
+    }
+}
+
 Describe 'Other completers' {
     It 'Get-WslDistribution reads names from the registry' {
         $key = 'HKCU:\Software\PowerShellProfileTests\Lxss'
@@ -2157,6 +2230,7 @@ Describe 'Built-in profile help' -Tag ProfileHelp {
             'Get-ProfileCompletionCache','Register-ProfileCachedCompletion',
             'Enable-ProfilePredictor', 'Test-ProfileModule', 'Enable-ProfileCommandNotFound', 'Install-ProfileCommandNotFound',
             'Invoke-ProfileSsh', 'Get-ProfileSshSetting', 'Add-ProfileSshConfigHost',
+            'Get-ProfileSshFileProblem', 'Repair-ProfileSshFile', 'Test-ProfileSshConfigSyntax', 'Invoke-ProfileEditor',
             'powershell'   # an alias only after "psdefault 7"
         $inventory = foreach ($tree in $trees) {
             foreach ($node in $tree.FindAll({param($n)

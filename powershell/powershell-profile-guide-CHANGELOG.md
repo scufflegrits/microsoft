@@ -13,6 +13,19 @@ are collected in [References](#references).
 
 ## Unreleased
 
+- Added `sshconfig`, which opens `~/.ssh/config` in `$env:EDITOR` (creating
+  it if missing) after reporting an owner or permissions Windows OpenSSH would
+  refuse, and lines `ssh -G` can't read. `-Check` only checks; `-Fix` repairs
+  the permissions. `Edit-Profile` and `sshconfig` now share one editor helper.
+  Tested on the Windows lab host in a non-elevated Windows Terminal tab: write
+  access for Users made `ssh` stop with `Bad owner or permissions`, `-Check`
+  named Users, and after `-Fix` `ssh` read the file again. Probes there showed
+  that read, delete and change-permissions access for others are accepted,
+  that Windows OpenSSH 9.5 reads a config with a byte-order mark (a code
+  comment said otherwise and is corrected), and that it used private keys
+  other users could read, so `sshkeys` doesn't warn about key permissions.
+  Through pipes with no console, `ssh -G` waits forever after a config error,
+  so the syntax check sends its output to files.
 - Added a §9 note on history across tabs. Tested in PowerShell 7.7.1 with two
   live Windows Terminal tabs on the Windows lab host: after tab A ran a
   command, the Up arrow in tab B, opened earlier, recalled B's own command,

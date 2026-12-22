@@ -632,7 +632,7 @@ Set-Alias -Name mcd -Value mkcd
 | Basics (2.3, 2.4) | `which`, `np`, `ll`, `..`, `...`, `mkcd` (and `mcd`), `cd` (`..`, `...`, and `cd` list the folder), `touch`, `rm` (takes `-rf`), `Edit-Profile` |
 | Files and search (2.5) | `grep`, `ff`, `lt`, `head`, `tail`, `wc`, `du`, `open` |
 | System (2.6) | `df`, `uptime`, `pgrep`, `pkill`, `env`, `path`, `export`, `admin`, `color`, `title`, `psdefault`, `installdeps` |
-| Network and history (2.7) | `ports`, `ipa`, `tn`, `flushdns`, `hist`, `sshkeys`, `sshcopyid` (and `ssh-copy-id`) |
+| Network and history (2.7) | `ports`, `ipa`, `tn`, `flushdns`, `hist`, `sshkeys`, `sshcopyid` (and `ssh-copy-id`), `sshconfig` |
 | Git (2.8) | `gs`, `ga`, `gd`, `gb`, `gsw`, `glog`, `gpl`, `gpu` |
 
 ### Built-in profile help
@@ -842,6 +842,17 @@ folders, and changes to it. A new folder is empty, so it lists nothing.
   step, and `-Name web01` answers it without asking.
 - **`sshkeys`** lists your public keys with their type, comment and SHA256
   fingerprint, as `ssh-keygen -l` shows them.
+- **`sshconfig`** opens `~/.ssh/config` in your editor (`$env:EDITOR`, the
+  same rule as `Edit-Profile`), creating an empty one if there's none. First it
+  reports what would make `ssh` refuse the file. Windows OpenSSH stops with
+  `Bad owner or permissions` when the owner isn't you, SYSTEM or
+  Administrators, or when anyone else can write to it; others reading it is
+  fine. It also reports lines `ssh` can't read, with the line number, by asking
+  `ssh -G`. `sshconfig -Check` only checks; `sshconfig -Fix` leaves access to
+  you, SYSTEM and Administrators only and makes you the owner if needed, which
+  needs no elevation because the file is yours. With an editor that waits,
+  such as `code --wait`, it checks again after you save and close; Notepad
+  returns at once, so run `sshconfig -Check` after saving there.
 - **`hist`** searches the saved history file, so it finds commands from
   every past session using the same history file. `Get-History` (`history`) only sees the
   current session.
@@ -1654,6 +1665,7 @@ ______________________________________________________________________
 | `Install-Profile.ps1 cannot be loaded ... not digitally signed` | The folder came from a ZIP download (Mark of the Web) | Read the scripts, then `Get-ChildItem -Recurse \| Unblock-File` in the folder (§5). |
 | `sshcopyid` says the server must run sh | The server's login shell isn't `sh`-compatible, or it's a Windows server | Add the key by hand on that server. Windows servers keep keys in `administrators_authorized_keys` for administrators. |
 | `sshcopyid` says the login with the key failed | The key has a passphrase that `ssh` can't ask for while checking, or the server refuses keys | Run `ssh-add` for the key, then `ssh -i KEY HOST`. On the server, check `PubkeyAuthentication` and the permissions of `~/.ssh`. |
+| `Bad owner or permissions on ...ssh/config` | Someone other than you, SYSTEM or Administrators can write to the file, or owns it; common after copying it from another machine or a share | `sshconfig -Check` names who; `sshconfig -Fix` repairs it. |
 | `Not added to ...config: an earlier entry ... takes precedence` | A `Host *` or other entry above sets the same option, and `ssh` uses the first value it finds | Put the printed lines above that entry, or remove the option from it. |
 | `ssh <Tab>` offers files, not hosts | No usable literal aliases, or an Include matched unexpected files | `Get-SshConfigHost` shows what was found (§10). |
 | `gh <Tab>` (or kubectl, uv...) offers files | Missing cache or failed first load | Check execution policy (§4), run `Update-ProfileCompletion -Verbose`, then open a new tab (§10). |
