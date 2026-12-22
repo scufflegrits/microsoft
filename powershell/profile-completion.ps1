@@ -18,8 +18,9 @@
 # --- 1. SSH host names from the user's OpenSSH configuration ----------------
 function Get-SshConfigHost {
     # Hosts from an OpenSSH client config, following Include lines, as
-    # objects: Host, HostName, Port, User. Patterns (*, ?, !) are skipped.
-    # For each host the first value seen wins, as in ssh itself.
+    # objects: Host, HostName, Port, User, IdentityFile. Patterns (*, ?, !) are
+    # skipped. For each host the first value seen wins, as in ssh itself; every
+    # IdentityFile is kept, since ssh tries them all.
     param([string]$Path = (Join-Path $HOME '.ssh\config'), [int]$Depth = 0)
     if ($Depth -gt 5 -or -not (Test-Path -LiteralPath $Path)) { return }
     $sshDir = Join-Path $HOME '.ssh'
@@ -78,13 +79,17 @@ function Get-SshConfigHost {
                 $block = @(foreach ($h in Split-ConfigValue $value) {
                         if ($h -and $h -notmatch '[*?!\s]') {
                             if (-not $hostsByName.Contains($h)) {
-                                $hostsByName[$h] = [pscustomobject]@{ Host = $h; HostName = $null; Port = $null; User = $null }
+                                $hostsByName[$h] = [pscustomobject]@{ Host = $h; HostName = $null; Port = $null; User = $null; IdentityFile = @() }
                             }
                             $hostsByName[$h]
                         }
                     })
             }
             'Match' { $block = @() }
+            'IdentityFile' {
+                $value = Split-ConfigValue $value | Select-Object -First 1
+                foreach ($b in $block) { $b.IdentityFile += $value }
+            }
             { $_ -in 'HostName', 'Port', 'User' } {
                 # Drops quotes and a trailing comment, as ssh does.
                 $value = Split-ConfigValue $value | Select-Object -First 1
@@ -127,6 +132,13 @@ $__profileHostCompleter = {
 }
 Register-ArgumentCompleter -Native -CommandName ssh, scp, sftp -ScriptBlock $__profileHostCompleter
 Register-ArgumentCompleter -CommandName tn, Test-NetConnection -ParameterName ComputerName -ScriptBlock $__profileHostCompleter
+Register-ArgumentCompleter -CommandName sshcopyid, ssh-copy-id -ParameterName Target -ScriptBlock $__profileHostCompleter
+Register-ArgumentCompleter -CommandName sshcopyid, ssh-copy-id -ParameterName Key -ScriptBlock {
+    param($commandName, $parameterName, $wordToComplete)
+    Get-ChildItem -LiteralPath (Join-Path $HOME '.ssh') -Filter '*.pub' -File -ErrorAction SilentlyContinue |
+        ForEach-Object { $_.Name.Substring(0, $_.Name.Length - 4) } | Where-Object { $_ -like "$wordToComplete*" } |
+        ForEach-Object { [System.Management.Automation.CompletionResult]::new($_, $_, 'ParameterValue', $_) }
+}
 Register-ArgumentCompleter -CommandName Enter-PSSession, New-PSSession, Invoke-Command -ParameterName HostName -ScriptBlock $__profileHostCompleter
 
 # --- 2. Git, process names, WSL distributions, and pip ----------------------

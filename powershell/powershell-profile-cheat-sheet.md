@@ -43,6 +43,7 @@ After installing the profile, open a new interactive tab.
 | `filehelp` or `h file` | Folders, files and search |
 | `syshelp` or `h sys` | Processes, environment and system |
 | `nethelp` or `h net` | Network and history |
+| `sshhelp` or `h ssh` | SSH keys and SSH config hosts |
 | `githelp` or `h git` | Git shortcuts |
 | `termhelp` or `h term` | Keys, Tab completion, prompt, tab color and title |
 | `h grep`, `h 'git switch'`, `h '-r'` | Find literal text anywhere in the topics or Profile section |
@@ -136,6 +137,8 @@ ______________________________________________________________________
 | `ipa` | `ip -br a` | Addresses per interface, as `address/prefix` |
 | `tn HOST [PORT]` | `nc -zv` | `tn 10.0.0.5 443`. Look at `TcpTestSucceeded`. An `~/.ssh/config` alias works too: `tn web1` uses its HostName and Port (default 22) |
 | `flushdns` | `resolvectl flush-caches` | Needs an elevated session |
+| `sshcopyid [user@]HOST ...` | `ssh-copy-id` | Asks which key, copies it to Linux hosts, checks a key login, then offers a `~/.ssh/config` entry. `-Key NAME`, `-Port N`, `-NoConfig`. Also `ssh-copy-id` |
+| `sshkeys` | `ssh-keygen -l` | Your public keys with type, comment and SHA256 fingerprint |
 | `hist TEXT` | `history \| grep` | Searches the saved history from **every** session. The last 30 matches |
 | `hist` | `history 30` | The last 30 saved lines |
 | `history` / `r N` | `history` / `!N` | Built in: this session's history, and run entry N again |
@@ -198,7 +201,8 @@ ______________________________________________________________________
 | -- | -- |
 | `ssh ` · `sftp ` · `ssh user@` · `ssh -J ` | Literal aliases from `~/.ssh/config` and its includes. Aliases containing spaces are skipped |
 | `scp ` | `host:`, then type the remote path |
-| `tn ` · `Test-NetConnection -ComputerName ` · `Enter-PSSession -HostName ` | The same hosts |
+| `tn ` · `Test-NetConnection -ComputerName ` · `Enter-PSSession -HostName ` · `sshcopyid ` | The same hosts |
+| `sshcopyid -Key ` | Key names from `~/.ssh` |
 | `git ` | Subcommands and your git aliases |
 | `git switch ` · `gsw ` | Local branches, plus remote ones without `origin/` |
 | `git checkout ` · `git merge ` · `glog ` · `gd ` | Local and remote branches |
@@ -309,6 +313,9 @@ ______________________________________________________________________
 | `color blue` doesn't change the tab | A color picked from the tab's right-click menu takes precedence; reset it there |
 | `title a;b` runs `b` as a command | `;` ends a command. Type `title` alone and answer the question, or quote: `title 'a;b'` |
 | `title web01` doesn't rename the tab | A name typed in the tab takes precedence (rename it to nothing), and `suppressApplicationTitle` keeps a profile's title fixed |
+| `sshcopyid`: server must run sh | Its login shell isn't sh-compatible, or it's a Windows server; add the key by hand |
+| `sshcopyid`: key login failed | A key with a passphrase needs `ssh-add` first; then `ssh -i KEY HOST` |
+| Config entry `Not added` | An earlier `Host *` sets the same option; put the printed lines above it |
 | `ssh <Tab>` or `gh <Tab>` offers files | Check `Get-SshConfigHost` for SSH. For cached tools, run `Update-ProfileCompletion -Verbose`, then open a new tab. `AllSigned` refuses unsigned scripts |
 | `Install-Profile.ps1 ... is not digitally signed` | The folder came from a ZIP: `Get-ChildItem -Recurse \| Unblock-File` |
 | Installer lists a tool as `failed` | Its previous cache is preserved. Retry with `Update-ProfileCompletion`, then open a new tab. |

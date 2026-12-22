@@ -632,16 +632,17 @@ Set-Alias -Name mcd -Value mkcd
 | Basics (2.3, 2.4) | `which`, `np`, `ll`, `..`, `...`, `mkcd` (and `mcd`), `cd` (`..`, `...`, and `cd` list the folder), `touch`, `rm` (takes `-rf`), `Edit-Profile` |
 | Files and search (2.5) | `grep`, `ff`, `lt`, `head`, `tail`, `wc`, `du`, `open` |
 | System (2.6) | `df`, `uptime`, `pgrep`, `pkill`, `env`, `path`, `export`, `admin`, `color`, `title`, `psdefault`, `installdeps` |
-| Network and history (2.7) | `ports`, `ipa`, `tn`, `flushdns`, `hist` |
+| Network and history (2.7) | `ports`, `ipa`, `tn`, `flushdns`, `hist`, `sshkeys`, `sshcopyid` (and `ssh-copy-id`) |
 | Git (2.8) | `gs`, `ga`, `gd`, `gb`, `gsw`, `glog`, `gpl`, `gpu` |
 
 ### Built-in profile help
 
 Type `h` at an interactive prompt. `aliashelp` and `Show-ProfileHelp` open the
 same menu. Try `h file` for files and search, `h sys` for system commands,
-`h net` for networking and history, `h git` for Git or `h term` for keys,
+`h net` for networking and history, `h ssh` for SSH keys, `h git` for Git or
+`h term` for keys,
 completion, the prompt, and the tab's color and title. You can also type `filehelp`,
-`syshelp`, `nethelp`, `githelp` or `termhelp` directly. Names ignore case.
+`syshelp`, `nethelp`, `sshhelp`, `githelp` or `termhelp` directly. Names ignore case.
 
 `h githelp` opens the Git topic. Other queries search the topics and the
 menu's Profile section for literal text, ignoring case. Exact command
@@ -812,6 +813,35 @@ folders, and changes to it. A new folder is empty, so it lists nothing.
 - **`admin`** opens an elevated Windows Terminal in the current folder
   (through UAC). It's separate from `sudo`, which runs one command elevated
   if Sudo for Windows is enabled in Settings.
+- **`sshcopyid`** (also `ssh-copy-id`, which Windows doesn't include) copies a
+  public key to Linux or other Unix servers: `sshcopyid admin@web01`. It lists
+  your `~/.ssh/*.pub` keys and asks which one to copy (`-Key id_ed25519` skips
+  the question), then `ssh` asks for the password. On the server it creates
+  `~/.ssh` with private permissions, adds the key only if it isn't there, keeps
+  a final newline in `authorized_keys` and, where `restorecon` exists (RHEL with
+  SELinux), fixes the security labels. It then logs in with the key alone, with
+  password login turned off, to check that the key works. The server's login
+  shell must be `sh`-compatible (bash, dash, zsh); Windows servers aren't
+  supported. `-Port 2222` connects on another port. The command sent to the
+  server uses single quotes only, because Windows PowerShell 5.1 drops double
+  quotes inside arguments to programs.
+- **SSH config entry**: after the key works, `sshcopyid` asks for a name and adds
+  a `Host` entry with `HostName`, `User`, `Port` (if not 22) and `IdentityFile`
+  to `~/.ssh/config`, so `ssh NAME` connects with that key. It suggests the first
+  part of a DNS name (`web01` for `web01.lab.example`), or `web01-root` when
+  `web01` already reaches that server as another user; an IP address gets no
+  suggestion. Enter or `-` skips. Existing entries are never changed: if the
+  name you used, or another name for the same server, user and port, is already
+  there, it says so and shows the `IdentityFile` line to add yourself if that
+  entry doesn't use the key. A name already used for another server is refused.
+  Before writing, it checks with `ssh -G` that the new entry would really be
+  used: `ssh` takes the first value it finds, so an earlier `Host *` that sets
+  `User` would win; then nothing is written and it shows the lines to put above
+  that entry. It backs up the file to `config.bak-DATE` first, keeps its line
+  endings, and writes UTF-8 without a byte-order mark. `-NoConfig` skips this
+  step, and `-Name web01` answers it without asking.
+- **`sshkeys`** lists your public keys with their type, comment and SHA256
+  fingerprint, as `ssh-keygen -l` shows them.
 - **`hist`** searches the saved history file, so it finds commands from
   every past session using the same history file. `Get-History` (`history`) only sees the
   current session.
@@ -1584,6 +1614,7 @@ Check the following in a new PowerShell 7 tab.
 - [ ] In Windows Terminal, `$PSStyle.Progress.UseOSCIndicator` is `True`.
 - [ ] `git switch <Tab>` offers your branches, and `ssh <Tab>` your
   `~/.ssh/config` hosts.
+- [ ] `sshkeys` lists your keys, and `h ssh` opens the SSH help.
 - [ ] `Update-ProfileCompletion` lists each tool as `cached` or
   `not installed`, and `gh <Tab>` (if gh is installed) completes
   subcommands. If a tool reports `failed`, its last working cache is preserved.
@@ -1615,6 +1646,9 @@ ______________________________________________________________________
 | New tabs open slowly | Something heavy in the profile | Compare `$ProfileLoadMs` and the §14 timings; remove imports and external calls. |
 | Removed something from the profile but it's still there | It's still defined in the open session | Open a new tab. Reloading doesn't remove definitions (§9). |
 | `Install-Profile.ps1 cannot be loaded ... not digitally signed` | The folder came from a ZIP download (Mark of the Web) | Read the scripts, then `Get-ChildItem -Recurse \| Unblock-File` in the folder (§5). |
+| `sshcopyid` says the server must run sh | The server's login shell isn't `sh`-compatible, or it's a Windows server | Add the key by hand on that server. Windows servers keep keys in `administrators_authorized_keys` for administrators. |
+| `sshcopyid` says the login with the key failed | The key has a passphrase that `ssh` can't ask for while checking, or the server refuses keys | Run `ssh-add` for the key, then `ssh -i KEY HOST`. On the server, check `PubkeyAuthentication` and the permissions of `~/.ssh`. |
+| `Not added to ...config: an earlier entry ... takes precedence` | A `Host *` or other entry above sets the same option, and `ssh` uses the first value it finds | Put the printed lines above that entry, or remove the option from it. |
 | `ssh <Tab>` offers files, not hosts | No usable literal aliases, or an Include matched unexpected files | `Get-SshConfigHost` shows what was found (§10). |
 | `gh <Tab>` (or kubectl, uv...) offers files | Missing cache or failed first load | Check execution policy (§4), run `Update-ProfileCompletion -Verbose`, then open a new tab (§10). |
 | `gh <Tab>` offers files, and `Get-ExecutionPolicy` says `AllSigned` | The cached script is unsigned, so it's refused | Expected. Refreshing the cache doesn't help (§4). |

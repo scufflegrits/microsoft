@@ -685,6 +685,245 @@ function hist {                                        # history | grep TEXT  (a
     else { Get-Content -LiteralPath $file -Tail 30 }
 }
 
+function sshkeys {                                     # ssh-keygen -l for ~/.ssh/*.pub
+    # Fingerprints are computed here, as ssh-keygen -l shows them (SHA256).
+    param([string]$Path = (Join-Path $HOME '.ssh'))
+    foreach ($file in Get-ChildItem -LiteralPath $Path -Filter '*.pub' -File -ErrorAction SilentlyContinue | Sort-Object Name) {
+        $line = [IO.File]::ReadAllLines($file.FullName) | Where-Object { $_ -match '\S' -and $_ -notmatch '^\s*#' } | Select-Object -First 1
+        $blob = $null
+        if ("$line" -match '^\s*(\S+)\s+([A-Za-z0-9+/]+={0,2})(?:\s+(.*?))?\s*$') {
+            $kind, $data, $comment = $Matches[1], $Matches[2], $Matches[3]
+            try { $blob = [Convert]::FromBase64String($data) } catch { $blob = $null }
+        }
+        if (-not $blob) { Write-Warning "$($file.Name) is not an SSH public key."; continue }
+        $sha = [Security.Cryptography.SHA256]::Create()
+        try { $hash = $sha.ComputeHash($blob) } finally { $sha.Dispose() }
+        $type = switch -Regex ($kind) {
+            '^ssh-ed25519$' { 'ED25519'; break }
+            '^sk-ssh-ed25519' { 'ED25519-SK'; break }
+            '^ecdsa-' { 'ECDSA'; break }
+            '^sk-ecdsa-' { 'ECDSA-SK'; break }
+            '^ssh-rsa$' { 'RSA'; break }
+            '^ssh-dss$' { 'DSA'; break }
+            default { $kind }
+        }
+        $private = $file.FullName.Substring(0, $file.FullName.Length - 4)
+        $key = [pscustomobject]@{
+            Name = $file.Name; Type = $type; Comment = $comment
+            Fingerprint = 'SHA256:' + [Convert]::ToBase64String($hash).TrimEnd('=')
+            Path = $file.FullName; PrivateKey = if ([IO.File]::Exists($private)) { $private }; Line = $line.Trim()
+        }
+        # A table of these four; Path, PrivateKey and Line stay available.
+        $view = [Management.Automation.PSPropertySet]::new('DefaultDisplayPropertySet', [string[]]('Name', 'Type', 'Comment', 'Fingerprint'))
+        $key.PSObject.Members.Add([Management.Automation.PSMemberSet]::new('PSStandardMembers', [Management.Automation.PSMemberInfo[]]@($view)))
+        $key
+    }
+}
+function Invoke-ProfileSsh {
+    # Runs ssh.exe and returns its output and exit code. sshcopyid's only way
+    # to reach ssh, so tests can replace it. -Quiet hides ssh's messages.
+    param([string[]]$Arguments, [string[]]$InputLines, [switch]$Quiet)
+    $output = if ($InputLines -and $Quiet) { $InputLines | & ssh @Arguments 2>$null }
+    elseif ($InputLines) { $InputLines | & ssh @Arguments }
+    elseif ($Quiet) { & ssh @Arguments 2>$null }
+    else { & ssh @Arguments }
+    [pscustomobject]@{ Output = @($output); ExitCode = $LASTEXITCODE }
+}
+function Get-ProfileSshSetting {
+    # The user, hostname, port and identity files ssh would use for Target,
+    # from "ssh -G", which reads the config without connecting. -T: without
+    # it, ssh -G waits forever when there is no console (Windows OpenSSH 9.5).
+    # A missing config is read as none.
+    param([string]$Target, [string]$ConfigPath, [int]$Port)
+    $config = if ([IO.File]::Exists($ConfigPath)) { $ConfigPath } else { 'none' }
+    $arguments = @('-T', '-G', '-F', $config) + $(if ($Port) { '-p', "$Port" }) + $Target
+    $result = Invoke-ProfileSsh -Arguments $arguments -Quiet
+    if ($result.ExitCode) { return }
+    $settings = @{ identityfile = @() }
+    foreach ($line in $result.Output) {
+        $name, $value = "$line" -split ' ', 2
+        if ($name -eq 'identityfile') {
+            # ~/.ssh/x and C:/x/y, as ssh prints them, compared as full paths.
+            $path = $value.Trim('"')
+            if ($path -match '^~[\\/]') { $path = Join-Path $HOME $path.Substring(2) }
+            $settings.identityfile += [IO.Path]::GetFullPath($path.Replace('/', '\'))
+        }
+        elseif ($name) { $settings[$name] = $value }
+    }
+    $settings
+}
+function Add-ProfileSshConfigHost {
+    # After sshcopyid: offer a Host entry for Target in the SSH config.
+    # Existing entries are reported, never changed. Nothing is written if the
+    # new entry wouldn't connect the same way, for example because an earlier
+    # "Host *" sets User: ssh uses the first value it finds.
+    param(
+        [string]$Target, [int]$Port, [string]$IdentityFile, [string]$Name,
+        [string]$ConfigPath = (Join-Path $HOME '.ssh\config'))
+    $user, $hostName = if ($Target -match '^(.*)@([^@]+)$') { $Matches[1], $Matches[2] } else { $null, $Target }
+    $IdentityFile = [IO.Path]::GetFullPath($IdentityFile)
+    $sshDir = Join-Path $HOME '.ssh\'
+    $keyText = if ($IdentityFile.StartsWith($sshDir, 'OrdinalIgnoreCase')) { '~/.ssh/' + $IdentityFile.Substring($sshDir.Length).Replace('\', '/') }
+    else { $IdentityFile.Replace('\', '/') }
+    if ($keyText -match '\s') { $keyText = '"' + $keyText + '"' }
+    $wanted = Get-ProfileSshSetting $Target $ConfigPath $Port
+    if (-not $wanted) { "Could not read how ssh connects to $Target, so $ConfigPath was not changed."; return }
+
+    # The name typed, or another name for the same server, user and port.
+    $hosts = @(Get-SshConfigHost -Path $ConfigPath)
+    $sameServer = @()
+    foreach ($entry in $hosts) {
+        if ($entry.Host -ne $hostName -and $entry.HostName -ne $hostName -and $entry.HostName -ne $wanted.hostname) { continue }
+        $settings = Get-ProfileSshSetting $entry.Host $ConfigPath
+        if (-not $settings -or $settings.hostname -ne $wanted.hostname -or $settings.port -ne $wanted.port) { continue }
+        if ($entry.Host -ne $hostName -and $settings.user -ne $wanted.user) { $sameServer += $entry; continue }
+        "$Target is already in $ConfigPath as '$($entry.Host)'."
+        if ($settings.identityfile -notcontains $IdentityFile) {
+            "To use this key with it, add this line under 'Host $($entry.Host)':"
+            "    IdentityFile $keyText"
+        }
+        return
+    }
+
+    # Suggest the first part of a DNS name, not an IP address.
+    $label = if ($hostName -match '^[\d.]+$' -or $hostName.Contains(':')) { $null } else { $hostName.Split('.')[0] }
+    if ($label -and $sameServer) { $label = "$label-$($wanted.user)" }
+    if ($label -and $hosts.Host -contains $label) {
+        $label = if ($hosts.Host -notcontains "$label-$($wanted.user)") { "$label-$($wanted.user)" }
+    }
+    $asked = -not $Name
+    while ($true) {
+        if ($asked) {
+            $prompt = if ($label) { "Name for $ConfigPath [$label] (- skips)" } else { "Name for $ConfigPath (Enter skips)" }
+            $Name = "$(Read-Host $prompt)".Trim()
+            if (-not $Name -and $label) { $Name = $label }
+            if (-not $Name -or $Name -eq '-') { return }
+        }
+        $problem = if ($Name -notmatch '^[A-Za-z0-9][A-Za-z0-9._-]*$') { "'$Name' can't be a name: use letters, digits, dots, dashes or underscores." }
+        elseif ($hosts.Host -contains $Name) {
+            "'$Name' is already used for $(($hosts | Where-Object Host -eq $Name | Select-Object -First 1).HostName). Choose another name."
+        }
+        if (-not $problem) { break }
+        $problem
+        if (-not $asked) { return }
+    }
+
+    $text = if ([IO.File]::Exists($ConfigPath)) { [IO.File]::ReadAllText($ConfigPath) } else { '' }
+    $newline = if ($text -match '\r\n' -or -not $text) { "`r`n" } else { "`n" }
+    $lines = @("Host $Name", "    HostName $($wanted.hostname)", "    User $($wanted.user)")
+    if ($wanted.port -ne '22') { $lines += "    Port $($wanted.port)" }
+    $lines += "    IdentityFile $keyText"
+    $separator = if (-not $text) { '' } elseif ($text.EndsWith("`n")) { $newline } else { $newline + $newline }
+    $block = $separator + ($lines -join $newline) + $newline
+
+    # Check the result in a copy first.
+    $trial = Join-Path ([IO.Path]::GetTempPath()) "sshcopyid-$([guid]::NewGuid().ToString('n')).conf"
+    try {
+        [IO.File]::WriteAllText($trial, $text + $block, [Text.UTF8Encoding]::new($false))
+        $result = Get-ProfileSshSetting $Name $trial
+    }
+    finally { [IO.File]::Delete($trial) }
+    $differences = @(
+        foreach ($field in 'hostname', 'user', 'port') {
+            if ($result.$field -ne $wanted.$field) { "$field would be $($result.$field), not $($wanted.$field)" }
+        }
+        if ($result.identityfile -notcontains $IdentityFile) { 'the key would not be used' }
+    )
+    if (-not $result -or $differences) {
+        "Not added to ${ConfigPath}: an earlier entry, such as 'Host *', takes precedence ($($differences -join '; '))."
+        "To add it yourself, put these lines above that entry:"
+        $lines | ForEach-Object { "    $_" }
+        return
+    }
+
+    $backup = $null
+    if ([IO.File]::Exists($ConfigPath)) {
+        $backup = "$ConfigPath.bak-$(Get-Date -Format 'yyyyMMdd-HHmmss')"
+        [IO.File]::Copy($ConfigPath, $backup)
+    }
+    else { [void][IO.Directory]::CreateDirectory((Split-Path -Parent $ConfigPath)) }
+    # Appended as UTF-8 without a BOM: Windows OpenSSH can't read a BOM.
+    [IO.File]::AppendAllText($ConfigPath, $block, [Text.UTF8Encoding]::new($false))
+    "Added to $ConfigPath$(if ($backup) { " (backup: $(Split-Path -Leaf $backup))" }):"
+    $lines | ForEach-Object { "    $_" }
+    "Checked: ssh $Name connects as $($wanted.user)@$($wanted.hostname) with this key."
+}
+function sshcopyid {                                   # ssh-copy-id [-i KEY] [-p PORT] [user@]host ...
+    # Copies a public key to Linux or other Unix hosts, checks that a login
+    # with the key works, then offers a Host entry for ~/.ssh/config.
+    [CmdletBinding()]
+    param(
+        [Parameter(Position = 0, ValueFromRemainingArguments)][string[]]$Target,
+        [Alias('i')][string]$Key,
+        [Alias('p')][int]$Port,
+        [string]$Name,
+        [switch]$NoConfig)
+    if (-not $Target) { 'Usage: sshcopyid [-Key NAME] [-Port N] [-NoConfig] [user@]HOST ...  (h ssh for help)'; return }
+    foreach ($item in $Target) {
+        # A leading dash would reach ssh as an option.
+        if ($item -notmatch '^(?:[^@\s]+@)?[^@\s-][^@\s]*$') { throw "'$item' is not a host. Use HOST or user@HOST." }
+    }
+    if ($Name -and $Target.Count -gt 1) { throw '-Name works with one host only.' }
+    $sshDir = Join-Path $HOME '.ssh'
+    if ($Key) {
+        $path = @($Key, (Join-Path $sshDir $Key)) | Where-Object { Test-Path -LiteralPath $_ -PathType Leaf } | Select-Object -First 1
+        if ($path -and $path -notlike '*.pub' -and (Test-Path -LiteralPath "$path.pub")) { $path = "$path.pub" }
+        if (-not $path -and (Test-Path -LiteralPath (Join-Path $sshDir "$Key.pub"))) { $path = Join-Path $sshDir "$Key.pub" }
+        if (-not $path) { throw "No key '$Key'. sshkeys lists your keys." }
+        $path = (Resolve-Path -LiteralPath $path).ProviderPath
+        $chosen = sshkeys -Path (Split-Path -Parent $path) | Where-Object Path -eq $path
+        if (-not $chosen) { throw "$path is not an SSH public key." }
+    }
+    else {
+        $keys = @(sshkeys)
+        if (-not $keys) { throw "No SSH keys in $sshDir. Create one with: ssh-keygen -t ed25519" }
+        Write-Host "SSH keys in ${sshDir}:"
+        for ($i = 0; $i -lt $keys.Count; $i++) {
+            Write-Host ('  {0}) {1,-24} {2,-8} {3,-20} {4}' -f ($i + 1), $keys[$i].Name, $keys[$i].Type, $keys[$i].Comment, $keys[$i].Fingerprint)
+        }
+        while ($true) {
+            $answer = "$(Read-Host "Key to copy (1-$($keys.Count), Enter cancels)")".Trim()
+            if (-not $answer) { return }
+            if ($answer -match '^\d+$' -and [int]$answer -ge 1 -and [int]$answer -le $keys.Count) { break }
+        }
+        $chosen = $keys[[int]$answer - 1]
+    }
+    # Without the private key file, ssh signs with the matching key in ssh-agent.
+    $identity = if ($chosen.PrivateKey) { $chosen.PrivateKey } else { $chosen.Path }
+    # Runs in the server's sh. Single quotes only: Windows PowerShell 5.1 drops
+    # double quotes inside arguments to programs. The key arrives on stdin
+    # with a Windows line ending, which tr removes. Adds the key once, keeps a
+    # final newline, fixes SELinux labels where restorecon exists, and exits 0
+    # only if the key is in the file.
+    $remote = 'umask 077; mkdir -p ~/.ssh; f=~/.ssh/authorized_keys; touch $f; t=$(mktemp); ' +
+        'tr -d ''\r'' | sed ''/^$/d'' > $t; [ -s $f ] && [ $(tail -c1 $f | wc -l) -eq 0 ] && echo >> $f; ' +
+        'if grep -qxFf $t $f; then echo sshcopyid:present; else cat $t >> $f; echo sshcopyid:added; fi; ' +
+        'if command -v restorecon >/dev/null 2>&1; then restorecon -F ~/.ssh $f; fi; grep -qxFf $t $f; s=$?; rm -f $t; exit $s'
+    # @() keeps an empty list: "if" alone would give $null, and $null + a
+    # string joins the strings.
+    $portArguments = @(if ($Port) { '-p', "$Port" })
+    foreach ($item in $Target) {
+        $copy = Invoke-ProfileSsh -Arguments ($portArguments + $item + $remote) -InputLines $chosen.Line
+        $state = @($copy.Output) -match '^sshcopyid:(added|present)$' | Select-Object -First 1
+        if ($copy.ExitCode -eq 255) { "${item}: ssh could not connect or log in, so the key was not copied."; continue }
+        if ($copy.ExitCode -or -not $state) {
+            "${item}: the key was not copied (exit $($copy.ExitCode)). The server must run sh; Windows servers are not supported."
+            continue
+        }
+        $check = Invoke-ProfileSsh -Quiet -Arguments ($portArguments + @(
+                '-o', 'BatchMode=yes', '-o', 'PasswordAuthentication=no', '-o', 'KbdInteractiveAuthentication=no',
+                '-o', 'IdentitiesOnly=yes', '-i', $identity, $item, 'echo sshcopyid:ok'))
+        $done = if ($state -eq 'sshcopyid:added') { 'key added' } else { 'key was already there' }
+        if (@($check.Output) -notcontains 'sshcopyid:ok') {
+            "${item}: $done, but a login with it failed. If the key has a passphrase, run ssh-add, then try: ssh -i `"$identity`" $item"
+            continue
+        }
+        "${item}: $done. Checked: key login works."
+        if (-not $NoConfig) { Add-ProfileSshConfigHost -Target $item -Port $Port -IdentityFile $identity -Name $Name }
+    }
+}
+Set-Alias -Name ssh-copy-id -Value sshcopyid
+
 # --- 2.8 Git ----------------------------------------------------------------
 # Each passes extra arguments through: gd --staged, glog -50, gpu -u origin x.
 function gs { git status -sb @args }
@@ -832,6 +1071,7 @@ Topic|Section|Kind|Names|Usage|Description
 menu|Topics|Link|file|filehelp|Files and search: ll, mkcd, grep, ff, du
 menu|Topics|Link|sys|syshelp|System: df, uptime, pgrep, export, admin
 menu|Topics|Link|net|nethelp|Network and history: ports, ipa, tn, hist
+menu|Topics|Link|ssh|sshhelp|SSH keys: sshcopyid, sshkeys, SSH config hosts
 menu|Topics|Link|git|githelp|Git shortcuts: gs, ga, gd, gsw, glog
 menu|Topics|Link|term|termhelp|Keys, Tab completion, prompt, tab color and title
 menu|Profile|Command|Edit-Profile|Edit-Profile|Open the profile in your editor
@@ -897,6 +1137,20 @@ net|History|Builtin|history|history|Show session history (-Count 5 for last five
 net|History|Builtin|r|r N|Run session history entry N again
 net|Examples|Example||tn 10.0.0.5 443|Test TCP port 443
 net|Examples|Example||hist ssh|Find saved commands containing ssh
+ssh|Keys|Command|sshcopyid,ssh-copy-id|"sshcopyid [user@]HOST ..."|Copy your key to Linux hosts and check a login
+ssh|Keys|Note||sshcopyid admin@web01|Asks which key, then ssh asks for the password
+ssh|Keys|Note||sshcopyid -Key id_ed25519|Copy that key without asking
+ssh|Keys|Note||sshcopyid -Port 2222 HOST|Connect on another port
+ssh|Keys|Note||ssh-copy-id|The same command, by its Linux name
+ssh|Keys|Note||Linux and Unix servers|Needs sh on the server; not for Windows servers
+ssh|Keys|Command|sshkeys|sshkeys|List your keys: type, comment, fingerprint
+ssh|SSH config|Note||Name for ~/.ssh/config|After a working login, add a Host entry
+ssh|SSH config|Note||ssh web01|Then connects with that user and key
+ssh|SSH config|Note||Existing entries|Reported with the line to add; never changed
+ssh|SSH config|Note||config.bak-DATE|Backup made before each change
+ssh|SSH config|Note||sshcopyid -NoConfig HOST|Copy the key only; leave the config alone
+ssh|Tab completion|Completion||ssh, scp, sftp|SSH config aliases without spaces
+ssh|Tab completion|Completion||sshcopyid HOST, -Key|Hosts from SSH config, and key names
 git|Status|Command|gs|gs|git status -sb
 git|Status|Command|gd|gd|git diff
 git|Status|Command|glog|glog|Last 20 commits as a decorated one-line graph
@@ -921,7 +1175,6 @@ term|Keys|Key||Ctrl+Y|Paste the last deleted text
 term|Keys|Key||Ctrl+L|Clear the screen
 term|Keys|Key||Ctrl+D|Exit on an empty line
 term|Keys|Key||Ctrl+Alt+?|List key bindings
-term|Tab completion|Completion||ssh, scp, sftp|SSH config aliases without spaces
 term|Tab completion|Completion||tn, Test-NetConnection|SSH aliases for -ComputerName
 term|Tab completion|Completion||Enter-PSSession|SSH aliases for -HostName
 term|Tab completion|Completion||New-PSSession|SSH aliases for -HostName
@@ -1076,6 +1329,7 @@ Set-Alias -Name aliashelp -Value Show-ProfileHelp
 Set-Alias -Name filehelp -Value Show-ProfileHelp
 Set-Alias -Name syshelp -Value Show-ProfileHelp
 Set-Alias -Name nethelp -Value Show-ProfileHelp
+Set-Alias -Name sshhelp -Value Show-ProfileHelp
 Set-Alias -Name githelp -Value Show-ProfileHelp
 Set-Alias -Name termhelp -Value Show-ProfileHelp
 

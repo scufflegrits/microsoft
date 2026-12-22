@@ -11,6 +11,24 @@ Changes to `powershell-profile-guide.md`, `profile.ps1`, `Install-Profile.ps1`,
 Each entry says what changed, the evidence, and what was not verified. Sources
 are collected in [References](#references).
 
+## Unreleased
+
+- Added `sshcopyid` (and the alias `ssh-copy-id`), which copies a public key to
+  Linux or other Unix servers, checks a key-only login, then offers a `Host`
+  entry for `~/.ssh/config`. Existing entries are reported, never changed, and
+  an entry that an earlier `Host *` would override isn't written. Added
+  `sshkeys`, and a new help topic, `sshhelp` (`h ssh`), which now holds the
+  `ssh, scp, sftp` Tab completion row. `Get-SshConfigHost` also returns each
+  host's `IdentityFile` lines.
+- The Windows lab host on PowerShell 7.7.1 passed all 415 tests with no skips or
+  analyzer findings. Live, from a Windows Terminal tab to a RHEL 9.8 lab VM with
+  SELinux enforcing: `sshcopyid` took the key choice, the new host key and the
+  password at their prompts, added the key, checked a key-only login, and wrote a
+  `Host` entry that `ssh NAME` then used. A second run reported the key and the
+  entry as already there and wrote nothing. The command sent to the server was
+  also checked from Windows PowerShell 5.1. Not verified: a server without
+  `~/.ssh` yet, and login shells other than bash.
+
 ## r2.4.4 — 2026-12-20
 
 - `title` alone asks for the new name and uses the answer exactly as typed, so

@@ -13,7 +13,7 @@ BeforeDiscovery {
         'grep', 'ff', 'lt', 'head', 'tail', 'wc', 'du', 'open',
         'df', 'uptime', 'pgrep', 'pkill', 'env', 'path', 'export', 'admin', 'color', 'title', 'psdefault', 'installdeps', 'Enable-ProfilePredictor',
         'Test-ProfileModule', 'Enable-ProfileCommandNotFound', 'Install-ProfileCommandNotFound',
-        'ports', 'ipa', 'tn', 'flushdns', 'hist',
+        'ports', 'ipa', 'tn', 'flushdns', 'hist', 'sshkeys', 'sshcopyid', 'Invoke-ProfileSsh', 'Get-ProfileSshSetting', 'Add-ProfileSshConfigHost',
         'gs', 'ga', 'gd', 'gb', 'gsw', 'glog', 'gpl', 'gpu',
         'Get-PromptGitBranch', 'Enter-Location', 'Show-ProfileLocation',
         'Get-SshConfigHost', 'Get-WslDistribution', 'Update-ProfileCompletion',
@@ -1488,10 +1488,227 @@ Describe 'SSH host completion' {
         }
         It 'tn, Test-NetConnection, and Enter-PSSession -HostName complete hosts' {
             Get-Completion 'tn db' | Should -Be 'db1'
+            Get-Completion 'sshcopyid we' | Should -Be @('web1', 'web2')
+            Get-Completion 'ssh-copy-id admin@db' | Should -Be 'admin@db1'
             Get-Completion 'Test-NetConnection -ComputerName ju' | Should -Be 'jump'
             if ((Get-Command Enter-PSSession).Parameters.ContainsKey('HostName')) {
                 Get-Completion 'Enter-PSSession -HostName web' | Should -Be @('web1', 'web2')
             }
+        }
+    }
+}
+
+Describe 'SSH keys' {
+    BeforeAll {
+        $script:HaveSsh = [bool](Get-Command ssh, ssh-keygen -CommandType Application -ErrorAction SilentlyContinue | Select-Object -Skip 1)
+        $script:KeyDir = Join-Path $TestDrive 'keys'
+        [void][IO.Directory]::CreateDirectory($KeyDir)
+        if ($HaveSsh) {
+            # PowerShell 7.3+ passes '' as an empty argument: no passphrase.
+            ssh-keygen -q -t ed25519 -N '' -C 'first key' -f (Join-Path $KeyDir 'id_ed25519') | Out-Null
+            ssh-keygen -q -t ecdsa -N '' -C 'second' -f (Join-Path $KeyDir 'work') | Out-Null
+            Copy-Item -LiteralPath (Join-Path $KeyDir 'id_ed25519.pub') -Destination (Join-Path $KeyDir 'agentonly.pub')
+        }
+        Set-Content -LiteralPath (Join-Path $KeyDir 'broken.pub') -Value 'not a key'
+        $script:TestKeys = @(sshkeys -Path $KeyDir 3>$null)
+        function Get-KeyText([string]$Path) {
+            $text = $Path.Replace('\', '/')
+            if ($text -match '\s') { '"' + $text + '"' } else { $text }
+        }
+    }
+    BeforeEach { if (-not $HaveSsh) { Set-ItResult -Skipped -Because 'ssh and ssh-keygen are not installed' } }
+
+    It 'sshkeys lists each public key with the fingerprint ssh-keygen shows' {
+        $TestKeys.Name | Should -Be @('agentonly.pub', 'id_ed25519.pub', 'work.pub')
+        $TestKeys.Type | Should -Be @('ED25519', 'ED25519', 'ECDSA')
+        $TestKeys.Comment | Should -Be @('first key', 'first key', 'second')
+        foreach ($key in $TestKeys) {
+            $key.Fingerprint | Should -BeExactly ((ssh-keygen -lf $key.Path) -split ' ')[1]
+        }
+        $TestKeys[0].PrivateKey | Should -BeNullOrEmpty
+        $TestKeys[1].PrivateKey | Should -Be (Join-Path $KeyDir 'id_ed25519')
+        $TestKeys[0].PSStandardMembers.DefaultDisplayPropertySet.ReferencedPropertyNames | Should -Be @('Name', 'Type', 'Comment', 'Fingerprint')
+        $warnings = sshkeys -Path $KeyDir 3>&1 | Where-Object { $_ -is [Management.Automation.WarningRecord] }
+        "$warnings" | Should -Match 'broken\.pub is not an SSH public key'
+    }
+
+    Context 'sshcopyid' {
+        BeforeEach {
+            $script:Calls = [Collections.Generic.List[object]]::new()
+            $script:Answers = [Collections.Generic.Queue[string]]::new()
+            Mock sshkeys { $TestKeys }
+            Mock Write-Host { }
+            Mock Read-Host { if ($Answers.Count) { $Answers.Dequeue() } else { '' } }
+            Mock Add-ProfileSshConfigHost { 'config step' }
+            # web01 accepts the key; h255 refuses the login; win has no sh;
+            # nokey takes the key but then refuses it.
+            Mock Invoke-ProfileSsh {
+                $Calls.Add([pscustomobject]@{ Arguments = $Arguments; InputLines = $InputLines })
+                $server = $Arguments | Where-Object { $_ -match '^(\w+@)?(web01|h255|win|nokey|known)$' } | Select-Object -First 1
+                $checking = $Arguments -contains 'echo sshcopyid:ok'
+                $output = @(); $code = 0
+                if ($server -match 'h255') { $code = 255 }
+                elseif ($server -match 'win') { $output = @("'umask' is not recognized"); $code = 1 }
+                elseif ($checking) { if ($server -match 'nokey') { $code = 255 } else { $output = @('sshcopyid:ok') } }
+                elseif ($server -match 'known') { $output = @('sshcopyid:present') }
+                else { $output = @('sshcopyid:added') }
+                [pscustomobject]@{ Output = $output; ExitCode = $code }
+            }
+        }
+        It 'asks which key, copies it, checks a key login, then offers the config entry' {
+            $Answers.Enqueue('2')
+            sshcopyid admin@web01 | Should -Be @('admin@web01: key added. Checked: key login works.', 'config step')
+            $Calls.Count | Should -Be 2
+            $Calls[0].InputLines | Should -Be $TestKeys[1].Line
+            $Calls[0].Arguments[0] | Should -Be 'admin@web01'
+            # Windows PowerShell 5.1 would drop double quotes from the command.
+            $Calls[0].Arguments[1] | Should -Not -Match '"'
+            $Calls[0].Arguments[1] | Should -Match 'restorecon'
+            $Calls[1].Arguments | Should -Contain 'BatchMode=yes'
+            $Calls[1].Arguments | Should -Contain 'PasswordAuthentication=no'
+            $Calls[1].Arguments[[array]::IndexOf($Calls[1].Arguments, '-i') + 1] | Should -Be $TestKeys[1].PrivateKey
+            Should -Invoke Add-ProfileSshConfigHost -Times 1 -Exactly -ParameterFilter {
+                $Target -eq 'admin@web01' -and $IdentityFile -eq $TestKeys[1].PrivateKey -and -not $Port
+            }
+        }
+        It 'asks again after an answer that is not a key number, and Enter cancels' {
+            'x', '9', '3' | ForEach-Object { $Answers.Enqueue($_) }
+            $null = sshcopyid web01
+            $Calls[0].InputLines | Should -Be $TestKeys[2].Line
+            Should -Invoke Read-Host -Times 3 -Exactly
+            $Calls.Clear()
+            sshcopyid web01 | Should -BeNullOrEmpty
+            $Calls.Count | Should -Be 0
+        }
+        It 'uses ssh-agent through the public key when the private key file is missing' {
+            $Answers.Enqueue('1')
+            sshcopyid known -NoConfig | Should -Be 'known: key was already there. Checked: key login works.'
+            $Calls[1].Arguments[[array]::IndexOf($Calls[1].Arguments, '-i') + 1] | Should -Be $TestKeys[0].Path
+            Should -Invoke Add-ProfileSshConfigHost -Times 0 -Exactly
+        }
+        It 'takes -Key as a private key path and -Port for every ssh call' {
+            $out = sshcopyid -Key (Join-Path $KeyDir 'work') -Port 2222 web01
+            $out[0] | Should -Be 'web01: key added. Checked: key login works.'
+            Should -Invoke Read-Host -Times 0 -Exactly
+            $Calls[0].InputLines | Should -Be $TestKeys[2].Line
+            foreach ($call in $Calls) { $call.Arguments[0, 1] | Should -Be @('-p', '2222') }
+            Should -Invoke Add-ProfileSshConfigHost -Times 1 -Exactly -ParameterFilter { $Port -eq 2222 }
+        }
+        It 'reports each host that fails, and offers no config entry for it' {
+            $out = sshcopyid -Key (Join-Path $KeyDir 'id_ed25519.pub') h255 win nokey
+            $out[0] | Should -Be 'h255: ssh could not connect or log in, so the key was not copied.'
+            $out[1] | Should -Match '^win: the key was not copied \(exit 1\)\. The server must run sh; Windows servers are not supported\.$'
+            $out[2] | Should -Match '^nokey: key added, but a login with it failed\. If the key has a passphrase, run ssh-add'
+            Should -Invoke Add-ProfileSshConfigHost -Times 0 -Exactly
+            ($Calls | Where-Object { $_.Arguments -contains 'echo sshcopyid:ok' }).Count | Should -Be 1
+        }
+        It 'refuses <_> without connecting' -ForEach '-oProxyCommand=calc', 'a b', 'user@', '@host', 'a@b@c' {
+            $bad = $_
+            { sshcopyid -Key (Join-Path $KeyDir 'work') $bad } | Should -Throw '*is not a host*'
+            $Calls.Count | Should -Be 0
+        }
+        It 'explains usage, missing keys and an unknown -Key' {
+            sshcopyid | Should -Match '^Usage: sshcopyid'
+            { sshcopyid -Name a web01 known } | Should -Throw '-Name works with one host only.'
+            { sshcopyid -Key (Join-Path $KeyDir 'nothing') web01 } | Should -Throw "No key*"
+            Mock sshkeys { }
+            { sshcopyid web01 } | Should -Throw 'No SSH keys in *ssh-keygen -t ed25519'
+            $Calls.Count | Should -Be 0
+        }
+        It 'ssh-copy-id is the same command' {
+            (Get-Alias ssh-copy-id).Definition | Should -Be 'sshcopyid'
+        }
+    }
+
+    Context 'Host entry for the SSH config' {
+        BeforeAll {
+            function Set-Config([string]$Text) {
+                [void][IO.Directory]::CreateDirectory((Split-Path -Parent $Config))
+                [IO.File]::WriteAllText($Config, $Text)
+            }
+            function Get-Backup { @(Get-ChildItem -LiteralPath (Split-Path -Parent $Config) -Filter 'config.bak-*' -ErrorAction SilentlyContinue) }
+        }
+        BeforeEach {
+            $script:Config = Join-Path $TestDrive "$([guid]::NewGuid().ToString('n'))\config"
+            $script:Key = Join-Path $KeyDir 'id_ed25519'
+            $script:KeyText = Get-KeyText $Key
+            $script:Answers = [Collections.Generic.Queue[string]]::new()
+            Mock Read-Host { if ($Answers.Count) { $Answers.Dequeue() } else { '' } }
+        }
+        It 'creates the config with the named entry, without a BOM, and checks it' {
+            $Answers.Enqueue('lab9')
+            $out = Add-ProfileSshConfigHost -Target sysadmin@10.31.31.109 -IdentityFile $Key -ConfigPath $Config
+            [IO.File]::ReadAllText($Config) | Should -BeExactly ("Host lab9`r`n    HostName 10.31.31.109`r`n    User sysadmin`r`n    IdentityFile $KeyText`r`n")
+            [IO.File]::ReadAllBytes($Config)[0] | Should -Be ([byte][char]'H')
+            $out[-1] | Should -Be 'Checked: ssh lab9 connects as sysadmin@10.31.31.109 with this key.'
+            Should -Invoke Read-Host -Times 1 -Exactly -ParameterFilter { $Prompt -like '*(Enter skips)' }
+            Get-Backup | Should -BeNullOrEmpty
+        }
+        It 'suggests the short DNS name, keeps LF endings and the port, and backs up first' {
+            $old = "Host other`n    HostName other.example"
+            Set-Config $old
+            $out = Add-ProfileSshConfigHost -Target admin@web01.lab.example -Port 2222 -IdentityFile $Key -ConfigPath $Config
+            [IO.File]::ReadAllText($Config) | Should -BeExactly ($old + "`n`nHost web01`n    HostName web01.lab.example`n    User admin`n    Port 2222`n    IdentityFile $KeyText`n")
+            Should -Invoke Read-Host -Times 1 -Exactly -ParameterFilter { $Prompt -like '*`[web01`] (- skips)' }
+            $backup = Get-Backup
+            $backup.Count | Should -Be 1
+            [IO.File]::ReadAllText($backup[0].FullName) | Should -BeExactly $old
+            $out[0] | Should -Match "\(backup: config\.bak-\d{8}-\d{6}\):$"
+        }
+        It 'reports a name that is already in the config, with the line to add' {
+            $old = "Host web01`r`n    HostName web01.lab.example`r`n    User admin`r`n    IdentityFile ~/.ssh/other`r`n"
+            Set-Config $old
+            Add-ProfileSshConfigHost -Target web01 -IdentityFile $Key -ConfigPath $Config | Should -Be @(
+                "web01 is already in $Config as 'web01'."
+                "To use this key with it, add this line under 'Host web01':"
+                "    IdentityFile $KeyText")
+            [IO.File]::ReadAllText($Config) | Should -BeExactly $old
+            Should -Invoke Read-Host -Times 0 -Exactly
+            Get-Backup | Should -BeNullOrEmpty
+        }
+        It 'finds the same server and user under another name' {
+            $old = "Host web01`n    HostName web01.lab.example`n    User admin`n    IdentityFile $KeyText`n"
+            Set-Config $old
+            Add-ProfileSshConfigHost -Target admin@Web01.Lab.Example -IdentityFile $Key -ConfigPath $Config |
+                Should -Be "admin@Web01.Lab.Example is already in $Config as 'web01'."
+            [IO.File]::ReadAllText($Config) | Should -BeExactly $old
+        }
+        It 'suggests name-user for the same server with another user' {
+            Set-Config "Host web01`n    HostName web01.lab.example`n    User admin`n"
+            $null = Add-ProfileSshConfigHost -Target root@web01.lab.example -IdentityFile $Key -ConfigPath $Config
+            [IO.File]::ReadAllText($Config) | Should -Match "`nHost web01-root`n    HostName web01.lab.example`n    User root`n"
+        }
+        It 'asks again for a taken or unusable name, and - skips' {
+            $old = "Host web01`n    HostName web01.lab.example`n"
+            Set-Config $old
+            'web01', 'bad name', '-' | ForEach-Object { $Answers.Enqueue($_) }
+            Add-ProfileSshConfigHost -Target ops@10.0.0.5 -IdentityFile $Key -ConfigPath $Config | Should -Be @(
+                "'web01' is already used for web01.lab.example. Choose another name."
+                "'bad name' can't be a name: use letters, digits, dots, dashes or underscores.")
+            [IO.File]::ReadAllText($Config) | Should -BeExactly $old
+            Get-Backup | Should -BeNullOrEmpty
+        }
+        It 'does not add an entry that an earlier Host * would override' {
+            $old = "Host *`n    User root`n"
+            Set-Config $old
+            $Answers.Enqueue('lab')
+            $out = Add-ProfileSshConfigHost -Target sysadmin@10.0.0.5 -IdentityFile $Key -ConfigPath $Config
+            $out[0] | Should -Match "^Not added to .*: an earlier entry, such as 'Host \*', takes precedence \(user would be root, not sysadmin\)\.$"
+            $out[2..5] | Should -Be @('    Host lab', '        HostName 10.0.0.5', '        User sysadmin', "        IdentityFile $KeyText")
+            [IO.File]::ReadAllText($Config) | Should -BeExactly $old
+            Get-Backup | Should -BeNullOrEmpty
+        }
+        It 'uses -Name without asking, and reports a taken -Name' {
+            Set-Config "Host web01`n    HostName web01.lab.example`n"
+            Add-ProfileSshConfigHost -Target ops@10.0.0.5 -IdentityFile $Key -ConfigPath $Config -Name web01 |
+                Should -Be "'web01' is already used for web01.lab.example. Choose another name."
+            $null = Add-ProfileSshConfigHost -Target ops@10.0.0.5 -IdentityFile $Key -ConfigPath $Config -Name lab5
+            [IO.File]::ReadAllText($Config) | Should -Match "`nHost lab5`n    HostName 10.0.0.5`n    User ops`n"
+            Should -Invoke Read-Host -Times 0 -Exactly
+        }
+        It 'Get-SshConfigHost keeps every IdentityFile of a host' {
+            Set-Config "Host a`n    IdentityFile ~/.ssh/one`n    IdentityFile `"C:/Two Dir/k`"`nHost *`n    IdentityFile ~/.ssh/all`n"
+            (Get-SshConfigHost -Path $Config).IdentityFile | Should -Be @('~/.ssh/one', 'C:/Two Dir/k')
         }
     }
 }
@@ -1906,10 +2123,10 @@ Set-ExecutionPolicy -Scope Process -ExecutionPolicy POLICY -Force -ErrorAction S
 
 Describe 'Built-in profile help' -Tag ProfileHelp {
     BeforeAll {
-        $topics = 'file','sys','net','git','term'
+        $topics = 'file','sys','net','ssh','git','term'
         $helpAliases = @('h','aliashelp') + @($topics | ForEach-Object { "${_}help" })
         # PowerShell reports '&' as InvocationName for indirect calls.
-        $calls = @{file={FileHelp -Plain}; sys={SysHelp -Plain}; net={NetHelp -Plain}; git={GitHelp -Plain}; term={TermHelp -Plain}}
+        $calls = @{file={FileHelp -Plain}; sys={SysHelp -Plain}; net={NetHelp -Plain}; ssh={SshHelp -Plain}; git={GitHelp -Plain}; term={TermHelp -Plain}}
         $ProfileHelpWidth = 80
         $source = Get-Content -Raw -LiteralPath $ProfilePath
         $trees = foreach ($file in 'profile.ps1','profile-completion.ps1') {
@@ -1939,6 +2156,7 @@ Describe 'Built-in profile help' -Tag ProfileHelp {
             'Get-ProfileCompletionLine','Invoke-ProfileCompletionCommand','Get-WslDistribution',
             'Get-ProfileCompletionCache','Register-ProfileCachedCompletion',
             'Enable-ProfilePredictor', 'Test-ProfileModule', 'Enable-ProfileCommandNotFound', 'Install-ProfileCommandNotFound',
+            'Invoke-ProfileSsh', 'Get-ProfileSshSetting', 'Add-ProfileSshConfigHost',
             'powershell'   # an alias only after "psdefault 7"
         $inventory = foreach ($tree in $trees) {
             foreach ($node in $tree.FindAll({param($n)
@@ -1965,7 +2183,7 @@ Describe 'Built-in profile help' -Tag ProfileHelp {
     }
     It 'H2 resolves every command by type and every alias by target' {
         $commands.Count | Should -BeGreaterThan 0
-        $targets = @{np='notepad.exe'; which='Get-Command'; mcd='mkcd'; cd='Enter-Location'; history='Get-History'; r='Invoke-History'}
+        $targets = @{np='notepad.exe'; which='Get-Command'; mcd='mkcd'; 'ssh-copy-id'='sshcopyid'; cd='Enter-Location'; history='Get-History'; r='Invoke-History'}
         $builtins = @($rows | Where-Object Kind -eq Builtin | ForEach-Object Names)
         $builtins | Should -Contain history
         $builtins | Should -Contain r
@@ -2081,11 +2299,11 @@ foreach (`$i in 1,2) {
         Invoke-Child @"
 . '$ProfilePath'
 (Get-Alias h).Definition
-Get-Command aliashelp,filehelp,syshelp,nethelp,githelp,termhelp,Show-ProfileHelp -ErrorAction SilentlyContinue
+Get-Command aliashelp,filehelp,syshelp,nethelp,sshhelp,githelp,termhelp,Show-ProfileHelp -ErrorAction SilentlyContinue
 Get-Variable ProfileHelpWidth -ErrorAction SilentlyContinue
 "@ | Should -Be 'Get-History'
     }
-    It 'H10 maps all seven aliases regardless of case' {
+    It 'H10 maps every help alias regardless of case' {
         Test-HelpReady
         (Get-Command Show-ProfileHelp).CommandType | Should -Be Function
         foreach ($name in $helpAliases) {
