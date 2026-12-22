@@ -1,6 +1,6 @@
 ---
 Title: Changelog — PowerShell Profile Guide
-Updated: 2026-12-20
+Updated: 2026-12-21
 Companion: powershell-profile-guide
 ---
 
@@ -11,7 +11,7 @@ Changes to `powershell-profile-guide.md`, `profile.ps1`, `Install-Profile.ps1`,
 Each entry says what changed, the evidence, and what was not verified. Sources
 are collected in [References](#references).
 
-## Unreleased
+## r2.4.5 — 2026-12-21
 
 - Added `sshcopyid` (and the alias `ssh-copy-id`), which copies a public key to
   Linux or other Unix servers, checks a key-only login, then offers a `Host`
