@@ -13,6 +13,16 @@ are collected in [References](#references).
 
 ## Unreleased
 
+- Added `sysinfo`, a summary of the machine read from the registry and CIM
+  without elevation or running other programs, ending with a hint for
+  `sysinfo -Tools`, which adds Python, pip, uv, Git, Node.js, .NET SDK, gh and
+  winget versions. `path` now shows each entry's `Scope` (Machine, User or
+  Session) and repeats, and takes `-Machine` and `-User`. On the Windows lab
+  host `sysinfo` took 0.2 to 0.6 seconds once CIM queries asked only for the
+  fields used (all of `Win32_Processor` took about a second), and
+  `sysinfo -Tools` 1.5 seconds. In a non-elevated Windows Terminal tab it
+  showed the Terminal version and, inside a `uv` virtual environment, that
+  environment's Python.
 - Added `psmodules`, which lists installed modules for PowerShell 7 and
   Windows PowerShell 5.1 with version, number of versions, folder, which
   PowerShell loads them and the repository. On the Windows lab host it listed

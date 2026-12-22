@@ -14,7 +14,7 @@ BeforeDiscovery {
         'df', 'uptime', 'pgrep', 'pkill', 'env', 'path', 'export', 'admin', 'color', 'title', 'psdefault', 'installdeps', 'Enable-ProfilePredictor',
         'Test-ProfileModule', 'Enable-ProfileCommandNotFound', 'Install-ProfileCommandNotFound',
         'ports', 'ipa', 'tn', 'flushdns', 'hist', 'sshkeys', 'sshcopyid', 'Invoke-ProfileSsh', 'Get-ProfileSshSetting', 'Add-ProfileSshConfigHost',
-        'psmodules', 'Get-ProfileModuleRoot',
+        'psmodules', 'Get-ProfileModuleRoot', 'sysinfo', 'Get-ProfileRestartReason', 'Get-ProfileToolInfo',
         'sshconfig', 'Get-ProfileSshFileProblem', 'Repair-ProfileSshFile', 'Test-ProfileSshConfigSyntax', 'Invoke-ProfileEditor',
         'gs', 'ga', 'gd', 'gb', 'gsw', 'glog', 'gpl', 'gpu',
         'Get-PromptGitBranch', 'Enter-Location', 'Show-ProfileLocation',
@@ -912,12 +912,30 @@ Describe 'System' {
     }
     It 'env, path, and export' {
         (env).Count | Should -Be (Get-ChildItem Env:).Count
-        (path)[0].PSObject.Properties.Name | Should -Be @('Exists', 'Path')
+        (path)[0].PSObject.Properties.Name | Should -Be @('Exists', 'Scope', 'Duplicate', 'Path')
         export PFT_A=one PFT_B="two words" PFT_C=x=y
         $env:PFT_A | Should -Be 'one'
         $env:PFT_B | Should -Be 'two words'
         $env:PFT_C | Should -Be 'x=y'
         Remove-Item Env:PFT_A, Env:PFT_B, Env:PFT_C
+    }
+    It 'path marks where each entry comes from, and repeats' {
+        $savedPath = $env:PATH
+        $machine = @([Environment]::GetEnvironmentVariable('Path', 'Machine') -split ';' | Where-Object { $_ })
+        try {
+            $env:PATH = (@($machine[0], 'C:\PftSessionOnly', ($machine[0].ToUpperInvariant().TrimEnd('\') + '\')) -join ';')
+            $rows = @(path)
+            $rows.Scope | Should -Be @('Machine', 'Session', 'Machine')
+            $rows.Duplicate | Should -Be @($false, $false, $true)
+            $rows[1].Exists | Should -BeFalse
+            $env:PATH = '%SystemRoot%\System32'
+            (path).Exists | Should -BeTrue
+        }
+        finally { $env:PATH = $savedPath }
+        $saved = @(path -Machine)
+        $saved.Count | Should -Be $machine.Count
+        $saved.Scope | Select-Object -Unique | Should -Be 'Machine'
+        @(path -User | Where-Object Scope -ne 'User') | Should -BeNullOrEmpty
     }
     It 'path suppresses access errors and reports inaccessible entries' {
         $savedPath = $env:PATH
@@ -938,6 +956,62 @@ Describe 'System' {
             $script:PathTestErrorAction | Should -Be 'SilentlyContinue'
         }
         finally { $env:PATH = $savedPath }
+    }
+    Context 'sysinfo' {
+        It 'summarizes the machine without running any program' {
+            Mock Get-ProfileToolInfo { }
+            $sw = [Diagnostics.Stopwatch]::StartNew()
+            $info = sysinfo
+            $sw.Elapsed.TotalSeconds | Should -BeLessThan 5
+            $info.PSObject.Properties.Name | Should -Be @('Computer', 'Domain', 'User', 'OS', 'Version', 'Build', 'Installed',
+                'Booted', 'Uptime', 'RestartPending', 'Model', 'CPU', 'Memory', 'Disks', 'Network', 'PowerShell', 'Terminal',
+                'Profile', 'ExecutionPolicy', 'PythonEnv', 'Tools')
+            $nt = Get-ItemProperty 'HKLM:\SOFTWARE\Microsoft\Windows NT\CurrentVersion'
+            $info.Build | Should -Be "$($nt.CurrentBuild).$($nt.UBR)"
+            $info.OS | Should -Match '^Windows'
+            $info.Uptime | Should -Match '^\d+ days, \d\d:\d\d$'
+            $info.Memory | Should -Match '^[\d.,]+ GB, [\d.,]+ GB free$'
+            $info.Disks | Should -Match 'C: [\d.,]+ of [\d.,]+ GB free'
+            $info.PowerShell | Should -Be "$($PSVersionTable.PSVersion)"
+            $info.Tools | Should -Be 'sysinfo -Tools adds Python, Git, Node.js, .NET, gh, winget'
+            Should -Invoke Get-ProfileToolInfo -Times 0 -Exactly
+        }
+        It 'reports why a restart is pending, and the active Python environment' {
+            Mock Get-ProfileRestartReason { 'Windows Update'; 'computer rename to NEWNAME' }
+            $saved = $env:VIRTUAL_ENV
+            try {
+                $env:VIRTUAL_ENV = 'C:\work\.venv'
+                $info = sysinfo
+                $info.RestartPending | Should -Be 'yes: Windows Update, computer rename to NEWNAME'
+                $info.PythonEnv | Should -Be 'venv C:\work\.venv'
+            }
+            finally { $env:VIRTUAL_ENV = $saved }
+        }
+        It '-Tools adds tool versions in place of the hint' {
+            Mock Get-ProfileToolInfo { [ordered]@{ Python = '3.13.1  C:\Python\python.exe'; Git = '2.50.0.windows.1' } }
+            $info = sysinfo -Tools
+            $info.PSObject.Properties.Name[-3..-1] | Should -Be @('PythonEnv', 'Python', 'Git')
+            $info.Git | Should -Be '2.50.0.windows.1'
+        }
+        It 'Get-ProfileRestartReason reads Windows Update, servicing and a pending rename' {
+            Mock Test-Path { $LiteralPath -like '*RebootRequired' -or $Path -like '*RebootRequired' }
+            Mock Get-ItemProperty { [pscustomobject]@{ ComputerName = if ("$Path" -like '*ActiveComputerName') { 'OLD' } else { 'NEW' } } }
+            @(Get-ProfileRestartReason) | Should -Be @('Windows Update', 'computer rename to NEW')
+        }
+        It 'Get-ProfileToolInfo reports Git as git --version does' {
+            if (-not (Get-Command git -CommandType Application -ErrorAction SilentlyContinue)) { Set-ItResult -Skipped -Because 'git is not installed' }
+            (Get-ProfileToolInfo).Git | Should -Be ((git --version) -replace '^git version\s+')
+        }
+        It 'Get-ProfileToolInfo does not run the Microsoft Store python placeholder' {
+            Mock Get-Command { }
+            Mock Get-Command -ParameterFilter { $Name -eq 'python' } {
+                [pscustomobject]@{ Source = Join-Path $env:LOCALAPPDATA 'Microsoft\WindowsApps\python.exe' }
+            }
+            Mock Get-ChildItem { }
+            $info = Get-ProfileToolInfo
+            $info.Keys | Should -Be @('Python')
+            $info.Python | Should -Be 'Store placeholder only (opens the Microsoft Store), not installed'
+        }
     }
     Context 'pgrep and pkill' {
         BeforeAll {
@@ -2300,7 +2374,7 @@ Describe 'Built-in profile help' -Tag ProfileHelp {
             'Enable-ProfilePredictor', 'Test-ProfileModule', 'Enable-ProfileCommandNotFound', 'Install-ProfileCommandNotFound',
             'Invoke-ProfileSsh', 'Get-ProfileSshSetting', 'Add-ProfileSshConfigHost',
             'Get-ProfileSshFileProblem', 'Repair-ProfileSshFile', 'Test-ProfileSshConfigSyntax', 'Invoke-ProfileEditor',
-            'Get-ProfileModuleRoot',
+            'Get-ProfileModuleRoot', 'Get-ProfileRestartReason', 'Get-ProfileToolInfo',
             'powershell'   # an alias only after "psdefault 7"
         $inventory = foreach ($tree in $trees) {
             foreach ($node in $tree.FindAll({param($n)

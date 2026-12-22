@@ -631,7 +631,7 @@ Set-Alias -Name mcd -Value mkcd
 | -- | -- |
 | Basics (2.3, 2.4) | `which`, `np`, `ll`, `..`, `...`, `mkcd` (and `mcd`), `cd` (`..`, `...`, and `cd` list the folder), `touch`, `rm` (takes `-rf`), `Edit-Profile` |
 | Files and search (2.5) | `grep`, `ff`, `lt`, `head`, `tail`, `wc`, `du`, `open` |
-| System (2.6) | `df`, `uptime`, `pgrep`, `pkill`, `env`, `path`, `export`, `admin`, `color`, `title`, `psdefault`, `psmodules`, `installdeps` |
+| System (2.6) | `sysinfo`, `df`, `uptime`, `pgrep`, `pkill`, `env`, `path`, `export`, `admin`, `color`, `title`, `psdefault`, `psmodules`, `installdeps` |
 | Network and history (2.7) | `ports`, `ipa`, `tn`, `flushdns`, `hist`, `sshkeys`, `sshcopyid` (and `ssh-copy-id`), `sshconfig` |
 | Git (2.8) | `gs`, `ga`, `gd`, `gb`, `gsw`, `glog`, `gpl`, `gpu` |
 
@@ -810,6 +810,28 @@ folders, and changes to it. A new folder is empty, so it lists nothing.
   `$PSStyle.Progress.UseOSCIndicator = $false` in a
   [snippet](#13-profiled-snippets). Programs that draw their own progress
   aren't affected.
+- **`sysinfo`** summarizes the machine, like `hostnamectl` or `fastfetch`:
+  computer and domain, user (and whether elevated), Windows edition, version
+  (24H2) and full build (26100.4061), install date, last boot and uptime,
+  whether a restart is pending and why (Windows Update, component servicing,
+  a computer rename), model, CPU, memory, disks, IPv4 addresses, PowerShell,
+  Windows Terminal and profile versions, execution policy, and the active
+  Python virtual or conda environment. It reads the registry and a few CIM
+  classes, runs no other programs and needs no elevation, so it takes well
+  under a second. The last line is a hint: `sysinfo -Tools` adds Python (the
+  one `python` runs, and those the `py` launcher knows), pip, uv, Git,
+  Node.js, the .NET SDK, gh and winget, by running each once; tools that
+  aren't installed are left out, and the Microsoft Store's `python.exe`
+  placeholder is reported rather than run, since it opens the Store. It
+  returns one object, so `(sysinfo).Build` works in scripts. Windows' own
+  `systeminfo.exe` takes several seconds and lists every update. A file
+  rename list Windows keeps for restarts (`PendingFileRenameOperations`) isn't
+  counted, because it's often filled when no restart is due.
+- **`path`** lists PATH one folder per line with `Scope`: `Machine` or `User`
+  for the saved settings, or `Session` for folders added since the tab
+  started, by the profile, a script or an installer. `Exists` is `False` for
+  a missing folder and `Duplicate` marks a repeat. `path -Machine` and
+  `path -User` list a saved setting itself.
 - **`psmodules`** lists installed PowerShell modules, like `pip list`: the
   newest version in each module folder, how many versions are there, the
   folder (`User, 7`, `All users, 7`, `User, 5.1`, `All users, 5.1`), which

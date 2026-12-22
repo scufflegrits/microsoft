@@ -11,6 +11,7 @@ collected in [References](#references).
 
 ## Unreleased
 
+- Added `sysinfo` and `path` scopes.
 - Added `psmodules`.
 - Added `sshconfig`.
 - Added how history is shared across tabs.

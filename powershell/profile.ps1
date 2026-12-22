@@ -430,6 +430,125 @@ function uptime {                                      # uptime
     $up = (Get-Date) - $boot
     '{0}  up {1} days, {2:hh\:mm}  (booted {3:yyyy-MM-dd HH:mm})' -f (Get-Date -Format 'HH:mm:ss'), $up.Days, $up, $boot
 }
+function Get-ProfileRestartReason {
+    # Why Windows is waiting for a restart, from keys a normal user can read.
+    # PendingFileRenameOperations is left out: it is often filled when no
+    # restart is due (58 entries on the lab host with nothing pending).
+    $base = 'HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion'
+    if (Test-Path "$base\WindowsUpdate\Auto Update\RebootRequired") { 'Windows Update' }
+    if (Test-Path "$base\Component Based Servicing\RebootPending") { 'Windows component servicing' }
+    $names = 'HKLM:\SYSTEM\CurrentControlSet\Control\ComputerName'
+    $active = (Get-ItemProperty "$names\ActiveComputerName" -ErrorAction SilentlyContinue).ComputerName
+    $next = (Get-ItemProperty "$names\ComputerName" -ErrorAction SilentlyContinue).ComputerName
+    if ($active -and $next -and $active -ne $next) { "computer rename to $next" }
+}
+function Get-ProfileToolInfo {
+    # Versions of Python and common tools, for sysinfo -Tools. Each program
+    # found on PATH is run once; missing ones are left out. The Microsoft
+    # Store's python.exe placeholder in WindowsApps isn't run: it opens the
+    # Store instead of Python.
+    $info = [ordered]@{}
+    $run = {
+        param([string]$Exe, [string[]]$Arguments)
+        $output = @(& $Exe @Arguments 2>$null)
+        if ($LASTEXITCODE -eq 0) { "$($output | Where-Object { "$_" -match '\S' } | Select-Object -First 1)".Trim() }
+    }
+    $python = Get-Command python -CommandType Application -ErrorAction SilentlyContinue | Select-Object -First 1
+    $storePython = [IO.Directory]::Exists((Join-Path $env:LOCALAPPDATA 'Microsoft\WindowsApps')) -and
+    @(Get-ChildItem (Join-Path $env:LOCALAPPDATA 'Microsoft\WindowsApps') -Directory -Filter 'PythonSoftwareFoundation.Python.*' -ErrorAction SilentlyContinue).Count
+    if ($python -and $python.Source -like '*\Microsoft\WindowsApps\*' -and -not $storePython) {
+        $info.Python = 'Store placeholder only (opens the Microsoft Store), not installed'
+    }
+    elseif ($python) {
+        $version = (& $run $python.Source '--version') -replace '^Python\s+'
+        $info.Python = "$version  $([IO.Path]::GetFullPath($python.Source))"
+        $pip = & $run $python.Source '-m', 'pip', '--version'
+        if ($pip -match '^pip (\S+)') { $info.Pip = $Matches[1] }
+    }
+    if (Get-Command py -CommandType Application -ErrorAction SilentlyContinue) {
+        # py -0p lists " -V:3.13 *  C:\...\python.exe"; * marks the default.
+        $list = foreach ($line in @(& py -0p 2>$null)) {
+            if ($line -match '-V:(\S+)\s+(\*)?') { $Matches[1] + $(if ($Matches[2]) { ' (default)' }) }
+        }
+        if ($list) { $info.PyLauncher = $list -join ', ' }
+    }
+    $tools = [ordered]@{
+        uv = 'uv', '--version', '^uv\s+'
+        Git = 'git', '--version', '^git version\s+'
+        'Node.js' = 'node', '--version', '^v'
+        gh = 'gh', '--version', '^gh version\s+'
+        winget = 'winget', '--version', '^v'
+    }
+    foreach ($name in $tools.Keys) {
+        $exe, $flag, $prefix = $tools[$name]
+        if (-not (Get-Command $exe -CommandType Application -ErrorAction SilentlyContinue)) { continue }
+        $text = & $run $exe $flag
+        if ($text) { $info[$name] = ($text -replace $prefix) -replace '\s+\(.*$' }
+    }
+    if (Get-Command dotnet -CommandType Application -ErrorAction SilentlyContinue) {
+        $sdks = @(& dotnet --list-sdks 2>$null | ForEach-Object { ("$_" -split ' ')[0] } | Where-Object { $_ })
+        $info['.NET SDK'] = if ($sdks) { $sdks -join ', ' } else { 'none (runtime only)' }
+    }
+    $info
+}
+function sysinfo {                                     # hostnamectl; fastfetch
+    # A summary of this machine: Windows version and build, uptime, a pending
+    # restart, hardware, disks, addresses, and this shell. Reads the registry
+    # and a few CIM classes; runs no programs, and needs no elevation.
+    # -Tools adds Python and tool versions by running each program once.
+    param([switch]$Tools)
+    # -Property keeps it fast: all of Win32_Processor takes about a second,
+    # these three fields about 30 ms.
+    $os = Get-CimInstance -ClassName Win32_OperatingSystem -Property Caption, InstallDate, LastBootUpTime, FreePhysicalMemory
+    $cs = Get-CimInstance -ClassName Win32_ComputerSystem -Property Domain, PartOfDomain, Manufacturer, Model, TotalPhysicalMemory
+    $cpu = @(Get-CimInstance -ClassName Win32_Processor -Property Name, NumberOfCores, NumberOfLogicalProcessors)
+    $nt = Get-ItemProperty 'HKLM:\SOFTWARE\Microsoft\Windows NT\CurrentVersion'
+    $identity = [Security.Principal.WindowsIdentity]::GetCurrent()
+    $elevated = ([Security.Principal.WindowsPrincipal]$identity).IsInRole([Security.Principal.WindowsBuiltInRole]::Administrator)
+    $up = (Get-Date) - $os.LastBootUpTime
+    $restart = @(Get-ProfileRestartReason)
+    $disks = foreach ($disk in Get-CimInstance -ClassName Win32_LogicalDisk -Filter 'DriveType=3' -Property DeviceID, Size, FreeSpace) {
+        if ($disk.Size) { '{0} {1:N1} of {2:N1} GB free' -f $disk.DeviceID, ($disk.FreeSpace / 1GB), ($disk.Size / 1GB) }
+    }
+    $addresses = foreach ($adapter in [Net.NetworkInformation.NetworkInterface]::GetAllNetworkInterfaces()) {
+        if ($adapter.OperationalStatus -ne 'Up' -or $adapter.NetworkInterfaceType -in 'Loopback', 'Tunnel') { continue }
+        foreach ($address in $adapter.GetIPProperties().UnicastAddresses) {
+            if ($address.Address.AddressFamily -eq 'InterNetwork') { "$($adapter.Name) $($address.Address)/$($address.PrefixLength)" }
+        }
+    }
+    # The Terminal version is in its install folder's name.
+    $terminal = if ($env:WT_SESSION) {
+        $wt = Get-Process -Name WindowsTerminal -ErrorAction SilentlyContinue | Select-Object -First 1
+        if ($wt.Path -match '_(\d+(?:\.\d+){2,3})_') { $Matches[1] } else { 'yes' }
+    }
+    else { 'not running in Windows Terminal' }
+    $pythonEnv = if ($env:VIRTUAL_ENV) { "venv $env:VIRTUAL_ENV" } elseif ($env:CONDA_DEFAULT_ENV) { "conda $env:CONDA_DEFAULT_ENV" } else { 'none active' }
+    $info = [ordered]@{
+        Computer        = $env:COMPUTERNAME
+        Domain          = "$($cs.Domain) ($(if ($cs.PartOfDomain) { 'domain' } else { 'workgroup' }))"
+        User            = "$($identity.Name)$(if ($elevated) { ', elevated' })"
+        OS              = $os.Caption -replace '^Microsoft\s+'
+        Version         = $nt.DisplayVersion
+        Build           = "$($nt.CurrentBuild).$($nt.UBR)"
+        Installed       = $os.InstallDate.ToString('yyyy-MM-dd')
+        Booted          = $os.LastBootUpTime.ToString('yyyy-MM-dd HH:mm')
+        Uptime          = '{0} days, {1:hh\:mm}' -f $up.Days, $up
+        RestartPending  = if ($restart) { "yes: $($restart -join ', ')" } else { 'no' }
+        Model           = "$($cs.Manufacturer) $($cs.Model)".Trim()
+        CPU             = "$(($cpu[0].Name -replace '\s+', ' ').Trim()) ($(($cpu | Measure-Object NumberOfCores -Sum).Sum) cores, $(($cpu | Measure-Object NumberOfLogicalProcessors -Sum).Sum) threads)"
+        Memory          = '{0:N1} GB, {1:N1} GB free' -f ($cs.TotalPhysicalMemory / 1GB), ($os.FreePhysicalMemory * 1KB / 1GB)
+        Disks           = $disks -join '; '
+        Network         = $addresses -join '; '
+        PowerShell      = "$($PSVersionTable.PSVersion)"
+        Terminal        = $terminal
+        Profile         = $global:ProfileVersion
+        ExecutionPolicy = "$(Get-ExecutionPolicy)"
+        PythonEnv       = $pythonEnv
+    }
+    if ($Tools) { $more = Get-ProfileToolInfo; foreach ($key in $more.Keys) { $info[$key] = $more[$key] } }
+    else { $info.Tools = 'sysinfo -Tools adds Python, Git, Node.js, .NET, gh, winget' }
+    [pscustomobject]$info
+}
 function pgrep {                                       # pgrep NAME  (substring match)
     param([Parameter(Mandatory)][string]$Name)
     Get-Process -Name "*$Name*" -ErrorAction SilentlyContinue
@@ -447,8 +566,34 @@ function pkill {                                       # pkill NAME  (asks first
 }
 function env { Get-ChildItem -Path Env: | Sort-Object Name }   # env
 function path {                                        # echo $PATH | tr : '\n'
-    $env:PATH -split ';' | Where-Object { $_ } | ForEach-Object {
-        [pscustomobject]@{ Exists = (Test-Path -LiteralPath $_ -ErrorAction SilentlyContinue); Path = $_ }
+    # Each PATH folder in order. Scope says where it comes from: Machine or
+    # User (the saved settings), or Session (added since this tab started, by
+    # the profile, a script or an installer). Exists is False for a missing
+    # folder; Duplicate marks a repeat of an earlier entry. -Machine and -User
+    # list that saved setting instead.
+    param([switch]$Machine, [switch]$User)
+    $key = { [Environment]::ExpandEnvironmentVariables($args[0]).Trim().TrimEnd('\').ToLowerInvariant() }
+    $saved = @{}
+    foreach ($scope in 'Machine', 'User') {
+        $saved[$scope] = [Collections.Generic.HashSet[string]]::new()
+        foreach ($entry in "$([Environment]::GetEnvironmentVariable('Path', $scope))" -split ';' | Where-Object { $_ }) {
+            [void]$saved[$scope].Add((& $key $entry))
+        }
+    }
+    $list = if ($Machine) { [Environment]::GetEnvironmentVariable('Path', 'Machine') }
+    elseif ($User) { [Environment]::GetEnvironmentVariable('Path', 'User') }
+    else { $env:PATH }
+    $seen = [Collections.Generic.HashSet[string]]::new()
+    foreach ($entry in "$list" -split ';' | Where-Object { $_ }) {
+        $k = & $key $entry
+        $scope = if ($Machine) { 'Machine' } elseif ($User) { 'User' }
+        elseif ($saved.Machine.Contains($k)) { 'Machine' } elseif ($saved.User.Contains($k)) { 'User' } else { 'Session' }
+        [pscustomobject]@{
+            Exists    = (Test-Path -LiteralPath ([Environment]::ExpandEnvironmentVariables($entry)) -ErrorAction SilentlyContinue)
+            Scope     = $scope
+            Duplicate = -not $seen.Add($k)
+            Path      = $entry
+        }
     }
 }
 function export {                                      # export NAME=value ...
@@ -1264,7 +1409,7 @@ function Show-ProfileHelp {
     $helpData = @'
 Topic|Section|Kind|Names|Usage|Description
 menu|Topics|Link|file|filehelp|Files and search: ll, mkcd, grep, ff, du
-menu|Topics|Link|sys|syshelp|System: df, uptime, pgrep, psmodules, admin
+menu|Topics|Link|sys|syshelp|System: sysinfo, df, uptime, pgrep, psmodules
 menu|Topics|Link|net|nethelp|Network and history: ports, ipa, tn, hist
 menu|Topics|Link|ssh|sshhelp|SSH: sshcopyid, sshkeys, sshconfig
 menu|Topics|Link|git|githelp|Git shortcuts: gs, ga, gd, gsw, glog
@@ -1314,13 +1459,16 @@ file|Examples|Example||grep -r TODO .|Search this tree for TODO
 file|Examples|Example||"Get-Service | grep sql"|Filter formatted service listings
 file|Examples|Example||tail -f app.log|Follow a growing log
 sys|System|Command|df|df|Show free and used space on volumes
+sys|System|Command|sysinfo|"sysinfo [-Tools]"|Windows build, uptime, restart, hardware, shell
+sys|System|Note||sysinfo -Tools|Also Python, Git, Node.js, .NET, gh and winget
+sys|System|Note||(sysinfo).Build|One value, for scripts
 sys|System|Command|uptime|uptime|Show boot time and time since boot
 sys|System|Command|admin|admin|Request an elevated terminal here
 sys|System|Command|psdefault|"psdefault [5|7]"|Show or choose which version powershell starts
 sys|Processes|Command|pgrep|pgrep NAME|List processes by part of a name
 sys|Processes|Command|pkill|pkill NAME|Stop by name or wildcard, asking each time
 sys|Environment|Command|env|env|List environment variables by name
-sys|Environment|Command|path|path|Print PATH entries on separate lines
+sys|Environment|Command|path|"path [-Machine|-User]"|PATH entries: Machine, User or Session; missing
 sys|Environment|Command|export|export NAME=value|Set a variable in this process environment
 sys|Modules|Command|psmodules|"psmodules [NAME] [-All]"|Installed modules for PowerShell 7 and 5.1
 sys|Modules|Note||psmodules az*|Only names starting with az

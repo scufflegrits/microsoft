@@ -119,7 +119,9 @@ ______________________________________________________________________
 | `pgrep NAME` | `pgrep` | Substring match: `pgrep ssh` |
 | `pkill NAME` | `pkill` | Exact name, wildcards OK. **Asks first**; `-WhatIf` previews, `-Confirm:$false` skips the question |
 | `env` | `env` | All environment variables, sorted |
-| `path` | `echo $PATH \| tr : '\n'` | One entry per line; `Exists` is `False` for folders that don't exist |
+| `path` | `echo $PATH \| tr : '\n'` | One entry per line, with `Scope` (Machine, User, or Session for added since the tab opened), `Exists` and `Duplicate`. `-Machine`, `-User` |
+| `sysinfo` | `hostnamectl` | Windows build, uptime, restart pending, hardware, disks, addresses, shell versions. Under a second; runs no programs |
+| `sysinfo -Tools` | | Adds Python, pip, uv, Git, Node.js, .NET SDK, gh and winget versions |
 | `export NAME=value ...` | `export` | `export HTTPS_PROXY=http://proxy:8080 NO_PROXY=localhost`. This session only |
 | `admin` | n/a | New elevated Windows Terminal in the current folder (UAC prompt) |
 | `color [NAME\|reset]` | n/a | Color this Windows Terminal tab for the session: `color blue`, `color 1565C0`. `quake`, `matrix`, `amber` and `c64` also recolor the pane. `color reset` undoes it all, and `color` lists the names. Help: `h color` |
