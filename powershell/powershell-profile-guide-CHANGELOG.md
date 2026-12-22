@@ -11,6 +11,20 @@ Changes to `powershell-profile-guide.md`, `profile.ps1`, `Install-Profile.ps1`,
 Each entry says what changed, the evidence, and what was not verified. Sources
 are collected in [References](#references).
 
+## Unreleased
+
+- `sshcopyid` was tested live, from a Windows Terminal tab in PowerShell 7.7.1,
+  against RHEL 8.10 (OpenSSH 8.0) and RHEL 10.2 (OpenSSH 9.9), both with
+  SELinux enforcing, and Debian 13 (OpenSSH 10.0, `sh` is dash, no
+  `restorecon`). On each: the key prompts, the key-only login check and the new
+  `Host` entry worked; a second run changed nothing; a key added to an
+  `authorized_keys` without a final newline left the previous line intact; and
+  for a new user without `~/.ssh` it created the folder with mode 700 and the
+  file with 600, labeled `ssh_home_t` on RHEL. Each server's `authorized_keys`
+  was restored and checked against its starting hash, and the test user was
+  removed. Not verified: login shells other than bash. Windows PowerShell 5.1
+  isn't tested because the profile needs PowerShell 7.6 or later.
+
 ## r2.4.5 — 2026-12-21
 
 - Added `sshcopyid` (and the alias `ssh-copy-id`), which copies a public key to
