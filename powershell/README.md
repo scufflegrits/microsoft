@@ -20,6 +20,7 @@ for this session's commands.
 | [`Install-Profile.ps1`](Install-Profile.ps1) | Installs or updates both scripts and builds the completion cache. Preview with `-WhatIf`, reverse one update with `-Undo` or restore the original files with `-Uninstall` |
 | [`profile.d/90-local.ps1.example`](profile.d/90-local.ps1.example) | Starting point for machine-only settings; copy to `90-local.ps1` |
 | [`tests/`](tests/) | Tests for the profile, installer and test runner |
+| [`experimental/tabglow-hook/`](experimental/tabglow-hook/) | Prototype, not part of the profile: colors a Windows Terminal tab when Claude Code or Devin CLI finishes in it |
 | [`powershell-profile-guide-CHANGELOG.md`](powershell-profile-guide-CHANGELOG.md) | Changes and test evidence for the guide and `profile.ps1` |
 | [`powershell-profile-cheat-sheet-CHANGELOG.md`](powershell-profile-cheat-sheet-CHANGELOG.md) | Changes to the cheat sheet |
 

@@ -1,0 +1,5 @@
+{
+  "Stop": [ { "hooks": [ { "type": "command", "command": "pwsh -NoLogo -NoProfile -File C:/Tools/tabglow-hook/tabglow-hook.ps1 Stop", "timeout": 10 } ] } ],
+  "UserPromptSubmit": [ { "hooks": [ { "type": "command", "command": "pwsh -NoLogo -NoProfile -File C:/Tools/tabglow-hook/tabglow-hook.ps1 UserPromptSubmit", "timeout": 10 } ] } ],
+  "SessionEnd": [ { "hooks": [ { "type": "command", "command": "pwsh -NoLogo -NoProfile -File C:/Tools/tabglow-hook/tabglow-hook.ps1 SessionEnd", "timeout": 10 } ] } ]
+}

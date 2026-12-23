@@ -15,6 +15,7 @@
 !/powershell/profile-completion.ps1
 !/powershell/Install-Profile.ps1
 !/powershell/profile.d/
+!/powershell/experimental/
 /powershell/profile.d/*
 !/powershell/profile.d/*.example
 !/powershell/tests/
