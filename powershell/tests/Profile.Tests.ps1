@@ -11,13 +11,15 @@ BeforeDiscovery {
     $script:FunctionNames = @(
         'Show-ProfileHelp', 'll', '..', '...', 'mkcd', 'touch', 'Edit-Profile',
         'grep', 'ff', 'lt', 'head', 'tail', 'wc', 'du', 'open',
-        'df', 'uptime', 'pgrep', 'pkill', 'env', 'path', 'export', 'admin', 'color', 'title', 'psdefault', 'installdeps', 'Enable-ProfilePredictor',
+        'df', 'uptime', 'pgrep', 'pkill', 'env', 'path', 'export', 'admin', 'color', 'tabglow', 'title', 'psdefault', 'installdeps', 'Enable-ProfilePredictor',
         'Test-ProfileModule', 'Enable-ProfileCommandNotFound', 'Install-ProfileCommandNotFound',
         'ports', 'ipa', 'tn', 'flushdns', 'hist', 'sshkeys', 'sshcopyid', 'Invoke-ProfileSsh', 'Get-ProfileSshSetting', 'Add-ProfileSshConfigHost',
         'puttysessions', 'psmodules', 'Get-ProfileModuleRoot', 'sysinfo', 'Get-ProfileRestartReason', 'Get-ProfileToolInfo',
         'sshconfig', 'Get-ProfileSshFileProblem', 'Repair-ProfileSshFile', 'Test-ProfileSshConfigSyntax', 'Invoke-ProfileEditor',
         'gs', 'ga', 'gd', 'gb', 'gsw', 'glog', 'gpl', 'gpu',
         'Get-PromptGitBranch', 'Enter-Location', 'Show-ProfileLocation',
+        'ConvertTo-ProfileOsc', 'Test-ProfileTabAlertHost', 'Get-ProfileTabAlertConfig', 'Get-ProfileTabColorCode',
+        'Update-ProfileTabAlert', 'Start-ProfileTabInputAlert', 'Stop-ProfileTabInputAlert',
         'Get-SshConfigHost', 'Get-WslDistribution', 'Update-ProfileCompletion',
         'Get-ProfileCompletionCache', 'Register-ProfileCachedCompletion')
     # Found, not listed, so a new script can't be missed.
@@ -583,6 +585,385 @@ PathPart
 "@
         $drive = (Split-Path -Qualifier $deep) + '\'
         $out | Should -Be @('0', ' ~\a\b\c\d', ' ...\c\d', ' ~\a\b', ' ~\a', ' ...\b\c\d', " $drive")
+    }
+}
+
+Describe 'Tab glow' {
+    BeforeAll {
+        # A child session in Windows Terminal with no folder report (Env: has
+        # no path), so prompt returns only alert codes and the ending. Codes
+        # are shown as {CODE}, BEL as <BEL>.
+        $script:GlowSetup = @'
+Import-Module PSReadLine
+. 'PROFILE'
+$env:WT_SESSION = 'test'
+Remove-Item Env:TERM_PROGRAM, Env:VIRTUAL_ENV -ErrorAction SilentlyContinue
+$ProfileIsAdmin = $false
+$WarningPreference = 'Stop'
+Set-Location Env:
+function Esc([string]$Text) { $Text.Replace("`e]", '{').Replace("`e\", '}').Replace("`a", '<BEL>') }
+function P { Esc ([string](@(prompt 6>$null)[-1])) }
+function G { Esc ((@(tabglow @args 6>&1) | ForEach-Object { "$_" }) -join '') }
+function C { Esc ((@(color @args 6>&1) | ForEach-Object { "$_" }) -join '') }
+function Took([double]$Seconds, [string]$Status = 'Completed') {
+    $start = [datetime]'2026-01-01T00:00:00'
+    Add-History -InputObject ([pscustomobject]@{ CommandLine = 'x'; ExecutionStatus = $Status; StartExecutionTime = $start; EndExecutionTime = $start.AddSeconds($Seconds) })
+}
+function State {
+    $latest = (Get-History -Count 1).Id
+    '{0}|{1}|{2}|{3}' -f $ProfileTabColor, $ProfileTabGlowActive, ($null -ne $latest -and $ProfileTabAlertLastEvaluatedHistoryId -eq $latest), $ProfileTabAlertPending
+}
+'@.Replace('PROFILE', $ProfilePath)
+        function Invoke-Glow([string]$Body) { Invoke-Child ($GlowSetup + "`n" + $Body) }
+        $script:A = '{4;264;rgb:FF/B0/00}'
+        $script:Cy = '{4;264;rgb:00/D7/FF}'
+        $script:R = '{104;264}'
+        $script:Rb = '{4;264;rgb:15/65/C0}'
+        $script:E = ' > '
+    }
+    It 'formats OSC codes as ESC ] ... ST, keeping hex case' {
+        $esc = [char]27
+        ConvertTo-ProfileOsc '4;264;FFb000', '104;264' | Should -BeExactly @("$esc]4;264;rgb:FF/b0/00$esc\", "$esc]104;264$esc\")
+    }
+    It 'is off by default and starts with empty state' {
+        Invoke-Glow @'
+"$ProfileTabAlertSeconds/$ProfileTabAlertOnFailure/$ProfileTabAlertOnInput/$ProfileTabAlertBell"
+State
+Took 100; P
+cmd /c exit 1
+P
+State
+'@ | Should -Be @('0/False/False/False', '|False|False|none', $E, $E, '|False|True|none')
+    }
+    It 'alerts from the threshold up, clears at the next prompt and never reactivates an entry' {
+        Invoke-Glow @'
+$ProfileTabAlertSeconds = 15
+Took 14.999; P
+Took 15; P
+P
+Took 20; P
+Took 20; P
+P
+$ProfileTabAlertSeconds = 0.5
+Took 0.5; P
+P
+'@ | Should -Be @($E, "$A$E", "$R$E", "$A$E", "$A$E", "$R$E", "$A$E", "$R$E")
+    }
+    It 'ignores the threshold <_> without warnings' -ForEach @(
+        '0', '-1', "'15'", "'abc'", '$null', '$true', '[double]::NaN', '[double]::PositiveInfinity',
+        '[double]::NegativeInfinity', '@(15)', '$null; Remove-Variable ProfileTabAlertSeconds -Scope Global'
+    ) {
+        Invoke-Glow "`$ProfileTabAlertSeconds = $_`nTook 100; P`nState" | Should -Be @($E, '|False|True|none')
+    }
+    It 'accepts the threshold <_>' -ForEach '15', '0.5', '[decimal]2', '[long]3', '[float]1.5', '[byte]4' {
+        Invoke-Glow "`$ProfileTabAlertSeconds = $_`nTook 100; P`nP" | Should -Be @("$A$E", "$R$E")
+    }
+    It 'falls back to the default for the switch value <_>' -ForEach "'true'", '1', '$null', "'False'", '@($true)' {
+        Invoke-Glow @"
+`$ProfileTabAlertSeconds = 15
+`$ProfileTabAlertOnFailure = $_
+`$ProfileTabAlertBell = $_
+Took 20; P
+"@ | Should -Be "$A$E"
+    }
+    It 'limits alerts to failures, judged by $? and never by an old exit code' {
+        Invoke-Glow @'
+$ProfileTabAlertSeconds = 15
+$ProfileTabAlertOnFailure = $true
+Took 20; P
+Took 20; Get-Item -LiteralPath Env:\NoSuchGlowVariable -ErrorAction SilentlyContinue; P
+Took 10; Get-Item -LiteralPath Env:\NoSuchGlowVariable -ErrorAction SilentlyContinue; P
+cmd /c exit 3
+Took 20; P
+Took 20; cmd /c exit 1; P
+'@ | Should -Be @($E, "$A$E", "$R$E", $E, "$A$E")
+    }
+    It 'adds BEL to alert events only' {
+        Invoke-Glow @'
+$ProfileTabAlertBell = $true
+Took 100; P
+$ProfileTabAlertSeconds = 15
+Took 100; P
+P
+G
+G
+G off
+G off
+'@ | Should -Be @($E, "$A<BEL>$E", "$R$E", "$A<BEL>", "$A<BEL>", $R, '')
+    }
+    It 'evaluates each finished history entry once and skips stopped ones' {
+        Invoke-Glow @'
+$ProfileTabAlertSeconds = 15
+P
+State
+Took 20 Stopped; P
+State
+Took 20 Running; P
+Took 20 Failed; P
+P
+P
+$ProfileTabAlertSeconds = 0
+Took 20; P
+$ProfileTabAlertSeconds = 15
+P
+Clear-History; P
+Took 20; P
+'@ | Should -Be @($E, '|False|False|none', $E, '|False|True|none', $E, "$A$E", "$R$E", $E, $E, $E, $E, "$A$E")
+    }
+    It 'tabglow shows the alert until the prompt after the next command, and off suppresses one prompt' {
+        Invoke-Glow @'
+G
+State
+@(tabglow 6>$null).Count
+P
+State
+P
+G off
+State
+$ProfileTabAlertSeconds = 15
+Took 20; P
+State
+Took 20; P
+G off
+G
+Took 20; P
+P
+G; G off
+Took 20; P
+G off; G
+Took 20; P
+P
+'@ | Should -Be @($A, '|True|False|keep', '0', $E, '|True|False|none', "$R$E", '', '|False|False|suppress',
+            $E, '|False|True|none', "$A$E", $R, $A, $E, "$R$E", $A, $R, $E, '', $A, $E, "$R$E")
+    }
+    It 'tabglow rejects other arguments before writing or changing anything' {
+        Invoke-Glow @'
+G
+foreach ($a in @('on'), @('off', 'extra'), @(''), @('-x'), @(1)) {
+    $out = try { tabglow @a 6>&1; 'no error' } catch { "error: $($_.Exception.Message -like '*tabglow*')" }
+    "$out"
+}
+State
+G OFF
+'@ | Should -Be @($A, 'error: True', 'error: True', 'error: True', 'error: True', 'error: True', '|True|False|keep', $R)
+    }
+    It 'a 20-second command ending with <Op> decides the next prompts' -ForEach @(
+        # Discovery runs before BeforeAll, so the data spells out the codes.
+        @{ Op = 'tabglow'; Bells = 1; Next = @(' > ', '{104;264} > '); Restore = '{104;264}' }
+        @{ Op = 'tabglow off'; Bells = 0; Next = @(' > ', ' > '); Restore = '{104;264}' }
+        @{ Op = 'color blue'; Bells = 0; Next = @(' > ', ' > '); Restore = '{4;264;rgb:15/65/C0}' }
+        @{ Op = 'color reset'; Bells = 0; Next = @(' > ', ' > '); Restore = '{104;264}' }
+    ) {
+        Invoke-Glow @"
+`$ProfileTabAlertSeconds = 15
+`$ProfileTabAlertBell = `$true
+Took 20; ([regex]::Matches((Esc "`$($Op 6>&1)"), '<BEL>')).Count
+P; P
+Took 20; P; P
+"@ | Should -Be @("$Bells", $Next[0], $Next[1], "$A<BEL>$E", "$($Restore)$E")
+    }
+    It 'saves the color choice, uses cyan only for an exact amber tab and restores the saved color' {
+        Invoke-Glow @'
+C FFB000
+$ProfileTabColor
+G
+P; P
+$null = C '#ffb000'; G; color | Out-Null; P; P
+C FFB001 | Out-Null; G
+C amber | Out-Null; $ProfileTabColor; G; P; P
+C blue; G; $null = C reset; State; P
+G; try { color mauve } catch { 'rejected' }; State
+'@ | Should -Be @('{4;264;rgb:FF/B0/00}', 'FFB000', $Cy, $E, '{4;264;rgb:FF/B0/00} > ',
+            $Cy, $E, '{4;264;rgb:ff/b0/00} > ', $A, '8A5A00', $A, $E, '{4;264;rgb:8A/5A/00} > ',
+            $Rb, $A, '|False|False|suppress', $E, $A, 'rejected', '|True|False|keep')
+    }
+    It 'puts the alert before the folder report and leaves the visible prompt alone' {
+        Invoke-Glow @"
+Set-Location -LiteralPath '$TestDrive'
+function Shown { `$all = @(prompt 6>&1); `$script:Returned = [string]`$all[-1]; (`$all | Select-Object -SkipLast 1 | ForEach-Object { "`$_" }) -join '' }
+Took 20
+`$before = Shown
+`$ProfileTabAlertSeconds = 15
+Took 20
+`$after = Shown
+Esc `$Returned
+`$after -eq `$before
+"@ | Should -Be @("$A{9;9;`"$TestDrive`"}$E", 'True')
+    }
+    It 'does nothing for alerts while <Name>, then resumes' -ForEach @(
+        @{ Name = 'in VS Code'; Exclude = "`$env:TERM_PROGRAM = 'vscode'" }
+        @{ Name = 'outside Windows Terminal'; Exclude = "`$env:WT_SESSION = ''" }
+    ) {
+        Invoke-Glow @"
+`$ProfileTabAlertSeconds = 15
+`$ProfileTabAlertBell = `$true
+Took 20; P
+$Exclude
+G
+G off
+State
+Took 20; P
+P
+State
+`$env:WT_SESSION = 'test'; Remove-Item Env:TERM_PROGRAM -ErrorAction SilentlyContinue
+P
+P
+"@ | Should -Be @("$A<BEL>$E", '', '', '|True|True|none', $E, $E, '|True|False|none', "$A<BEL>$E", "$R$E")
+    }
+    It 'color still updates the state in VS Code' {
+        Invoke-Glow @'
+$ProfileTabAlertSeconds = 15
+G
+$env:TERM_PROGRAM = 'vscode'
+C blue
+State
+Remove-Item Env:TERM_PROGRAM
+P
+Took 20; P
+P
+'@ | Should -Be @($A, $Rb, '1565C0|False|False|suppress', $E, "$A$E", "$Rb$E")
+    }
+    It 'leaves the state alone in a nested prompt' {
+        Invoke-Glow @'
+$ProfileTabAlertSeconds = 15
+G
+Took 20
+& { $NestedPromptLevel = 1; P }
+State
+P
+'@ | Should -Be @($A, $E, '|True|False|keep', $E)
+    }
+    It 'reload restores setting defaults, reapplies snippets, keeps state and writes nothing' {
+        $dir = Join-Path $TestDrive "glowreload$([guid]::NewGuid().ToString('n'))"
+        New-Item -ItemType Directory -Path "$dir\profile.d" -Force | Out-Null
+        Copy-Item -LiteralPath $ProfilePath, (Join-Path $Root 'profile-completion.ps1') -Destination $dir
+        Set-Content -LiteralPath "$dir\profile.d\90-local.ps1" -Value '$ProfileTabAlertSeconds = 15'
+        Invoke-Glow @"
+`$loaded = @(. '$dir\profile.ps1' *>&1 6>&1) -join ''
+`$loaded.Contains([string][char]27)
+`$ProfileTabAlertSeconds
+`$ProfileTabAlertBell = `$true; `$ProfileTabAlertOnFailure = `$true
+G
+`$loaded = @(. '$dir\profile.ps1' *>&1 6>&1) -join ''
+`$loaded.Contains([string][char]27)
+`$ProfileIsAdmin = `$false
+"`$ProfileTabAlertSeconds/`$ProfileTabAlertBell/`$ProfileTabAlertOnFailure"
+State
+P
+P
+Set-Content -LiteralPath '$dir\profile.d\95-glow.ps1' -Value 'tabglow'
+Esc (@(. '$dir\profile.ps1' 6>&1) -join '')
+"@ | Should -Be @('False', '15', "$A<BEL>", 'False', '15/False/False', '|True|False|keep', $E, "$R$E", $A)
+    }
+    It 'leaves glow to the Markdown renderer' {
+        $bin = Join-Path $TestDrive 'glowbin'
+        New-Item -ItemType Directory -Path $bin -Force | Out-Null
+        Set-Content -LiteralPath "$bin\glow.exe" -Value ''
+        Invoke-Child @"
+Import-Module PSReadLine
+. '$ProfilePath'
+`$env:PATH = '$bin;' + `$env:PATH
+(Get-Command glow).CommandType
+(Get-Command tabglow).CommandType
+"@ | Should -Be @('Application', 'Function')
+    }
+    Context 'SSH config name question' {
+        BeforeAll {
+            function Esc([string]$Text) { $Text.Replace("`e]", '{').Replace("`e\", '}').Replace("`a", '<BEL>') }
+        }
+        BeforeEach {
+            $saved = @{}
+            foreach ($variable in 'ProfileTabColor', 'ProfileTabGlowActive', 'ProfileTabAlertPending', 'ProfileTabAlertLastEvaluatedHistoryId',
+                'ProfileTabAlertSeconds', 'ProfileTabAlertOnFailure', 'ProfileTabAlertOnInput', 'ProfileTabAlertBell') {
+                $saved[$variable] = Get-Variable -Name $variable -Scope Global -ValueOnly
+            }
+            $savedEnv = $env:WT_SESSION, $env:TERM_PROGRAM
+            $env:WT_SESSION = 'test'
+            $env:TERM_PROGRAM = $null
+            $global:ProfileTabColor = $null
+            $global:ProfileTabGlowActive = $false
+            $global:ProfileTabAlertPending = 'none'
+            $global:ProfileTabAlertOnInput = $true
+            $global:ProfileTabAlertBell = $false
+            $script:Config = Join-Path $TestDrive "$([guid]::NewGuid().ToString('n'))\config"
+            $script:GlowKey = Join-Path $TestDrive 'glowkey'
+            $script:Events = [Collections.Generic.List[string]]::new()
+            $script:Answers = [Collections.Generic.Queue[string]]::new()
+            Mock Get-ProfileSshSetting { @{ hostname = '10.0.0.5'; user = 'ops'; port = '22'; identityfile = @([IO.Path]::GetFullPath($GlowKey)) } }
+            Mock Write-Host { $Events.Add((Esc "$Object")) }
+            Mock Read-Host {
+                $Events.Add('read')
+                $answer = $Answers.Dequeue()
+                if ($answer -eq '^C') { throw 'interrupted' }
+                $answer
+            }
+        }
+        AfterEach {
+            foreach ($variable in $saved.Keys) { Set-Variable -Name $variable -Scope Global -Value $saved[$variable] }
+            $env:WT_SESSION, $env:TERM_PROGRAM = $savedEnv
+        }
+        It 'shows the alert from the first question until <Name>' -ForEach @(
+            @{ Name = 'a name is accepted'; Replies = @('lab5'); Reads = 1; Written = $true }
+            @{ Name = 'retries end in a name'; Replies = @('web01', 'bad name', 'lab5'); Reads = 3; Written = $true }
+            @{ Name = 'the question is skipped'; Replies = @('-'); Reads = 1; Written = $false }
+        ) {
+            [void][IO.Directory]::CreateDirectory((Split-Path -Parent $Config))
+            [IO.File]::WriteAllText($Config, "Host web01`n    HostName web01.lab.example`n")
+            foreach ($answer in $Replies) { $Answers.Enqueue($answer) }
+            $null = Add-ProfileSshConfigHost -Target ops@10.0.0.5 -IdentityFile $GlowKey -ConfigPath $Config
+            $Events | Should -Be (@('{4;264;rgb:FF/B0/00}') + @('read') * $Reads + '{104;264}')
+            ([IO.File]::ReadAllText($Config) -match 'Host lab5') | Should -Be $Written
+        }
+        It 'restores the display when the question is interrupted' {
+            $Answers.Enqueue('^C')
+            { Add-ProfileSshConfigHost -Target ops@10.0.0.5 -IdentityFile $GlowKey -ConfigPath $Config } | Should -Throw 'interrupted'
+            $Events | Should -Be @('{4;264;rgb:FF/B0/00}', 'read', '{104;264}')
+            [IO.File]::Exists($Config) | Should -BeFalse
+        }
+        It 'restores a saved color and rings once with BEL' {
+            $global:ProfileTabColor = '1565C0'
+            $global:ProfileTabAlertBell = $true
+            'bad name', '-' | ForEach-Object { $Answers.Enqueue($_) }
+            $null = Add-ProfileSshConfigHost -Target ops@10.0.0.5 -IdentityFile $GlowKey -ConfigPath $Config
+            $Events | Should -Be @('{4;264;rgb:FF/B0/00}<BEL>', 'read', 'read', '{4;264;rgb:15/65/C0}')
+        }
+        It 'keeps an existing <Color> highlight and writes only BEL (<Bell>)' -ForEach @(
+            @{ Color = 'amber'; Saved = $null; Bell = $false }
+            @{ Color = 'amber'; Saved = $null; Bell = $true }
+            @{ Color = 'cyan'; Saved = 'FFB000'; Bell = $false }
+            @{ Color = 'cyan'; Saved = 'FFB000'; Bell = $true }
+        ) {
+            $global:ProfileTabColor = $Saved
+            $global:ProfileTabGlowActive = $true
+            $global:ProfileTabAlertPending = 'keep'
+            $global:ProfileTabAlertBell = $Bell
+            'bad name', 'lab5' | ForEach-Object { $Answers.Enqueue($_) }
+            $null = Add-ProfileSshConfigHost -Target ops@10.0.0.5 -IdentityFile $GlowKey -ConfigPath $Config
+            $Events | Should -Be (@(if ($Bell) { '<BEL>' }) + 'read', 'read')
+            "$global:ProfileTabColor|$global:ProfileTabGlowActive|$global:ProfileTabAlertPending" | Should -Be "$Saved|True|keep"
+        }
+        It 'keeps the pending decision <_> and the inactive state' -ForEach 'suppress', 'none' {
+            $global:ProfileTabAlertPending = $_
+            $Answers.Enqueue('-')
+            $null = Add-ProfileSshConfigHost -Target ops@10.0.0.5 -IdentityFile $GlowKey -ConfigPath $Config
+            "$global:ProfileTabColor|$global:ProfileTabGlowActive|$global:ProfileTabAlertPending" | Should -Be "|False|$_"
+        }
+        It 'writes nothing when <Name>' -ForEach @(
+            @{ Name = 'input alerts are off'; Setup = { $global:ProfileTabAlertOnInput = $false } }
+            @{ Name = 'the setting is not a Boolean'; Setup = { $global:ProfileTabAlertOnInput = 'true' } }
+            @{ Name = 'in VS Code'; Setup = { $env:TERM_PROGRAM = 'vscode' } }
+            @{ Name = 'outside Windows Terminal'; Setup = { $env:WT_SESSION = $null } }
+        ) {
+            & $Setup
+            $global:ProfileTabAlertBell = $true
+            $Answers.Enqueue('lab5')
+            $null = Add-ProfileSshConfigHost -Target ops@10.0.0.5 -IdentityFile $GlowKey -ConfigPath $Config
+            $Events | Should -Be 'read'
+        }
+        It 'writes nothing when -Name means no question' {
+            $null = Add-ProfileSshConfigHost -Target ops@10.0.0.5 -IdentityFile $GlowKey -ConfigPath $Config -Name lab5
+            $Events | Should -BeNullOrEmpty
+        }
     }
 }
 
@@ -2430,6 +2811,8 @@ Describe 'Built-in profile help' -Tag ProfileHelp {
             'Invoke-ProfileSsh', 'Get-ProfileSshSetting', 'Add-ProfileSshConfigHost',
             'Get-ProfileSshFileProblem', 'Repair-ProfileSshFile', 'Test-ProfileSshConfigSyntax', 'Invoke-ProfileEditor',
             'Get-ProfileModuleRoot', 'Get-ProfileRestartReason', 'Get-ProfileToolInfo',
+            'ConvertTo-ProfileOsc', 'Test-ProfileTabAlertHost', 'Get-ProfileTabAlertConfig', 'Get-ProfileTabColorCode',
+            'Update-ProfileTabAlert', 'Start-ProfileTabInputAlert', 'Stop-ProfileTabInputAlert',
             'powershell'   # an alias only after "psdefault 7"
         $inventory = foreach ($tree in $trees) {
             foreach ($node in $tree.FindAll({param($n)
@@ -2674,6 +3057,14 @@ Get-Variable ProfileHelpWidth -ErrorAction SilentlyContinue
             $screen -join ' ' | Should -Match 'title reset; color reset'
             $screen -join ' ' | Should -Match 'Ask for a name; any characters work'
             $screen -join ' ' | Should -Match 'Rename Tab, Ctrl\+Shift\+R'
+        }
+    }
+    It 'shows tabglow and its settings in termhelp and search' {
+        Test-HelpReady
+        $screen = (termhelp -Plain) -join ' '
+        $screen | Should -Match 'tabglow \[off\]'
+        foreach ($q in 'tabglow', '$ProfileTabAlertSeconds', '$ProfileTabAlertOnFailure', '$ProfileTabAlertOnInput', '$ProfileTabAlertBell') {
+            ((h $q -Plain) -join ' ').Contains($q) | Should -BeTrue
         }
     }
     It 'describes the branches that git switch completes' {

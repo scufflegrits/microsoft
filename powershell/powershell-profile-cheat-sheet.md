@@ -125,6 +125,7 @@ ______________________________________________________________________
 | `export NAME=value ...` | `export` | `export HTTPS_PROXY=http://proxy:8080 NO_PROXY=localhost`. This session only |
 | `admin` | n/a | New elevated Windows Terminal in the current folder (UAC prompt) |
 | `color [NAME\|reset]` | n/a | Color this Windows Terminal tab for the session: `color blue`, `color 1565C0`. `quake`, `matrix`, `amber` and `c64` also recolor the pane. `color reset` undoes it all, and `color` lists the names. Help: `h color` |
+| `tabglow [off]` | n/a | Highlight this tab in amber until the prompt after the next command; `off` clears it. To glow after long commands, set `$ProfileTabAlertSeconds = 15` in `90-local.ps1` (also `$ProfileTabAlertOnFailure`, `$ProfileTabAlertOnInput`, `$ProfileTabAlertBell`). Help: `h tabglow` |
 | `title [TEXT\|reset]` | n/a | Name this tab for the session: `title web01 patching`. `title` alone asks for the name and takes any characters; inline, quote text with `; & # ( ) $`. With a color: `title web01; color red`. Undo both: `title reset; color reset`. Help: `h title` |
 | `psmodules [NAME] [-All]` | `pip list` | Installed modules: newest version, how many versions, folder, which PowerShell loads it, repository. `-BuiltIn` adds Windows' own |
 | `psdefault [5\|7]` | `update-alternatives` | Show or choose what `powershell` starts at a PowerShell 7 prompt. `powershell.exe` is always 5.1 ([guide §6](powershell-profile-guide.md#6-windows-powershell-51)) |

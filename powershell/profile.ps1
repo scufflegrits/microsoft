@@ -735,10 +735,12 @@ function color {                                       # color [NAME|RRGGBB|rese
             "10;$foreground", "11;$background", "12;$cursor", "17;$selection"
         }
     }
-    $text = foreach ($code in $codes) {
-        "$([char]27)]$($code -replace '\b([0-9a-f]{2})([0-9a-f]{2})([0-9a-f]{2})\b', 'rgb:$1/$2/$3')$([char]27)\"
-    }
-    Write-Host (-join $text) -NoNewline
+    Write-Host (-join (ConvertTo-ProfileOsc $codes)) -NoNewline
+    # Remembered so tabglow can put this color back. Setting the tab color
+    # replaces a highlight, and the next prompt leaves the choice alone.
+    $global:ProfileTabColor = if ($Name -eq 'reset') { $null } else { $hex }
+    $global:ProfileTabGlowActive = $false
+    $global:ProfileTabAlertPending = 'suppress'
 }
 function title {                                       # title [TEXT|reset]  (this tab, this session)
     # $args keeps unquoted text as typed, such as 001122 or web01 - patching.
@@ -766,6 +768,124 @@ function title {                                       # title [TEXT|reset]  (th
     if ($null -eq $global:ProfileFirstTitle) { $global:ProfileFirstTitle = $Host.UI.RawUI.WindowTitle }
     # "reset" typed at the question is a title like any other.
     $Host.UI.RawUI.WindowTitle = if ($text -eq 'reset' -and -not $asked) { $global:ProfileFirstTitle } else { $text }
+}
+function ConvertTo-ProfileOsc {
+    # Windows Terminal codes as OSC sequences: ESC ] CODE ESC \. Each six-digit
+    # hex color becomes rgb:RR/GG/BB, keeping its letter case.
+    param([string[]]$Code)
+    foreach ($item in $Code) {
+        "$([char]27)]$($item -replace '\b([0-9a-f]{2})([0-9a-f]{2})([0-9a-f]{2})\b', 'rgb:$1/$2/$3')$([char]27)\"
+    }
+}
+
+# --- Tab glow ------------------------------------------------------------------
+# tabglow highlights this tab in amber (cyan if the tab is already that amber)
+# until the prompt after the next command. The same highlight can mark a long
+# or failed command, or sshcopyid waiting for an answer; all of that is off
+# until set in profile.d\90-local.ps1. Every load puts these defaults back
+# before the snippets run.
+$global:ProfileTabAlertSeconds = 0          # highlight after commands this long, in seconds
+$global:ProfileTabAlertOnFailure = $false   # only when the command failed ($? false)
+$global:ProfileTabAlertOnInput = $false     # while sshcopyid asks for a config name
+$global:ProfileTabAlertBell = $false        # also send BEL; Terminal's bell settings apply
+# State lives for the session and survives a reload.
+if (-not (Test-Path -LiteralPath Variable:global:ProfileTabColor)) { $global:ProfileTabColor = $null }   # set by color
+if (-not (Test-Path -LiteralPath Variable:global:ProfileTabGlowActive)) { $global:ProfileTabGlowActive = $false }
+if (-not (Test-Path -LiteralPath Variable:global:ProfileTabAlertLastEvaluatedHistoryId)) { $global:ProfileTabAlertLastEvaluatedHistoryId = $null }
+# keep or suppress: a tabglow or color since the last prompt, which the next prompt honors once.
+if (-not (Test-Path -LiteralPath Variable:global:ProfileTabAlertPending)) { $global:ProfileTabAlertPending = 'none' }
+function Test-ProfileTabAlertHost {
+    # Windows Terminal, but not VS Code's terminal, which inherits WT_SESSION
+    # when VS Code was started from a Terminal tab.
+    [bool]$env:WT_SESSION -and $env:TERM_PROGRAM -ne 'vscode'
+}
+function Get-ProfileTabAlertConfig {
+    # The settings, each falling back to its default when unusable: the
+    # threshold must be a positive finite number (not text such as '15'),
+    # the switches true or false.
+    $seconds = $global:ProfileTabAlertSeconds
+    $numeric = [byte], [sbyte], [int16], [uint16], [int], [uint32], [long], [uint64], [single], [double], [decimal]
+    $limit = if ($null -ne $seconds -and $seconds.GetType() -in $numeric) { [double]$seconds } else { 0 }
+    if (-not ([double]::IsFinite($limit) -and $limit -gt 0)) { $limit = 0 }
+    [pscustomobject]@{
+        Seconds   = $limit
+        OnFailure = $global:ProfileTabAlertOnFailure -is [bool] -and $global:ProfileTabAlertOnFailure
+        OnInput   = $global:ProfileTabAlertOnInput -is [bool] -and $global:ProfileTabAlertOnInput
+        Bell      = $global:ProfileTabAlertBell -is [bool] -and $global:ProfileTabAlertBell
+    }
+}
+function Get-ProfileTabColorCode {
+    # The code for the highlight, or the one that puts back the color chosen
+    # with color, or else the Terminal profile's own (OSC 104).
+    param([switch]$Alert)
+    if ($Alert) { if ("$global:ProfileTabColor" -eq 'FFB000') { '4;264;00D7FF' } else { '4;264;FFB000' } }
+    elseif ($global:ProfileTabColor) { "4;264;$global:ProfileTabColor" }
+    else { '104;264' }
+}
+function tabglow {                                     # tabglow [off]  (highlight this tab until the next command ends)
+    param([ArgumentCompletions('off')][string]$State)
+    if ($args.Count -or ($PSBoundParameters.ContainsKey('State') -and $State -ne 'off')) {
+        throw "Unknown argument '$((@($State) + $args) -join ' ')'. Use tabglow to highlight this tab, or tabglow off."
+    }
+    # Elsewhere, silently nothing, and no state changes.
+    if (-not (Test-ProfileTabAlertHost)) { return }
+    if ($State) {
+        if ($global:ProfileTabGlowActive) { Write-Host (ConvertTo-ProfileOsc (Get-ProfileTabColorCode)) -NoNewline }
+        $global:ProfileTabGlowActive = $false
+        $global:ProfileTabAlertPending = 'suppress'
+        return
+    }
+    $text = ConvertTo-ProfileOsc (Get-ProfileTabColorCode -Alert)
+    if ((Get-ProfileTabAlertConfig).Bell) { $text += [char]7 }
+    Write-Host $text -NoNewline
+    $global:ProfileTabGlowActive = $true
+    $global:ProfileTabAlertPending = 'keep'
+}
+function Update-ProfileTabAlert {
+    # Called by prompt with $? and the last history entry. Returns the codes
+    # for the front of the prompt string: clear an old highlight, then
+    # highlight for a command that just finished, if it qualifies.
+    param([bool]$Succeeded, $Last)
+    if ($NestedPromptLevel -or -not (Test-ProfileTabAlertHost)) { return '' }
+    # Each finished entry counts once, even if it can't alert. Ids keep
+    # growing after Clear-History, so a smaller one is uncertain and is skipped.
+    $fresh = $false
+    $seen = $global:ProfileTabAlertLastEvaluatedHistoryId
+    if ($Last -and $Last.ExecutionStatus -ne 'Running' -and $Last.Id -ne $seen) {
+        $global:ProfileTabAlertLastEvaluatedHistoryId = $Last.Id
+        $fresh = ($null -eq $seen -or $Last.Id -gt $seen) -and $Last.ExecutionStatus -ne 'Stopped' -and
+            $Last.EndExecutionTime -ge $Last.StartExecutionTime
+    }
+    # A tabglow or color since the last prompt decides this one.
+    $pending = $global:ProfileTabAlertPending
+    $global:ProfileTabAlertPending = 'none'
+    if ($pending -eq 'keep' -or $pending -eq 'suppress') { return '' }
+    $config = Get-ProfileTabAlertConfig
+    if ($fresh -and $config.Seconds -and ($Last.EndExecutionTime - $Last.StartExecutionTime).TotalSeconds -ge $config.Seconds -and
+        (-not $Succeeded -or -not $config.OnFailure)) {
+        # Already highlighted: this replaces it, so the tab stays lit.
+        $global:ProfileTabGlowActive = $true
+        $text = ConvertTo-ProfileOsc (Get-ProfileTabColorCode -Alert)
+        if ($config.Bell) { $text += [char]7 }
+        return $text
+    }
+    if (-not $global:ProfileTabGlowActive) { return '' }
+    $global:ProfileTabGlowActive = $false
+    ConvertTo-ProfileOsc (Get-ProfileTabColorCode)
+}
+function Start-ProfileTabInputAlert {
+    # While sshcopyid waits for an answer: highlight the tab unless it already
+    # is, and ring once. Changes no state. Returns whether to restore it.
+    $config = Get-ProfileTabAlertConfig
+    if (-not $config.OnInput -or -not (Test-ProfileTabAlertHost)) { return $false }
+    $text = if ($global:ProfileTabGlowActive) { '' } else { ConvertTo-ProfileOsc (Get-ProfileTabColorCode -Alert) }
+    if ($config.Bell) { $text += [char]7 }
+    if ($text) { Write-Host $text -NoNewline }
+    -not $global:ProfileTabGlowActive
+}
+function Stop-ProfileTabInputAlert {
+    param([bool]$Restore)
+    if ($Restore) { Write-Host (ConvertTo-ProfileOsc (Get-ProfileTabColorCode)) -NoNewline }
 }
 function psdefault {                                   # psdefault [5|7]  (what "powershell" starts)
     param([ValidateSet('5', '7')][string]$Version)
@@ -1021,21 +1141,26 @@ function Add-ProfileSshConfigHost {
         $label = if ($hosts.Host -notcontains "$label-$($wanted.user)") { "$label-$($wanted.user)" }
     }
     $asked = -not $Name
-    while ($true) {
-        if ($asked) {
-            $prompt = if ($label) { "Name for $ConfigPath [$label] (- skips)" } else { "Name for $ConfigPath (Enter skips)" }
-            $Name = "$(Read-Host $prompt)".Trim()
-            if (-not $Name -and $label) { $Name = $label }
-            if (-not $Name -or $Name -eq '-') { return }
+    # The tab glows while the question waits, if $ProfileTabAlertOnInput is set.
+    $glow = $asked -and (Start-ProfileTabInputAlert)
+    try {
+        while ($true) {
+            if ($asked) {
+                $prompt = if ($label) { "Name for $ConfigPath [$label] (- skips)" } else { "Name for $ConfigPath (Enter skips)" }
+                $Name = "$(Read-Host $prompt)".Trim()
+                if (-not $Name -and $label) { $Name = $label }
+                if (-not $Name -or $Name -eq '-') { return }
+            }
+            $problem = if ($Name -notmatch '^[A-Za-z0-9][A-Za-z0-9._-]*$') { "'$Name' can't be a name: use letters, digits, dots, dashes or underscores." }
+            elseif ($hosts.Host -contains $Name) {
+                "'$Name' is already used for $(($hosts | Where-Object Host -eq $Name | Select-Object -First 1).HostName). Choose another name."
+            }
+            if (-not $problem) { break }
+            $problem
+            if (-not $asked) { return }
         }
-        $problem = if ($Name -notmatch '^[A-Za-z0-9][A-Za-z0-9._-]*$') { "'$Name' can't be a name: use letters, digits, dots, dashes or underscores." }
-        elseif ($hosts.Host -contains $Name) {
-            "'$Name' is already used for $(($hosts | Where-Object Host -eq $Name | Select-Object -First 1).HostName). Choose another name."
-        }
-        if (-not $problem) { break }
-        $problem
-        if (-not $asked) { return }
     }
+    finally { Stop-ProfileTabInputAlert $glow }
 
     $text = if ([IO.File]::Exists($ConfigPath)) { [IO.File]::ReadAllText($ConfigPath) } else { '' }
     $newline = if ($text -match '\r\n' -or -not $text) { "`r`n" } else { "`n" }
@@ -1454,6 +1579,9 @@ function prompt {
     # after a failed program also shows the program's code: PowerShell keeps
     # $LASTEXITCODE until the next program runs.
     if (-not $ok -and $code) { Write-Host " [$code]" -NoNewline -ForegroundColor Red }
+    # The tab highlight: cleared or set here, in the returned string, never
+    # in nested prompts. A failure must not break the prompt.
+    $alert = try { Update-ProfileTabAlert $ok $last } catch { '' }
     # Windows Terminal: report the folder (OSC 9;9) so Duplicate Tab and new
     # panes open here. Part of the returned string, as Terminal's docs show.
     $cwd = if ($env:WT_SESSION -and $PWD.Provider.Name -eq 'FileSystem') { "$([char]27)]9;9;`"$($PWD.ProviderPath)`"$([char]27)\" } else { '' }
@@ -1465,7 +1593,7 @@ function prompt {
     # PSReadLine redraws the ending in red while a command is unfinished or
     # has a syntax error. Untold, it draws "> " even over "# ".
     Set-PSReadLineOption -PromptText $end
-    $cwd + ' ' + $end
+    $alert + $cwd + ' ' + $end
 }
 
 # --- Interactive help ------------------------------------------------------
@@ -1629,6 +1757,12 @@ term|Windows Terminal tab|Note||purple, teal, gray|Color only the tab
 term|Windows Terminal tab|Note||quake, matrix, amber, c64|Color the tab and the whole pane
 term|Windows Terminal tab|Note||color 1565C0|Use an exact hex color for the tab
 term|Windows Terminal tab|Note||color reset|Restore the Terminal profile's colors
+term|Windows Terminal tab|Command|tabglow|"tabglow [off]"|Highlight this tab until the next command ends
+term|Windows Terminal tab|Note||tabglow off|Clear the highlight now
+term|Windows Terminal tab|Note||$ProfileTabAlertSeconds|Highlight after commands this long; 0 is off
+term|Windows Terminal tab|Note||$ProfileTabAlertOnFailure|Only after failed commands
+term|Windows Terminal tab|Note||$ProfileTabAlertOnInput|While sshcopyid asks for a config name
+term|Windows Terminal tab|Note||$ProfileTabAlertBell|Also ring the bell
 term|Windows Terminal tab|Command|title|"title [TEXT|reset]"|Name this tab; alone, it asks for the name
 term|Windows Terminal tab|Note||title|Ask for a name; any characters work
 term|Windows Terminal tab|Note||title web01 patching|Spaces work without quotes

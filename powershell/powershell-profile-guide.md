@@ -631,7 +631,7 @@ Set-Alias -Name mcd -Value mkcd
 | -- | -- |
 | Basics (2.3, 2.4) | `which`, `np`, `ll`, `..`, `...`, `mkcd` (and `mcd`), `cd` (`..`, `...`, and `cd` list the folder), `touch`, `rm` (takes `-rf`), `Edit-Profile` |
 | Files and search (2.5) | `grep`, `ff`, `lt`, `head`, `tail`, `wc`, `du`, `open` |
-| System (2.6) | `sysinfo`, `df`, `uptime`, `pgrep`, `pkill`, `env`, `path`, `export`, `admin`, `color`, `title`, `psdefault`, `psmodules`, `installdeps` |
+| System (2.6) | `sysinfo`, `df`, `uptime`, `pgrep`, `pkill`, `env`, `path`, `export`, `admin`, `color`, `tabglow`, `title`, `psdefault`, `psmodules`, `installdeps` |
 | Network and history (2.7) | `ports`, `ipa`, `tn`, `flushdns`, `hist`, `sshkeys`, `sshcopyid` (and `ssh-copy-id`), `sshconfig`, `puttysessions` |
 | Git (2.8) | `gs`, `ga`, `gd`, `gb`, `gsw`, `glog`, `gpl`, `gpu` |
 
@@ -804,6 +804,35 @@ folders, and changes to it. A new folder is empty, so it lists nothing.
   settings) also takes any characters, and its name takes precedence over
   `title`. Terminal profiles with `suppressApplicationTitle` ignore `title`. In
   a split tab, the active pane's title shows.
+- **`tabglow`** highlights the current Windows Terminal tab in amber, so you
+  can find it again among other tabs. The highlight stays while the next
+  command runs and clears when the prompt returns after it. `tabglow off`
+  clears it at once. A tab colored with `color FFB000`, the same amber, glows
+  cyan instead, and when the highlight clears the tab returns to its `color`
+  choice. Nothing glows on its own unless you set it in
+  `profile.d\90-local.ps1` (§13):
+
+  ```powershell
+  $ProfileTabAlertSeconds = 15      # after commands that took 15 seconds or more
+  $ProfileTabAlertOnFailure = $true # ...but only when they failed
+  $ProfileTabAlertOnInput = $true   # while sshcopyid asks for a config name
+  $ProfileTabAlertBell = $true      # also ring Terminal's bell
+  ```
+
+  The threshold must be a number, such as `15` or `0.5`; text such as `'15'`
+  and the switches set to anything but `$true` or `$false` are ignored. A
+  command's time includes any time it spent waiting for you. Failure means
+  `$?` was false when the prompt returned, so a command line whose last part
+  succeeded doesn't count, and commands stopped with `Ctrl+C` never glow.
+  `tabglow`, `tabglow off` and `color` decide the next prompt themselves: a
+  long command ending in `tabglow off` doesn't glow. Any prompt, including one
+  after an empty Enter, `Ctrl+L` or `Ctrl+C` while typing, clears an old
+  highlight. A program running in the tab, such as `claude` or `ssh`, can't
+  trigger it while it runs, and its own bell doesn't either; a long session
+  glows when it ends and the prompt returns. Highlights apply in Windows
+  Terminal only, not in VS Code's terminal, and need this profile's prompt:
+  with Starship or Oh My Posh, `tabglow` still works but nothing glows on its
+  own. Like `color`, a color from the tab's right-click menu takes precedence.
 - **`Write-Progress`** bars also show on the tab and the taskbar button in
   Windows Terminal, until the prompt returns. The profile turns on PowerShell's
   own option for this. To turn it off, put
@@ -1671,6 +1700,8 @@ Check the following in a new PowerShell 7 tab.
 - [ ] `$ProfileVersion` matches the `Version` at the top of this guide.
 - [ ] In Windows Terminal, `color blue` colors the tab, `color quake` also
   recolors the pane, and `color reset` restores both.
+- [ ] In Windows Terminal, `tabglow` turns the tab amber until the prompt after
+  the next command, and `tabglow off` clears it.
 - [ ] `title web01; color red` names and colors the tab, and
   `title reset; color reset` undoes both. `title` alone asks for a name.
 - [ ] In Windows Terminal, `$PSStyle.Progress.UseOSCIndicator` is `True`.
@@ -1703,6 +1734,8 @@ ______________________________________________________________________
 | `$env:` change not seen by another program | `$env:` is process-only | Use `[Environment]::SetEnvironmentVariable(..., 'User')` and open a new window (§7). |
 | `color blue` doesn't change the tab | A color from the tab's right-click menu, the `setTabColor` action or `wt --tabColor` takes precedence | Reset the color in the tab's right-click menu. For `wt --tabColor`, open the tab without it (§9). |
 | `color reset` doesn't clear the tab color | It restores the Terminal profile's own `tabColor` | Expected. Change `tabColor` in Terminal's `settings.json` (§9). |
+| The tab doesn't glow after a long command | Automatic highlights are off, the setting isn't a number or `$true`, the command ended in `tabglow off` or `color`, the tab is in VS Code, or another prompt engine replaced this profile's prompt | Set `$ProfileTabAlertSeconds` in `90-local.ps1` (§9). `tabglow` itself works with any prompt. |
+| The glow disappeared before the next command | `Ctrl+L`, `Ctrl+C` while typing and an empty Enter also show a new prompt, which clears it | Expected. Run `tabglow` to show it again. |
 | `title a;b` names the tab `a` and reports that `b` isn't recognized | PowerShell reads `;` as the end of a command before `title` runs | Type `title` alone and enter the name when asked, or quote it: `title 'a;b'`. |
 | `title web01` doesn't rename the tab | A name typed in the tab takes precedence, and `suppressApplicationTitle` in the Terminal profile keeps its title fixed | Clear the typed name (rename the tab to nothing). For a fixed title, change the Terminal profile's `settings.json`. |
 | New tabs open slowly | Something heavy in the profile | Compare `$ProfileLoadMs` and the §14 timings; remove imports and external calls. |

@@ -13,6 +13,34 @@ are collected in [References](#references).
 
 ## Unreleased
 
+- Added `tabglow`, which highlights the Windows Terminal tab in amber (cyan
+  when `color` already chose that amber) until the prompt after the next
+  command; `tabglow off` clears it. Settings in `profile.d\90-local.ps1` add
+  the highlight after long commands (`$ProfileTabAlertSeconds`), only failed
+  ones (`$ProfileTabAlertOnFailure`), while `sshcopyid` asks for a config name
+  (`$ProfileTabAlertOnInput`), and a bell (`$ProfileTabAlertBell`); all are off
+  by default, and unusable values fall back to off. `color` remembers its tab
+  color so the highlight can restore it, and shares one OSC formatter with
+  `tabglow`. Highlights are written by the prompt, only in Windows Terminal and
+  not in VS Code's terminal, and never in nested prompts. The Pester tests
+  were written first from the specification and failed before the change.
+  Tested on the Windows lab host (PowerShell 7.7.1, PSReadLine 2.4.5, Windows
+  Terminal 1.25.3131.0) in real Terminal tabs by reading screen pixels: the
+  manual highlight and its clearing, long commands, an empty Enter clearing
+  without reactivating, `Ctrl+C` during a command (history status `Stopped`,
+  no highlight), native exit 1, a later successful command masking it,
+  `Write-Error` and `throw`, history ids continuing after `Clear-History`, the
+  cyan fallback, restoring a blue tab, nested prompts, and the `sshcopyid`
+  question highlighted through a retry and restored by a real `Ctrl+C` with
+  nothing written. With PSReadLine, `Ctrl+C` while typing and `Ctrl+L` run the
+  prompt again and so clear a highlight. Claude Code 2.1.353 waiting at its
+  folder question and at its input box left the tab unlit; the prompt after
+  it exited glowed. Startup over 30 alternating fresh starts: median
+  `$ProfileLoadMs` 199 to 203 ms (p95 213 to 219), dot-sourcing 264.3 to
+  271.9 ms (p95 280.0 to 289.4); the prompt took 0.13 ms more per call with
+  highlights off and 0.31 ms more with them on. Not verified: PowerShell
+  7.6.x, how BEL shows in Terminal, light themes, split panes, unfocused
+  windows and Starship.
 - Removed `Powershell-Script-Guide.md`. Its content moved to the PowerShellAI
   repository (`reference/powershell-scripting-gotchas.md`), rechecked on the
   Windows lab host with Windows PowerShell 5.1 and PowerShell 7. Two claims

@@ -25,6 +25,12 @@
 # --- Prompt: show only the last 3 folders of a long path -------------------------
 # $ProfilePromptPathDepth = 3
 
+# --- Highlight the tab (Windows Terminal) after long commands --------------------
+# $ProfileTabAlertSeconds = 15      # commands that took 15 seconds or more
+# $ProfileTabAlertOnFailure = $true # only when they failed
+# $ProfileTabAlertOnInput = $true   # while sshcopyid asks for a config name
+# $ProfileTabAlertBell = $true      # also ring the bell
+
 # --- cd, .., ...: don't list the folder after changing to it ----------------------
 # $ProfileCdList = $false
 
