@@ -13,6 +13,13 @@ are collected in [References](#references).
 
 ## Unreleased
 
+- Removed `Powershell-Script-Guide.md`. Its content moved to the PowerShellAI
+  repository (`reference/powershell-scripting-gotchas.md`), rechecked on the
+  Windows lab host with Windows PowerShell 5.1 and PowerShell 7. Two claims
+  were corrected there: quotes added by hand to a native argument work in 5.1
+  and break only in 7, and `Start-Process -ArgumentList` fails to quote in
+  both editions, not just 5.1. The guide's companion links now point to
+  PowerShellAI.
 - Added `puttysessions`, which lists PuTTY's saved sessions and, with
   `-Config`, prints matching `~/.ssh/config` Host entries without writing
   them. Tested on the Windows lab host with PuTTY 0.85 (signed by Simon

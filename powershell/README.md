@@ -22,7 +22,6 @@ for this session's commands.
 | [`tests/`](tests/) | Tests for the profile, installer and test runner |
 | [`powershell-profile-guide-CHANGELOG.md`](powershell-profile-guide-CHANGELOG.md) | Changes and test evidence for the guide and `profile.ps1` |
 | [`powershell-profile-cheat-sheet-CHANGELOG.md`](powershell-profile-cheat-sheet-CHANGELOG.md) | Changes to the cheat sheet |
-| [`Powershell-Script-Guide.md`](Powershell-Script-Guide.md) | Scripting concepts: comment-based help, native-command arguments, Robocopy, console output, progress bars. Its examples come from a backup script that isn't in this repository |
 
 Install: `.\Install-Profile.ps1` from this folder (see the
 [cheat sheet](powershell-profile-cheat-sheet.md#install)). What it does, and

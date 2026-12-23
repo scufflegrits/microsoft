@@ -4,7 +4,7 @@ Version: r2.4.5
 Updated: 2026-12-21
 Scope: Windows 11, PowerShell 7.6 or later
 Reference build: PowerShell 7.7.1 (Microsoft Store), PSReadLine 2.4.5, Windows 11 24H2
-Companion: powershell-profile-cheat-sheet, Powershell-Script-Guide, starship-powershell-guide, ms-terminal-json-settings
+Companion: powershell-profile-cheat-sheet, starship-powershell-guide, ms-terminal-json-settings
 Topics: $PROFILE, profile scopes, load order, execution policy, Mark of the Web, environment variables, PATH, PSReadLine, aliases, functions, $PSDefaultParameterValues, prompt, profile.d, startup time, non-interactive sessions, Linux-style commands, git shortcuts, tab completion, Install-Profile.ps1, Pester tests, PSScriptAnalyzer, code signing, AllSigned, symbolic links
 ---
 
@@ -1751,5 +1751,7 @@ ______________________________________________________________________
 - [about_Prompts](https://learn.microsoft.com/powershell/module/microsoft.powershell.core/about/about_prompts)
 - [Environment.SetEnvironmentVariable](https://learn.microsoft.com/dotnet/api/system.environment.setenvironmentvariable)
 - Companion: [Starship prompt guide](../terminal/starship-powershell-guide.md),
-  [Windows Terminal guide](../terminal/ms-terminal-json-settings.md),
-  [PowerShell Script Guide](Powershell-Script-Guide.md).
+  [Windows Terminal guide](../terminal/ms-terminal-json-settings.md).
+- Scripting standards and gotchas (help that silently disappears, native
+  argument quoting, reading a program's output as it arrives):
+  [PowerShellAI scripting gotchas](https://github.com/scufflegrits/powershellai/blob/master/reference/powershell-scripting-gotchas.md).
