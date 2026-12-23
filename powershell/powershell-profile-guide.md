@@ -807,9 +807,28 @@ folders, and changes to it. A new folder is empty, so it lists nothing.
 - **`tabglow`** highlights the current Windows Terminal tab in amber, so you
   can find it again among other tabs. The highlight stays while the next
   command runs and clears when the prompt returns after it. `tabglow off`
-  clears it at once. A tab colored with `color FFB000`, the same amber, glows
-  cyan instead, and when the highlight clears the tab returns to its `color`
-  choice. Nothing glows on its own unless you set it in
+  clears it at once.
+
+  `color` and `tabglow` both change the tab, for different jobs. Use `color` to
+  mark what a tab is for, such as `color red` for production: it stays until
+  you change it. Use `tabglow` as a short "look here" signal: it always uses
+  the same amber and clears itself. They work together. When a highlight
+  clears, the tab returns to its `color` choice, not to Terminal's default. A
+  tab colored with `color FFB000`, the same amber, glows cyan instead so the
+  highlight still shows. Running `color` while the tab glows replaces the
+  highlight with the new color.
+
+  How it works: the profile changes the tab only at two moments, when you run
+  `tabglow` and when the prompt returns. While a command or program runs, the
+  profile isn't running, so it can't notice anything, including a bell.
+  Terminal handles a bell by itself (a sound, a taskbar flash or a bell icon
+  on the tab, depending on its `bellStyle` setting), and a bell never makes
+  the tab glow. When the prompt returns, it clears an old highlight and, if
+  you asked for it, checks the command that just finished: if it took long
+  enough, or failed, the tab glows. `sshcopyid` is the one exception: it can
+  light the tab while it waits for an answer.
+
+  Nothing glows on its own unless you set it in
   `profile.d\90-local.ps1` (§13):
 
   ```powershell
@@ -828,11 +847,11 @@ folders, and changes to it. A new folder is empty, so it lists nothing.
   long command ending in `tabglow off` doesn't glow. Any prompt, including one
   after an empty Enter, `Ctrl+L` or `Ctrl+C` while typing, clears an old
   highlight. A program running in the tab, such as `claude` or `ssh`, can't
-  trigger it while it runs, and its own bell doesn't either; a long session
-  glows when it ends and the prompt returns. Highlights apply in Windows
-  Terminal only, not in VS Code's terminal, and need this profile's prompt:
-  with Starship or Oh My Posh, `tabglow` still works but nothing glows on its
-  own. Like `color`, a color from the tab's right-click menu takes precedence.
+  trigger it while it runs; a long session glows when it ends and the prompt
+  returns. Highlights apply in Windows Terminal only, not in VS Code's
+  terminal, and need this profile's prompt: with Starship or Oh My Posh,
+  `tabglow` still works but nothing glows on its own. Like `color`, a color
+  from the tab's right-click menu takes precedence.
 - **`Write-Progress`** bars also show on the tab and the taskbar button in
   Windows Terminal, until the prompt returns. The profile turns on PowerShell's
   own option for this. To turn it off, put

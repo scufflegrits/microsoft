@@ -13,6 +13,10 @@ are collected in [References](#references).
 
 ## Unreleased
 
+- §9 `tabglow` now explains when to use `color` and when to use `tabglow`,
+  that running `color` replaces a highlight, and how the highlight works: the
+  tab changes only when `tabglow` runs or the prompt returns, so a bell or a
+  running program never makes it glow.
 - Added `tabglow`, which highlights the Windows Terminal tab in amber (cyan
   when `color` already chose that amber) until the prompt after the next
   command; `tabglow off` clears it. Settings in `profile.d\90-local.ps1` add
