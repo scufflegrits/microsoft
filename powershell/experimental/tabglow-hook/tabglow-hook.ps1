@@ -139,8 +139,8 @@ try {
 
     # The parent chain, from one process query.
     $all = @{}
-    Get-CimInstance Win32_Process -Property ProcessId, ParentProcessId, Name | ForEach-Object { $all[[int]$_.ProcessId] = $_ }
-    $chain = @(); $target = $null
+    Get-CimInstance Win32_Process -Property ProcessId, ParentProcessId, Name, ExecutablePath | ForEach-Object { $all[[int]$_.ProcessId] = $_ }
+    $chain = @(); $target = $null; $shell = $null
     $id = [int]$all[$PID].ParentProcessId
     for ($i = 0; $i -lt 10 -and $all.ContainsKey($id); $i++) {
         $p = $all[$id]
@@ -148,6 +148,8 @@ try {
         $name = $p.Name.ToLowerInvariant()
         if ($hosts -contains $name) { break }
         if (-not $target -and $shells -notcontains $name) { $target = $p }
+        # The shell the agent started this hook with, for the log.
+        if (-not $shell -and $name -in 'bash.exe', 'sh.exe') { $shell = $p.ExecutablePath }
         $id = [int]$p.ParentProcessId
     }
     # The hand-run case has no agent, so no marker and no watcher.
@@ -176,7 +178,7 @@ try {
         $null = New-Item -ItemType Directory -Path $marks -Force
         Set-Content -LiteralPath $mark -Value $token
     }
-    $note = "consoleProcsBefore=$before $attach; $([TabGlowConsole]::Write($text)) chain=$($chain -join '<')"
+    $note = "consoleProcsBefore=$before $attach; $([TabGlowConsole]::Write($text)) chain=$($chain -join '<') shell=[$shell]"
     if ($mark) {
         if ($light -contains $EventName) {
             # The tab's title, as the agent set it, tells the watcher which tab

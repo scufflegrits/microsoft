@@ -95,13 +95,34 @@ Save this as `.devin\hooks.v1.json` in the throwaway folder (the same as
   "Stop": [ { "hooks": [ { "type": "command", "command": "pwsh -NoLogo -NoProfile -File C:/Tools/tabglow-hook/tabglow-hook.ps1 Stop", "timeout": 10 } ] } ],
   "PermissionRequest": [ { "hooks": [ { "type": "command", "command": "pwsh -NoLogo -NoProfile -File C:/Tools/tabglow-hook/tabglow-hook.ps1 PermissionRequest", "timeout": 10 } ] } ],
   "UserPromptSubmit": [ { "hooks": [ { "type": "command", "command": "pwsh -NoLogo -NoProfile -File C:/Tools/tabglow-hook/tabglow-hook.ps1 UserPromptSubmit", "timeout": 10 } ] } ],
-  "PostToolUse": [ { "hooks": [ { "type": "command", "command": "ls \"$TEMP\"/tabglow-lit/* >/dev/null 2>&1 && pwsh -NoLogo -NoProfile -File C:/Tools/tabglow-hook/tabglow-hook.ps1 PostToolUse; exit 0", "timeout": 10 } ] } ],
+  "PostToolUse": [ { "hooks": [ { "type": "command", "command": "for f in \"$TEMP\"/tabglow-lit/*; do [ -e \"$f\" ] && { pwsh -NoLogo -NoProfile -File C:/Tools/tabglow-hook/tabglow-hook.ps1 PostToolUse; exit 0; }; done; exit 0", "timeout": 10 } ] } ],
   "SessionEnd": [ { "hooks": [ { "type": "command", "command": "pwsh -NoLogo -NoProfile -File C:/Tools/tabglow-hook/tabglow-hook.ps1 SessionEnd", "timeout": 10 } ] } ]
 }
 ```
 
 Start `devin` there and type `/hooks`: it should list all five, under
 Devin's own names (such as `stop` and `user_prompt`).
+
+To check that the `PostToolUse` setting works with the bash that runs the
+hooks (Devin may use Cygwin's, Git Bash or another), let the agent run a
+hook once, then in PowerShell:
+
+```powershell
+$bash = (Select-String -Path $env:TEMP\tabglow-hook.log -Pattern 'shell=\[([^\]]+)\]' | Select-Object -Last 1).Matches.Groups[1].Value
+"bash: $bash"
+New-Item -ItemType Directory $env:TEMP\tabglow-lit -Force | Out-Null
+Set-Content $env:TEMP\tabglow-lit\check 'x'
+& $bash -c 'for f in "$TEMP"/tabglow-lit/*; do [ -e "$f" ] && { echo GUARD-OK; exit 0; }; done; echo GUARD-MISSES'
+Remove-Item $env:TEMP\tabglow-lit\check
+```
+
+The log names the bash that started the hook, which may not be the first
+`bash.exe` on your PATH. The test leaves a marker where the script would
+and runs the same check as the setting. `GUARD-OK` means `PostToolUse` works.
+`GUARD-MISSES` means that bash sees a different temp folder, so
+`PostToolUse` does nothing; selecting the tab still clears the color. The
+check uses only bash built-ins, since a bash started by an agent may have no
+`ls` or other tools on its PATH.
 
 Devin CLI has no `Notification` event and reports it as invalid, so don't
 use the Claude Code settings below for Devin. Devin also reads
@@ -117,7 +138,7 @@ list; a single object is rejected at startup.
   "hooks": {
     "Stop": [ { "hooks": [ { "type": "command", "command": "pwsh -NoLogo -NoProfile -File C:/Tools/tabglow-hook/tabglow-hook.ps1 Stop" } ] } ],
     "Notification": [ { "hooks": [ { "type": "command", "command": "pwsh -NoLogo -NoProfile -File C:/Tools/tabglow-hook/tabglow-hook.ps1 Notification" } ] } ],
-    "PostToolUse": [ { "hooks": [ { "type": "command", "command": "ls \"$TEMP\"/tabglow-lit/* >/dev/null 2>&1 && pwsh -NoLogo -NoProfile -File C:/Tools/tabglow-hook/tabglow-hook.ps1 PostToolUse; exit 0" } ] } ],
+    "PostToolUse": [ { "hooks": [ { "type": "command", "command": "for f in \"$TEMP\"/tabglow-lit/*; do [ -e \"$f\" ] && { pwsh -NoLogo -NoProfile -File C:/Tools/tabglow-hook/tabglow-hook.ps1 PostToolUse; exit 0; }; done; exit 0" } ] } ],
     "UserPromptSubmit": [ { "hooks": [ { "type": "command", "command": "pwsh -NoLogo -NoProfile -File C:/Tools/tabglow-hook/tabglow-hook.ps1 UserPromptSubmit" } ] } ],
     "SessionEnd": [ { "hooks": [ { "type": "command", "command": "pwsh -NoLogo -NoProfile -File C:/Tools/tabglow-hook/tabglow-hook.ps1 SessionEnd" } ] } ]
   }
@@ -157,8 +178,9 @@ To undo, delete the throwaway folder; the hooks live only there.
   slow the agent down, so the setting runs a quick file check first: the
   script leaves a marker in `%TEMP%\tabglow-lit` while a tab is lit, and
   `pwsh` starts only when a marker exists. The check needs the agent to run
-  hooks through bash (Git Bash on the machines tested); without it, the
-  click and your next message still clear the color.
+  hooks through a bash that sees the Windows temp folder (see the check under
+  Devin CLI); without it, the click and your next message still clear the
+  color.
 - **Half a second to a second per run** (`pwsh` startup and compiling a
   small helper). The agent waits for `UserPromptSubmit` before handling a
   message, so each message starts that much later.
