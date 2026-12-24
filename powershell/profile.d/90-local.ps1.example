@@ -25,6 +25,9 @@
 # --- Prompt: show only the last 3 folders of a long path -------------------------
 # $ProfilePromptPathDepth = 3
 
+# --- Prompt: another style (promptstyle shows them) -----------------------------
+# $ProfilePromptStyle = 'framework'   # classic, framework, minimal or off
+
 # --- Highlight the tab (Windows Terminal) after long commands --------------------
 # $ProfileTabAlertSeconds = 15      # commands that took 15 seconds or more
 # $ProfileTabAlertOnFailure = $true # only when they failed

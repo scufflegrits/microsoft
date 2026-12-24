@@ -1489,6 +1489,9 @@ $PSDefaultParameterValues['Export-Csv:NoTypeInformation'] = $true
 # Show only the last N folders of a long path (Starship's truncation_length);
 # 0 shows the whole path. Set it in profile.d\90-local.ps1, for example 3.
 $global:ProfilePromptPathDepth = 0
+# The prompt's look: classic, framework (two lines, like a bash or zsh prompt),
+# minimal or off (PowerShell's own). promptstyle shows each one.
+$global:ProfilePromptStyle = 'classic'
 # The prompt shows the virtual environment, so a venv's Activate.ps1 must
 # not add its own "(venv) " in front as well.
 $env:VIRTUAL_ENV_DISABLE_PROMPT = '1'
@@ -1528,10 +1531,78 @@ function Get-PromptGitBranch {                         # git branch --show-curre
     }
     catch { return }                                   # an unreadable folder must not break the prompt
 }
+function Write-ProfilePrompt {                         # draws one prompt style, returns the end of its line
+    # Part holds what the prompt shows: Ok, Admin, User, Computer, Path, Venv,
+    # Branch, Took, Jobs, Code, Location and Nested. The prompt passes the real
+    # values and promptstyle made-up ones, so its samples can't drift. Each
+    # later part starts with its own space. An unknown style draws classic.
+    param([string]$Style, [hashtable]$Part)
+    $failed = -not $Part.Ok
+    switch ($Style) {
+        'framework' {
+            # Two lines, in the layout and 256 colors of a bash and zsh prompt:
+            # blue frame, green path, yellow host, cyan user, and red frame
+            # and user when elevated, as bash shows root.
+            $e = [char]27
+            $blue = "$e[38;5;39m"; $green = "$e[38;5;10m"; $yellow = "$e[38;5;220m"; $red = "$e[38;5;9m"; $reset = "$e[0m"
+            $frame = if ($Part.Admin) { $red } else { $blue }
+            $userColor = if ($Part.Admin) { $red } else { "$e[38;5;51m" }
+            $line = $frame + [char]0x250C + ([string][char]0x2500 * 2) + ' '
+            if ($Part.Path) { $line += "$green$($Part.Path) " }
+            $line += "$yellow@ $($Part.Computer) $userColor($($Part.User))"
+            if ($Part.Venv) { $line += " $blue($green$($Part.Venv)$blue)" }
+            if ($Part.Branch) { $line += " ${blue}on $yellow$([char]0x2387) $($Part.Branch)" }
+            if ($Part.Took) { $line += " $yellow$($Part.Took)" }
+            if ($Part.Jobs) { $line += " $blue{0} job{1}" -f $Part.Jobs, $(if ($Part.Jobs -gt 1) { 's' }) }
+            Write-Host ($line + $reset) -NoNewline
+            # A failure shows in the arrow, as zsh's [rc]: the exit code of a
+            # failed program, or ! for a failed command without one.
+            $status = if (-not $failed) { '' } elseif ($Part.Code) { "$red[$($Part.Code)]$frame" } else { "$red[!]$frame" }
+            return "`n" + $frame + [char]0x2514 + [char]0x2500 + $status + '>' + $reset + ' '
+        }
+        'minimal' {
+            # Path, branch and a failed program's code; the path turns red
+            # after a failure.
+            $sep = ''
+            if ($Part.Path) {
+                Write-Host $Part.Path -NoNewline -ForegroundColor $(if ($failed) { 'Red' } else { 'Cyan' })
+                $sep = ' '
+            }
+            if ($Part.Branch) { Write-Host "$sep($($Part.Branch))" -NoNewline -ForegroundColor Magenta; $sep = ' ' }
+            if ($failed -and $Part.Code) { Write-Host "$sep[$($Part.Code)]" -NoNewline -ForegroundColor Red; $sep = ' ' }
+            return $sep + $(if ($Part.Admin) { '# ' } else { '> ' })
+        }
+        'off' {
+            # PowerShell's own prompt, with a > for each nested prompt.
+            return 'PS {0}{1} ' -f $Part.Location, ('>' * ($Part.Nested + 1))
+        }
+        default {
+            if ($Part.Venv) { Write-Host "($($Part.Venv)) " -NoNewline -ForegroundColor DarkGray }
+            Write-Host ("{0}@{1}" -f $Part.User, $Part.Computer) -NoNewline -ForegroundColor $(if ($failed) { 'Red' } else { 'Green' })
+            if ($Part.Path) { Write-Host " $($Part.Path)" -NoNewline -ForegroundColor Cyan }
+            if ($Part.Branch) { Write-Host " ($($Part.Branch))" -NoNewline -ForegroundColor Magenta }
+            if ($Part.Took) { Write-Host " $($Part.Took)" -NoNewline -ForegroundColor Yellow }
+            if ($Part.Jobs) {
+                Write-Host (' {0} job{1}' -f $Part.Jobs, $(if ($Part.Jobs -gt 1) { 's' })) -NoNewline -ForegroundColor Blue
+            }
+            # A failed native program's exit code. As in Starship, a failed cmdlet
+            # after a failed program also shows the program's code: PowerShell keeps
+            # $LASTEXITCODE until the next program runs.
+            if ($failed -and $Part.Code) { Write-Host " [$($Part.Code)]" -NoNewline -ForegroundColor Red }
+            # Fonts with programming ligatures, such as JetBrains Mono, draw pairs
+            # like ~> and ## as one symbol, so the ending would look like part of the
+            # path. The space keeps it apart. A color change doesn't, in Windows
+            # Terminal.
+            return ' ' + $(if ($Part.Admin) { '# ' } else { '> ' })
+        }
+    }
+}
 function prompt {
     $ok = $?                                           # first line: any command overwrites $?
     $code = $global:LASTEXITCODE
     $isAdmin = $global:ProfileIsAdmin
+    $style = "$global:ProfilePromptStyle"
+    if ($style -notin 'framework', 'minimal', 'off') { $style = 'classic' }
     $path = $PWD.ProviderPath
     $homePath = $HOME.TrimEnd('\')
     if ($path -eq $HOME) {
@@ -1547,53 +1618,59 @@ function prompt {
         $parts = @($path.Substring($root.Length).Trim('\') -split '\\' | Where-Object { $_ })
         if ($parts.Count -gt $depth) { $path = '...\' + ($parts[-$depth..-1] -join '\') }
     }
-    $color = if ($ok) { 'Green' } else { 'Red' }
     # The Python virtual environment, where Activate.ps1 would have put it.
+    $venv = ''
     if ($env:VIRTUAL_ENV) {
         $venv = if ($env:VIRTUAL_ENV_PROMPT) { $env:VIRTUAL_ENV_PROMPT.Trim().Trim('(', ')') } else { Split-Path -Leaf $env:VIRTUAL_ENV }
-        Write-Host "($venv) " -NoNewline -ForegroundColor DarkGray
     }
-    # Each later part starts with its own space. Env: and Function: have no path.
-    Write-Host ("{0}@{1}" -f $env:USERNAME, $env:COMPUTERNAME) -NoNewline -ForegroundColor $color
-    if ($path) { Write-Host " $path" -NoNewline -ForegroundColor Cyan }
-    $branch = Get-PromptGitBranch
-    if ($branch) { Write-Host " ($branch)" -NoNewline -ForegroundColor Magenta }
     # How long the last command took, shown from 2 seconds up.
     $last = Get-History -Count 1
+    $text = ''
     if ($last) {
         $took = $last.EndExecutionTime - $last.StartExecutionTime
         if ($took.TotalSeconds -ge 2) {
             $text = if ($took.TotalHours -ge 1) { '{0}h{1}m' -f [int][Math]::Floor($took.TotalHours), $took.Minutes }
                     elseif ($took.TotalMinutes -ge 1) { '{0}m{1}s' -f $took.Minutes, $took.Seconds }
                     else { '{0}s' -f $took.Seconds }
-            Write-Host " $text" -NoNewline -ForegroundColor Yellow
         }
     }
-    # Background jobs still running (Start-Job, Start-ThreadJob, or "&").
-    $running = @(Get-Job -State Running).Count
-    if ($running) {
-        $jobText = ' {0} job{1}' -f $running, $(if ($running -gt 1) { 's' })
-        Write-Host $jobText -NoNewline -ForegroundColor Blue
+    # Env: and Function: have no path. Jobs: Start-Job, Start-ThreadJob, or "&".
+    $tail = Write-ProfilePrompt -Style $style -Part @{
+        Ok = $ok; Admin = $isAdmin; User = $env:USERNAME; Computer = $env:COMPUTERNAME; Path = $path
+        Venv = $venv; Branch = Get-PromptGitBranch; Took = $text; Jobs = @(Get-Job -State Running).Count; Code = $code
+        Location = "$($executionContext.SessionState.Path.CurrentLocation)"; Nested = $NestedPromptLevel
     }
-    # A failed native program's exit code. As in Starship, a failed cmdlet
-    # after a failed program also shows the program's code: PowerShell keeps
-    # $LASTEXITCODE until the next program runs.
-    if (-not $ok -and $code) { Write-Host " [$code]" -NoNewline -ForegroundColor Red }
     # The tab highlight: cleared or set here, in the returned string, never
     # in nested prompts. A failure must not break the prompt.
     $alert = try { Update-ProfileTabAlert $ok $last } catch { '' }
     # Windows Terminal: report the folder (OSC 9;9) so Duplicate Tab and new
     # panes open here. Part of the returned string, as Terminal's docs show.
     $cwd = if ($env:WT_SESSION -and $PWD.Provider.Name -eq 'FileSystem') { "$([char]27)]9;9;`"$($PWD.ProviderPath)`"$([char]27)\" } else { '' }
-    # Fonts with programming ligatures, such as JetBrains Mono, draw pairs
-    # like ~> and ## as one symbol, so the ending would look like part of the
-    # path. The space keeps it apart. A color change doesn't, in Windows
-    # Terminal.
-    $end = if ($isAdmin) { '# ' } else { '> ' }
     # PSReadLine redraws the ending in red while a command is unfinished or
-    # has a syntax error. Untold, it draws "> " even over "# ".
-    Set-PSReadLineOption -PromptText $end
-    $alert + $cwd + ' ' + $end
+    # has a syntax error. Untold, it draws "> " even over "# ". The two-line
+    # style also needs it to keep the line above when it redraws the prompt.
+    $end = if ($isAdmin -and $style -in 'classic', 'minimal') { '# ' } else { '> ' }
+    Set-PSReadLineOption -PromptText $end -ExtraPromptLineCount ([int]($style -eq 'framework'))
+    $alert + $cwd + $tail
+}
+function promptstyle {                                 # promptstyle [NAME]  (the prompt's look)
+    param([ValidateSet('classic', 'framework', 'minimal', 'off')][string]$Name)
+    if ($Name) {
+        $global:ProfilePromptStyle = $Name
+        "Prompt style $Name from the next prompt. To keep it, add `$ProfilePromptStyle = '$Name' to profile.d\90-local.ps1."
+        return
+    }
+    $current = "$global:ProfilePromptStyle"
+    if ($current -notin 'framework', 'minimal', 'off') { $current = 'classic' }
+    $sample = @{ Ok = $true; Admin = $false; User = 'user'; Computer = 'HOST'; Path = '~\src\app'; Venv = ''
+        Branch = 'main'; Took = '12s'; Jobs = 0; Code = 0; Location = 'C:\src\app'; Nested = 0 }
+    foreach ($style in 'classic', 'framework', 'minimal', 'off') {
+        Write-Host ($style + $(if ($style -eq $current) { ' (current)' }))
+        Write-Host '  ' -NoNewline
+        $tail = Write-ProfilePrompt -Style $style -Part $sample
+        Write-Host $tail.Replace("`n", "`n  ")
+    }
+    Write-Host 'Choose one with: promptstyle NAME'
 }
 
 # --- Interactive help ------------------------------------------------------
@@ -1624,6 +1701,7 @@ menu|Profile|Variable||$ProfileLoadMs|How long the profile took to load
 menu|Profile|Variable||$ProfileSource|The file that was loaded
 menu|Profile|Variable||$ProfileCdList|List files automatically after changing folders
 menu|Profile|Variable||$ProfilePromptPathDepth|Number of path components shown in the prompt
+menu|Profile|Variable||$ProfilePromptStyle|Prompt style: classic, framework, minimal, off
 menu|Profile|Variable||$ProfileCompletionTools|Tools whose Tab completion is cached
 menu|Profile|Variable||$ProfileHelpWidth|Help width in columns; 0 uses the window width
 menu|Usage|Usage||h|Show this menu (also aliashelp)
@@ -1744,6 +1822,12 @@ term|Tab completion|Completion||winget, dotnet|Use the installed tool for sugges
 term|Tab completion|Completion||gh, kubectl, helm, docker|Requires an installed tool and cached script
 term|Tab completion|Completion||starship, uv, rustup|Requires an installed tool and cached script
 term|Tab completion|Note||Update-ProfileCompletion|Refresh configured tools, then reopen the shell
+term|Prompt|Command|promptstyle|promptstyle [NAME]|Show the prompt styles, or use one now
+term|Prompt|Note||promptstyle classic|The default, with the parts listed below
+term|Prompt|Note||promptstyle framework|Two lines, like a bash or zsh prompt
+term|Prompt|Note||promptstyle minimal|Path, branch and failure only
+term|Prompt|Note||promptstyle off|PowerShell's own prompt, PS C:\path>
+term|Prompt|Note||$ProfilePromptStyle|Keep a style: set it in 90-local.ps1
 term|Prompt|Prompt||Red user@HOST|Previous command failed
 term|Prompt|Prompt||(.venv)|Active Python virtual environment
 term|Prompt|Prompt||(main)|Current Git branch

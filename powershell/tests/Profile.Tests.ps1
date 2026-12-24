@@ -17,7 +17,7 @@ BeforeDiscovery {
         'puttysessions', 'psmodules', 'Get-ProfileModuleRoot', 'sysinfo', 'Get-ProfileRestartReason', 'Get-ProfileToolInfo',
         'sshconfig', 'Get-ProfileSshFileProblem', 'Repair-ProfileSshFile', 'Test-ProfileSshConfigSyntax', 'Invoke-ProfileEditor',
         'gs', 'ga', 'gd', 'gb', 'gsw', 'glog', 'gpl', 'gpu',
-        'Get-PromptGitBranch', 'Enter-Location', 'Show-ProfileLocation',
+        'Get-PromptGitBranch', 'Write-ProfilePrompt', 'promptstyle', 'Enter-Location', 'Show-ProfileLocation',
         'ConvertTo-ProfileOsc', 'Test-ProfileTabAlertHost', 'Get-ProfileTabAlertConfig', 'Get-ProfileTabColorCode',
         'Update-ProfileTabAlert', 'Start-ProfileTabInputAlert', 'Stop-ProfileTabInputAlert',
         'Get-SshConfigHost', 'Get-WslDistribution', 'Update-ProfileCompletion',
@@ -585,6 +585,178 @@ PathPart
 "@
         $drive = (Split-Path -Qualifier $deep) + '\'
         $out | Should -Be @('0', ' ~\a\b\c\d', ' ...\c\d', ' ~\a\b', ' ~\a', ' ...\b\c\d', " $drive")
+    }
+}
+
+Describe 'Prompt styles' {
+    BeforeAll {
+        # Box characters and the branch sign, as the profile writes them.
+        $script:Tl = [string][char]0x250C   # top-left corner
+        $script:Hz = [string][char]0x2500   # horizontal line
+        $script:Bl = [string][char]0x2514   # bottom-left corner
+        $script:Br = [string][char]0x2387   # branch sign
+        $script:Esc = [string][char]27
+        function Show-Style {
+            # Draws one style from made-up parts; colors removed, line break as <NL>.
+            param([string]$Style, [hashtable]$Part)
+            $base = @{ Ok = $true; Admin = $false; User = 'sam'; Computer = 'WIN11'; Path = '~\src\app'
+                Venv = ''; Branch = ''; Took = ''; Jobs = 0; Code = 0; Location = 'C:\src\app'; Nested = 0 }
+            foreach ($key in $Part.Keys) { $base[$key] = $Part[$key] }
+            $text = (@(Write-ProfilePrompt -Style $Style -Part $base 6>&1) | ForEach-Object { "$_" }) -join ''
+            ($text -replace "$Esc\[[0-9;]*m", '').Replace("`n", '<NL>')
+        }
+        function Show-StyleRaw {
+            param([string]$Style, [hashtable]$Part)
+            $base = @{ Ok = $true; Admin = $false; User = 'sam'; Computer = 'WIN11'; Path = '~\src\app'
+                Venv = ''; Branch = ''; Took = ''; Jobs = 0; Code = 0; Location = 'C:\src\app'; Nested = 0 }
+            foreach ($key in $Part.Keys) { $base[$key] = $Part[$key] }
+            ((@(Write-ProfilePrompt -Style $Style -Part $base 6>&1) | ForEach-Object { "$_" }) -join '').Replace($Esc, '<ESC>')
+        }
+    }
+    It 'S1 defaults to classic, and classic draws the same prompt as before' {
+        $ProfilePromptStyle | Should -Be 'classic'
+        Show-Style classic @{} | Should -Be 'sam@WIN11 ~\src\app > '
+        Show-Style classic @{ Venv = '.venv'; Branch = 'main'; Took = '12s'; Jobs = 2; Ok = $false; Code = 3 } |
+            Should -Be '(.venv) sam@WIN11 ~\src\app (main) 12s 2 jobs [3] > '
+        Show-Style classic @{ Admin = $true; Path = '' } | Should -Be 'sam@WIN11 # '
+    }
+    It 'S2 framework draws the two-line bash and zsh prompt, each part only when it applies' {
+        $top = "$Tl$Hz$Hz ~\src\app @ WIN11 (sam)"
+        $bottom = "<NL>$Bl$Hz> "
+        Show-Style framework @{} | Should -Be "$top$bottom"
+        Show-Style framework @{ Branch = 'main' } | Should -Be "$top on $Br main$bottom"
+        Show-Style framework @{ Venv = '.venv'; Branch = 'main' } | Should -Be "$top (.venv) on $Br main$bottom"
+        Show-Style framework @{ Took = '1m5s'; Jobs = 1 } | Should -Be "$top 1m5s 1 job$bottom"
+        Show-Style framework @{ Path = '' } | Should -Be "$Tl$Hz$Hz @ WIN11 (sam)$bottom"
+    }
+    It 'S3 framework shows a failure in the arrow: the exit code, or ! without one' {
+        $top = "$Tl$Hz$Hz ~\src\app @ WIN11 (sam)"
+        Show-Style framework @{ Ok = $false; Code = 3 } | Should -Be "$top<NL>$Bl$Hz[3]> "
+        Show-Style framework @{ Ok = $false; Code = 0 } | Should -Be "$top<NL>$Bl$Hz[!]> "
+        Show-Style framework @{ Ok = $true; Code = 3 } | Should -Be "$top<NL>$Bl$Hz> "
+    }
+    It 'S4 framework uses the bash colors, and a red frame and user when elevated' {
+        $raw = Show-StyleRaw framework @{ Branch = 'main'; Venv = '.venv' }
+        $raw | Should -Match ('^' + [regex]::Escape("<ESC>[38;5;39m$Tl$Hz$Hz <ESC>[38;5;10m~\src\app <ESC>[38;5;220m@ WIN11 <ESC>[38;5;51m(sam)"))
+        $raw | Should -Match ([regex]::Escape(" <ESC>[38;5;39m(<ESC>[38;5;10m.venv<ESC>[38;5;39m)"))
+        $raw | Should -Match ([regex]::Escape(" <ESC>[38;5;39mon <ESC>[38;5;220m$Br main"))
+        $raw | Should -Match ([regex]::Escape("`n<ESC>[38;5;39m$Bl$Hz><ESC>[0m ") + '$')
+        $admin = Show-StyleRaw framework @{ Admin = $true }
+        $admin | Should -Match ('^' + [regex]::Escape("<ESC>[38;5;9m$Tl$Hz$Hz "))
+        $admin | Should -Match ([regex]::Escape('<ESC>[38;5;9m(sam)'))
+        $admin | Should -Match ([regex]::Escape("`n<ESC>[38;5;9m$Bl$Hz>"))
+    }
+    It 'S5 minimal shows the path, branch and failure only' {
+        Show-Style minimal @{ Venv = '.venv'; Branch = 'main'; Took = '12s'; Jobs = 1 } | Should -Be '~\src\app (main) > '
+        Show-Style minimal @{ Ok = $false; Code = 3 } | Should -Be '~\src\app [3] > '
+        Show-Style minimal @{ Admin = $true } | Should -Be '~\src\app # '
+        Show-Style minimal @{ Path = '' } | Should -Be '> '
+        # The path turns red after a failure, as user@HOST does in classic.
+        $part = @{ Ok = $true; Admin = $false; User = 'sam'; Computer = 'WIN11'; Path = '~\src\app'
+            Venv = ''; Branch = ''; Took = ''; Jobs = 0; Code = 0; Location = 'C:\src\app'; Nested = 0 }
+        foreach ($ok in $true, $false) {
+            $part.Ok = $ok
+            $first = @(Write-ProfilePrompt -Style minimal -Part $part 6>&1)[0]
+            "$($first.MessageData)" | Should -Be '~\src\app'
+            $first.MessageData.ForegroundColor | Should -Be $(if ($ok) { 'Cyan' } else { 'Red' })
+        }
+    }
+    It 'S6 off draws PowerShell''s own prompt, with a > per nested level' {
+        Show-Style off @{} | Should -Be 'PS C:\src\app> '
+        Show-Style off @{ Nested = 1; Location = 'HKLM:\SOFTWARE' } | Should -Be 'PS HKLM:\SOFTWARE>> '
+        Show-Style off @{ Admin = $true; Ok = $false; Code = 3; Branch = 'main' } | Should -Be 'PS C:\src\app> '
+    }
+    It 'S7 an unknown style draws classic' {
+        Show-Style fancy @{} | Should -Be (Show-Style classic @{})
+        Show-Style '' @{} | Should -Be (Show-Style classic @{})
+    }
+    It 'S8 the prompt keeps the folder report first and sets PSReadLine for each style' {
+        $repo = Join-Path $TestDrive 'stylerepo'
+        New-Item -ItemType Directory -Path "$repo\.git" -Force | Out-Null
+        Set-Content -LiteralPath "$repo\.git\HEAD" -Value 'ref: refs/heads/main'
+        $out = Invoke-Child @"
+Import-Module PSReadLine
+. '$ProfilePath'
+Remove-Item Env:VIRTUAL_ENV, Env:VIRTUAL_ENV_PROMPT -ErrorAction SilentlyContinue
+`$env:WT_SESSION = '00000000-0000-0000-0000-000000000000'
+Set-Location -LiteralPath '$repo'
+function Last { ([string](@(prompt 6>&1)[-1])).Replace([string][char]27, '<ESC>').Replace("``n", '<NL>') -replace '<ESC>\[[0-9;]*m', '' }
+function Opt { `$o = Get-PSReadLineOption; '[' + (`$o.PromptText -join '|') + '] ' + `$o.ExtraPromptLineCount }
+foreach (`$admin in `$false, `$true) {
+    `$ProfileIsAdmin = `$admin
+    foreach (`$style in 'classic', 'framework', 'minimal', 'off') { `$ProfilePromptStyle = `$style; Last; Opt }
+}
+"@
+        $osc = "<ESC>]9;9;`"$repo`"<ESC>\"
+        $out | Should -Be @(
+            "$osc > ", '[> ] 0'
+            "$osc<NL>$Bl$Hz> ", '[> ] 1'
+            "$osc > ", '[> ] 0'
+            "${osc}PS $repo> ", '[> ] 0'
+            "$osc # ", '[# ] 0'
+            "$osc<NL>$Bl$Hz> ", '[> ] 1'
+            "$osc # ", '[# ] 0'
+            "${osc}PS $repo> ", '[> ] 0'
+        )
+    }
+    It 'S9 the prompt passes the real parts to the style' {
+        $repo = Join-Path $TestDrive 'stylerepo2'
+        New-Item -ItemType Directory -Path "$repo\.git" -Force | Out-Null
+        Set-Content -LiteralPath "$repo\.git\HEAD" -Value 'ref: refs/heads/feature/x'
+        $out = Invoke-Child @"
+Import-Module PSReadLine
+. '$ProfilePath'
+Remove-Item Env:VIRTUAL_ENV, Env:VIRTUAL_ENV_PROMPT, Env:WT_SESSION -ErrorAction SilentlyContinue
+`$ProfileIsAdmin = `$false
+`$ProfilePromptStyle = 'framework'
+Set-Location -LiteralPath '$repo'
+function Show { ((@(prompt 6>&1) | ForEach-Object { "`$_" }) -join '').Replace("``n", '<NL>') -replace "`$([char]27)\[[0-9;]*m", '' }
+`$start = [datetime]'2026-01-01T00:00:00'
+Add-History -InputObject ([pscustomobject]@{ CommandLine = 'x'; ExecutionStatus = 'Completed'; StartExecutionTime = `$start; EndExecutionTime = `$start.AddSeconds(12) })
+`$env:VIRTUAL_ENV = 'C:\work\.venv'
+Show
+cmd /c exit 3
+Show
+cmd /c exit 0
+Get-Item -LiteralPath '$repo\missing' -ErrorAction SilentlyContinue
+Show
+"@
+        $shown = if ($repo.StartsWith($HOME.TrimEnd('\') + '\', [StringComparison]::OrdinalIgnoreCase)) { '~' + $repo.Substring($HOME.TrimEnd('\').Length) } else { $repo }
+        $top = "$Tl$Hz$Hz $shown @ $env:COMPUTERNAME ($env:USERNAME) (.venv) on $Br feature/x 12s"
+        $out | Should -Be @("$top<NL>$Bl$Hz> ", "$top<NL>$Bl$Hz[3]> ", "$top<NL>$Bl$Hz[!]> ")
+    }
+    It 'S10 promptstyle NAME switches the session and says how to keep it' {
+        $saved = $ProfilePromptStyle
+        try {
+            $said = promptstyle framework
+            $ProfilePromptStyle | Should -Be 'framework'
+            "$said" | Should -Match ([regex]::Escape("`$ProfilePromptStyle = 'framework'"))
+            "$said" | Should -Match '90-local\.ps1'
+            { promptstyle fancy } | Should -Throw -ErrorId 'ParameterArgumentValidationError,promptstyle'
+            $ProfilePromptStyle | Should -Be 'framework'
+        }
+        finally { $global:ProfilePromptStyle = $saved }
+    }
+    It 'S11 promptstyle alone draws each style and marks the current one' {
+        $saved = $ProfilePromptStyle
+        try {
+            $global:ProfilePromptStyle = 'minimal'
+            # Put back the line breaks Write-Host adds after each record without -NoNewline.
+            $text = (@(promptstyle 6>&1) | ForEach-Object {
+                    "$_" + $(if ($_.MessageData -is [Management.Automation.HostInformationMessage] -and -not $_.MessageData.NoNewLine) { "`n" })
+                }) -join '' -replace "$Esc\[[0-9;]*m", ''
+            foreach ($name in 'classic', 'framework', 'minimal', 'off') { $text | Should -Match "(?m)^$name\b" }
+            $text | Should -Match '(?m)^minimal \(current\)'
+            $text | Should -Not -Match '(?m)^classic \(current\)'
+            $text | Should -Match ([regex]::Escape("$Tl$Hz$Hz ~\src\app @ HOST (user) on $Br main"))
+            $text | Should -Match ([regex]::Escape('user@HOST ~\src\app (main)'))
+            $text | Should -Match ([regex]::Escape('PS C:\src\app> '))
+        }
+        finally { $global:ProfilePromptStyle = $saved }
+    }
+    It 'S12 completes the style names' {
+        @(Get-Completion 'promptstyle ') | Sort-Object | Should -Be @('classic', 'framework', 'minimal', 'off')
+        Get-Completion 'promptstyle fr' | Should -Be 'framework'
     }
 }
 
@@ -2804,7 +2976,7 @@ Describe 'Built-in profile help' -Tag ProfileHelp {
         }
     }
     It 'H1 covers the public inventory of both scripts' {
-        $internal = 'prompt','Get-PromptGitBranch','Show-ProfileLocation','Enter-Location',
+        $internal = 'prompt','Get-PromptGitBranch','Write-ProfilePrompt','Show-ProfileLocation','Enter-Location',
             'Get-ProfileCompletionLine','Invoke-ProfileCompletionCommand','Get-WslDistribution',
             'Get-ProfileCompletionCache','Register-ProfileCachedCompletion',
             'Enable-ProfilePredictor', 'Test-ProfileModule', 'Enable-ProfileCommandNotFound', 'Install-ProfileCommandNotFound',
@@ -3032,7 +3204,7 @@ Get-Variable ProfileHelpWidth -ErrorAction SilentlyContinue
     It 'H15 searches maintenance, settings, keys, prompt and all completion families' {
         Test-HelpReady
         foreach ($q in 'Edit-Profile','Update-ProfileCompletion','$ProfileVersion','$ProfileLoadMs','$ProfileSource',
-            '$ProfileCdList','$ProfilePromptPathDepth','$ProfileCompletionTools','$ProfileHelpWidth','Ctrl+R','user@HOST') {
+            '$ProfileCdList','$ProfilePromptPathDepth','$ProfilePromptStyle','promptstyle','$ProfileCompletionTools','$ProfileHelpWidth','Ctrl+R','user@HOST') {
             ((h $q -Plain) -join ' ').Contains($q) | Should -BeTrue
             ((h $q -Plain) -join ' ') | Should -Not -Match 'No help for'
         }
@@ -3065,6 +3237,14 @@ Get-Variable ProfileHelpWidth -ErrorAction SilentlyContinue
         $screen | Should -Match 'tabglow \[off\]'
         foreach ($q in 'tabglow', '$ProfileTabAlertSeconds', '$ProfileTabAlertOnFailure', '$ProfileTabAlertOnInput', '$ProfileTabAlertBell') {
             ((h $q -Plain) -join ' ').Contains($q) | Should -BeTrue
+        }
+    }
+    It 'shows promptstyle, each style and how to keep one in termhelp and h promptstyle' {
+        Test-HelpReady
+        foreach ($screen in ((termhelp -Plain) -join ' '), ((h promptstyle -Plain) -join ' ')) {
+            $screen | Should -Match 'promptstyle \[NAME\]'
+            foreach ($name in 'classic', 'framework', 'minimal', 'off') { $screen | Should -Match "promptstyle $name\b" }
+            $screen | Should -Match ([regex]::Escape('$ProfilePromptStyle') + '\s+Keep a style')
         }
     }
     It 'describes the branches that git switch completes' {

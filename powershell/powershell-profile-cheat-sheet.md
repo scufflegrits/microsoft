@@ -128,6 +128,7 @@ ______________________________________________________________________
 | `tabglow [off]` | n/a | Highlight this tab in amber until the prompt after the next command; `off` clears it. To glow after long commands, set `$ProfileTabAlertSeconds = 15` in `90-local.ps1` (also `$ProfileTabAlertOnFailure`, `$ProfileTabAlertOnInput`, `$ProfileTabAlertBell`). Help: `h tabglow` |
 | `title [TEXT\|reset]` | n/a | Name this tab for the session: `title web01 patching`. `title` alone asks for the name and takes any characters; inline, quote text with `; & # ( ) $`. With a color: `title web01; color red`. Undo both: `title reset; color reset`. Help: `h title` |
 | `psmodules [NAME] [-All]` | `pip list` | Installed modules: newest version, how many versions, folder, which PowerShell loads it, repository. `-BuiltIn` adds Windows' own |
+| `promptstyle [NAME]` | `PS1=...` | Show the prompt styles, or use one for this session: `classic`, `framework`, `minimal`, `off` ([Prompt](#prompt)) |
 | `psdefault [5\|7]` | `update-alternatives` | Show or choose what `powershell` starts at a PowerShell 7 prompt. `powershell.exe` is always 5.1 ([guide §6](powershell-profile-guide.md#6-windows-powershell-51)) |
 | `sudo <command>` | `sudo` | Windows' own `sudo.exe` (Settings → System → For developers), not part of the profile |
 
@@ -198,6 +199,8 @@ Each part after the path appears only when it applies
 | Task | Command |
 | -- | -- |
 | Shorten long paths to the last 3 folders | `$ProfilePromptPathDepth = 3` in `profile.d\90-local.ps1` |
+| See the prompt styles, or use one now | `promptstyle`, `promptstyle framework` (also `classic`, `minimal`, `off`). Help: `h promptstyle` |
+| Keep a prompt style | `$ProfilePromptStyle = 'framework'` in `profile.d\90-local.ps1` |
 | New tab or pane in the current folder (Windows Terminal) | `Ctrl+Shift+D` or `Alt+Shift+D` |
 
 ______________________________________________________________________
@@ -291,6 +294,7 @@ ______________________________________________________________________
 | Suggest a winget package for missing commands | `installdeps CommandNotFound` ([guide §8](powershell-profile-guide.md#8-psreadline-the-inputrc-of-powershell)) |
 | Disable automatic listings | `$ProfileCdList = $false` |
 | Shorten the prompt path | `$ProfilePromptPathDepth = 3` (0 shows the whole path) |
+| Prompt style | `$ProfilePromptStyle = 'framework'` (`classic`, `framework`, `minimal`, `off`) |
 | Keep progress bars off the tab and taskbar | `$PSStyle.Progress.UseOSCIndicator = $false` |
 | Set help width | `$ProfileHelpWidth = 60` (0 detects the window) |
 | Reload after editing | `. $PROFILE.CurrentUserAllHosts` (a new tab is cleaner) |
@@ -315,7 +319,7 @@ ______________________________________________________________________
 | `profile.ps1 cannot be run because it contained a "#requires" statement` | `powershell` is 5.1; run scripts with `pwsh`. Rename the old r1 loader ([guide §6](powershell-profile-guide.md#6-windows-powershell-51)) |
 | A command is missing over SSH or in a script | Part 2 only loads in interactive sessions. Use `ssh -t`, or check with `$ProfileLoadMs` |
 | `gl` lists the current folder | It's the built-in `Get-Location`. Use `glog` |
-| Prompt isn't `user@HOST ~\path >` | A prompt tool set up in `Microsoft.PowerShell_profile.ps1` replaced the profile's; remove its line and open a new tab |
+| Prompt isn't `user@HOST ~\path >` | `promptstyle` shows the style in use; `promptstyle classic` switches back. Otherwise a prompt tool set up in `Microsoft.PowerShell_profile.ps1` replaced the profile's; remove its line and open a new tab |
 | Duplicate tab opens in the home folder | The tab runs an older profile or another prompt; check `$ProfileVersion`, then open a new tab |
 | `color blue` doesn't change the tab | A color picked from the tab's right-click menu takes precedence; reset it there |
 | `title a;b` runs `b` as a command | `;` ends a command. Type `title` alone and answer the question, or quote: `title 'a;b'` |

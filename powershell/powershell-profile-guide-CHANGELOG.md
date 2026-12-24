@@ -13,6 +13,21 @@ are collected in [References](#references).
 
 ## Unreleased
 
+- Added prompt styles (§12): `$ProfilePromptStyle` chooses `classic` (the
+  default, unchanged), `framework` (a two-line prompt in the layout and 256
+  colors of a bash and zsh prompt), `minimal` or `off` (PowerShell's own), and
+  `promptstyle` draws a sample of each or switches the session. Every style
+  keeps the tab highlight, the folder report and PSReadLine's red ending;
+  `framework` also sets `ExtraPromptLineCount` to 1. The Pester tests were
+  written first and failed before the change. Tested on the Windows lab host
+  (PowerShell 7.7.1, PSReadLine 2.4.5, Windows Terminal 1.25.3131.0) in a real
+  Terminal tab from screenshots: each style with a venv, a branch, a failed
+  program, and an unfinished line in red; for `framework`, `Ctrl+L`, the
+  completion menu opening and closing, and a continued command. The box
+  characters and `⎇` drew in Cascadia Mono. Each style rendered in 1 to 3 ms
+  (median of 300). Not checked by eye: an elevated tab's red frame (covered by
+  the tests). The command inventory, the setup checklist and the
+  troubleshooting row for an unexpected prompt mention the styles.
 - §9 `tabglow` now explains when to use `color` and when to use `tabglow`,
   that running `color` replaces a highlight, and how the highlight works: the
   tab changes only when `tabglow` runs or the prompt returns, so a bell or a

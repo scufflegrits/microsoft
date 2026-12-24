@@ -11,6 +11,7 @@ collected in [References](#references).
 
 ## Unreleased
 
+- Added prompt styles: `promptstyle` and `$ProfilePromptStyle`.
 - Added `tabglow` and its settings.
 - Added `puttysessions`.
 - Added `sysinfo` and `path` scopes.

@@ -634,6 +634,7 @@ Set-Alias -Name mcd -Value mkcd
 | System (2.6) | `sysinfo`, `df`, `uptime`, `pgrep`, `pkill`, `env`, `path`, `export`, `admin`, `color`, `tabglow`, `title`, `psdefault`, `psmodules`, `installdeps` |
 | Network and history (2.7) | `ports`, `ipa`, `tn`, `flushdns`, `hist`, `sshkeys`, `sshcopyid` (and `ssh-copy-id`), `sshconfig`, `puttysessions` |
 | Git (2.8) | `gs`, `ga`, `gd`, `gb`, `gsw`, `glog`, `gpl`, `gpu` |
+| Prompt (2.11) | `promptstyle` |
 
 ### Built-in profile help
 
@@ -1151,7 +1152,8 @@ ______________________________________________________________________
 ## 12. The prompt
 
 The prompt is a function named `prompt`, and PowerShell prints whatever string
-it returns. The one in `profile.ps1` shows `user@HOST ~\path > `. The
+it returns. The one in `profile.ps1` shows `user@HOST ~\path > ` in its
+default `classic` style; [Prompt styles](#prompt-styles) below shows the others. The
 `user@HOST` part turns red after a failed command (`$?`), and the prompt ends
 in `#` instead of `>` when the session is elevated, much like bash's `\u@\h \w\$`.
 
@@ -1210,6 +1212,41 @@ $ProfilePromptPathDepth = 3   # C:\src\team\app\lib\util shows as ...\app\lib\ut
 
 The count starts after the root (`~`, `C:`, or `\\server\share`), and a
 path with that many folders or fewer is shown whole.
+
+### Prompt styles
+
+The prompt above is the `classic` style. Three more are built in. `promptstyle`
+draws a sample of each and marks the one in use. `promptstyle framework`
+switches the current session; to keep a style, set it in
+`profile.d\90-local.ps1` (§13):
+
+```powershell
+$ProfilePromptStyle = 'framework'
+```
+
+```text
+classic     (.venv) sam@WIN11 ~\src\app (main) 12s 1 job [1] >
+framework   ┌── ~\src\app @ WIN11 (sam) (.venv) on ⎇ main 12s 1 job
+            └─[1]>
+minimal     ~\src\app (main) [1] >
+off         PS C:\Users\sam\src\app>
+```
+
+| Style | What it shows |
+| -- | -- |
+| `classic` | Everything in the table above, on one line. The default |
+| `framework` | The same parts on two lines, in the layout and 256 colors of a two-line bash and zsh prompt, so all three shells can look alike: blue frame, green path, yellow host, cyan user. An elevated session turns the frame and user red, as bash does for root, and the line still ends in `>`. A failure shows in the arrow: `[1]` for a program's exit code, `[!]` for a failed command without one |
+| `minimal` | The path, the branch and a failed program's exit code. The path turns red after a failure, and the line ends in `#` when elevated |
+| `off` | PowerShell's own prompt, `PS path>`, with one more `>` in each nested prompt |
+
+An unknown value draws `classic`. Every style keeps what the prompt does
+besides drawing: the tab highlight (§9), the folder report to Windows
+Terminal below, and the ending PSReadLine redraws in red. The `framework`
+style also sets PSReadLine's `ExtraPromptLineCount` to 1, so `Ctrl+L` and the
+completion menu keep its first line; the other styles set it back to 0.
+The box characters and `⎇` need a font that has them, as Cascadia Mono does;
+Windows Terminal borrows missing ones from other fonts. On the reference VM
+each style takes 1 to 3 ms per render.
 
 Inside Windows Terminal (`$env:WT_SESSION` is set), the prompt also tells
 Terminal the current folder with the escape sequence `ESC ] 9 ; 9 ; "path" ESC \`,
@@ -1721,6 +1758,8 @@ Check the following in a new PowerShell 7 tab.
   recolors the pane, and `color reset` restores both.
 - [ ] In Windows Terminal, `tabglow` turns the tab amber until the prompt after
   the next command, and `tabglow off` clears it.
+- [ ] `promptstyle` draws a sample of each style, `promptstyle framework`
+  switches to the two-line prompt, and `promptstyle classic` switches back.
 - [ ] `title web01; color red` names and colors the tab, and
   `title reset; color reset` undoes both. `title` alone asks for a name.
 - [ ] In Windows Terminal, `$PSStyle.Progress.UseOSCIndicator` is `True`.
@@ -1749,7 +1788,7 @@ ______________________________________________________________________
 | Profile works in Terminal but not in VS Code, or the reverse | The setting is in a CurrentHost file | Move it to `profile.ps1` (CurrentUserAllHosts) (§2). |
 | A script or scheduled task behaves differently from the console | It runs your profile | Add `-NoProfile` to the command line; keep output out of Part 1 (§3). |
 | `ll -Recurse` errors with "not recognized" | `ll` was defined with `Set-Alias` and arguments | Make it a function with `@args` (§9). |
-| Prompt isn't `user@HOST ~\path >` | A prompt engine (Starship, Oh My Posh) set up in `Microsoft.PowerShell_profile.ps1`, which loads last | Remove its line from that file and open a new tab (§12). |
+| Prompt isn't `user@HOST ~\path >` | `$ProfilePromptStyle` chooses another style, or a prompt engine (Starship, Oh My Posh) set up in `Microsoft.PowerShell_profile.ps1`, which loads last, replaced the prompt | `promptstyle` shows the style in use; `promptstyle classic` switches back. Otherwise remove the engine's line from that file and open a new tab (§12). |
 | `$env:` change not seen by another program | `$env:` is process-only | Use `[Environment]::SetEnvironmentVariable(..., 'User')` and open a new window (§7). |
 | `color blue` doesn't change the tab | A color from the tab's right-click menu, the `setTabColor` action or `wt --tabColor` takes precedence | Reset the color in the tab's right-click menu. For `wt --tabColor`, open the tab without it (§9). |
 | `color reset` doesn't clear the tab color | It restores the Terminal profile's own `tabColor` | Expected. Change `tabColor` in Terminal's `settings.json` (§9). |
