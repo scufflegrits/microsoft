@@ -1,5 +1,7 @@
 {
   "Stop": [ { "hooks": [ { "type": "command", "command": "pwsh -NoLogo -NoProfile -File C:/Tools/tabglow-hook/tabglow-hook.ps1 Stop", "timeout": 10 } ] } ],
+  "PermissionRequest": [ { "hooks": [ { "type": "command", "command": "pwsh -NoLogo -NoProfile -File C:/Tools/tabglow-hook/tabglow-hook.ps1 PermissionRequest", "timeout": 10 } ] } ],
   "UserPromptSubmit": [ { "hooks": [ { "type": "command", "command": "pwsh -NoLogo -NoProfile -File C:/Tools/tabglow-hook/tabglow-hook.ps1 UserPromptSubmit", "timeout": 10 } ] } ],
+  "PostToolUse": [ { "hooks": [ { "type": "command", "command": "ls \"$TEMP\"/tabglow-lit/* >/dev/null 2>&1 && pwsh -NoLogo -NoProfile -File C:/Tools/tabglow-hook/tabglow-hook.ps1 PostToolUse; exit 0", "timeout": 10 } ] } ],
   "SessionEnd": [ { "hooks": [ { "type": "command", "command": "pwsh -NoLogo -NoProfile -File C:/Tools/tabglow-hook/tabglow-hook.ps1 SessionEnd", "timeout": 10 } ] } ]
 }

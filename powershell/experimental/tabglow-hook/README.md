@@ -3,10 +3,11 @@
 **Experimental. Not part of the profile, not installed by `Install-Profile.ps1`
 and not covered by the test suite.** It may change or be removed.
 
-When an AI coding agent (Claude Code or Devin CLI) finishes its turn in a
-Windows Terminal tab you aren't looking at, this hook colors that tab so you
-notice. Sending your next message clears the color, and so does ending the
-session.
+When an AI coding agent (Claude Code or Devin CLI) needs you in a Windows
+Terminal tab you aren't looking at, this hook colors that tab so you notice:
+cyan when it asks permission, green when it has finished. Selecting the tab
+clears the color, and so does approving, sending a message or ending the
+session. It clears only a color it set itself.
 
 ## How it works
 
@@ -16,9 +17,10 @@ Windows Terminal's tab-color code:
 
 | Event | Effect |
 | -- | -- |
-| `Stop` (the agent finished its turn) | Tab turns cyan |
-| `Notification` (Claude Code only: a permission question, or idle for a minute) | Tab turns cyan |
-| `PermissionRequest` (Devin CLI) | Tab turns cyan (untested; see Limits) |
+| `Stop` (the agent finished its turn) | Tab turns green |
+| `Notification` (Claude Code only: a permission question) | Tab turns cyan |
+| `PermissionRequest` (Devin CLI: a permission question) | Tab turns cyan |
+| `PostToolUse` (a tool finished, such as one you approved) | Color cleared, only if this script lit it |
 | `UserPromptSubmit` (you sent a message) | Color cleared |
 | `SessionEnd` | Color cleared |
 
@@ -28,6 +30,19 @@ started it: the first parent process that isn't a shell (`bash`, `sh`,
 `cmd`, `pwsh`, `powershell`, `conhost`, `env`). It needs no agent name, so it
 works for both agents and survives a rename. Run by hand from a tab, it
 colors that tab.
+
+Claude Code's other `Notification`, a reminder after a minute idle, is
+ignored: `Stop` already lit the tab.
+
+Terminal doesn't tell programs when a tab is selected. So lighting a tab also
+starts a hidden watcher: the same script with `-Watch`, in its own hidden
+console. Twice a second it asks Windows (UI Automation) which tab is selected
+in the Terminal window in front. When that tab's title matches the agent's
+tab, it clears the color and exits. The agent's status symbol at the start of
+the title is ignored, since it changes as the agent works. The watcher also
+exits when anything else clears the color, when the agent exits, or after 12
+hours. A marker file in `%TEMP%\tabglow-lit` per agent records that the
+script lit the tab, so it never clears a color you set yourself.
 
 The script prints nothing and always exits 0, so it never blocks or answers
 anything for the agent. Each run adds a line to `%TEMP%\tabglow-hook.log`:
@@ -40,20 +55,29 @@ Windows Terminal, PowerShell 7 (`pwsh`), and Claude Code or Devin CLI.
 
 ## Try it
 
-1. Note where this folder is, for example the clone at
-   `C:\src\microsoft\powershell\experimental\tabglow-hook`. In the settings
-   below, replace `C:/Tools/tabglow-hook` with that path, keeping forward
-   slashes.
+1. Copy the script to `C:\Tools\tabglow-hook`, the path the settings below
+   use. In PowerShell, from this folder:
+
+   ```powershell
+   New-Item -ItemType Directory C:\Tools\tabglow-hook -Force | Out-Null
+   Copy-Item .\tabglow-hook.ps1 C:\Tools\tabglow-hook\ -Force
+   Unblock-File C:\Tools\tabglow-hook\tabglow-hook.ps1
+   ```
+
+   To keep it elsewhere, change `C:/Tools/tabglow-hook` in the settings to
+   match, with forward slashes. After a `git pull` that changes the script,
+   copy it again.
 2. Check the script by hand in a Windows Terminal tab:
 
    ```powershell
-   '{"hook_event_name":"Stop"}' | pwsh -NoLogo -NoProfile -File .\tabglow-hook.ps1
+   '{"hook_event_name":"Stop"}' | pwsh -NoLogo -NoProfile -File C:\Tools\tabglow-hook\tabglow-hook.ps1
    ```
 
-   The tab should turn cyan. Clear it and read the log:
+   The tab should turn green. (Run by hand there is no agent, so no watcher:
+   selecting the tab won't clear it.) Clear it and read the log:
 
    ```powershell
-   '{"hook_event_name":"UserPromptSubmit"}' | pwsh -NoLogo -NoProfile -File .\tabglow-hook.ps1
+   '{"hook_event_name":"UserPromptSubmit"}' | pwsh -NoLogo -NoProfile -File C:\Tools\tabglow-hook\tabglow-hook.ps1
    Get-Content $env:TEMP\tabglow-hook.log -Tail 2
    ```
 
@@ -63,9 +87,21 @@ Windows Terminal, PowerShell 7 (`pwsh`), and Claude Code or Devin CLI.
 
 ### Devin CLI
 
-Copy [`hooks.v1.json`](hooks.v1.json) to `.devin\hooks.v1.json` in the
-throwaway folder, fix the paths, start `devin` there and type `/hooks`: it
-should list `Stop`, `UserPromptSubmit` and `SessionEnd`.
+Save this as `.devin\hooks.v1.json` in the throwaway folder (the same as
+[`hooks.v1.json`](hooks.v1.json) here):
+
+```json
+{
+  "Stop": [ { "hooks": [ { "type": "command", "command": "pwsh -NoLogo -NoProfile -File C:/Tools/tabglow-hook/tabglow-hook.ps1 Stop", "timeout": 10 } ] } ],
+  "PermissionRequest": [ { "hooks": [ { "type": "command", "command": "pwsh -NoLogo -NoProfile -File C:/Tools/tabglow-hook/tabglow-hook.ps1 PermissionRequest", "timeout": 10 } ] } ],
+  "UserPromptSubmit": [ { "hooks": [ { "type": "command", "command": "pwsh -NoLogo -NoProfile -File C:/Tools/tabglow-hook/tabglow-hook.ps1 UserPromptSubmit", "timeout": 10 } ] } ],
+  "PostToolUse": [ { "hooks": [ { "type": "command", "command": "ls \"$TEMP\"/tabglow-lit/* >/dev/null 2>&1 && pwsh -NoLogo -NoProfile -File C:/Tools/tabglow-hook/tabglow-hook.ps1 PostToolUse; exit 0", "timeout": 10 } ] } ],
+  "SessionEnd": [ { "hooks": [ { "type": "command", "command": "pwsh -NoLogo -NoProfile -File C:/Tools/tabglow-hook/tabglow-hook.ps1 SessionEnd", "timeout": 10 } ] } ]
+}
+```
+
+Start `devin` there and type `/hooks`: it should list all five, under
+Devin's own names (such as `stop` and `user_prompt`).
 
 Devin CLI has no `Notification` event and reports it as invalid, so don't
 use the Claude Code settings below for Devin. Devin also reads
@@ -81,6 +117,7 @@ list; a single object is rejected at startup.
   "hooks": {
     "Stop": [ { "hooks": [ { "type": "command", "command": "pwsh -NoLogo -NoProfile -File C:/Tools/tabglow-hook/tabglow-hook.ps1 Stop" } ] } ],
     "Notification": [ { "hooks": [ { "type": "command", "command": "pwsh -NoLogo -NoProfile -File C:/Tools/tabglow-hook/tabglow-hook.ps1 Notification" } ] } ],
+    "PostToolUse": [ { "hooks": [ { "type": "command", "command": "ls \"$TEMP\"/tabglow-lit/* >/dev/null 2>&1 && pwsh -NoLogo -NoProfile -File C:/Tools/tabglow-hook/tabglow-hook.ps1 PostToolUse; exit 0" } ] } ],
     "UserPromptSubmit": [ { "hooks": [ { "type": "command", "command": "pwsh -NoLogo -NoProfile -File C:/Tools/tabglow-hook/tabglow-hook.ps1 UserPromptSubmit" } ] } ],
     "SessionEnd": [ { "hooks": [ { "type": "command", "command": "pwsh -NoLogo -NoProfile -File C:/Tools/tabglow-hook/tabglow-hook.ps1 SessionEnd" } ] } ]
   }
@@ -89,13 +126,14 @@ list; a single object is rejected at startup.
 
 ### What to check
 
-1. Ask something short, such as "Reply with just the word OK.", then switch
-   to another tab at once.
-2. When the agent finishes, its tab turns cyan (dim, because Terminal draws
+1. Ask for something that needs your approval, such as "Create a file named
+   test.txt containing hi", then switch to another tab at once.
+2. When the agent asks, its tab turns cyan (dim, because Terminal draws
    background tabs' colors at 30%).
-3. Switch back: still cyan. Nothing clears it when the tab is selected.
-4. Send another message: the color clears.
-5. Exit the agent: the tab returns to normal.
+3. Select the tab: the color clears within about a second. Approve.
+4. Switch to another tab again before the agent finishes. When it finishes,
+   its tab turns green.
+5. Select the tab: the color clears within about a second.
 6. Read the end of `%TEMP%\tabglow-hook.log`. `attached to ...` names the
    agent's process. `no agent found` or `AttachConsole ... failed` means the
    console couldn't be reached.
@@ -106,24 +144,44 @@ To undo, delete the throwaway folder; the hooks live only there.
 
 - **A tint, not a glow:** a background tab's color is drawn at 30%, so it
   stands out only if no other tab uses a similar color.
-- **No clearing on focus:** the color stays until you send a message or end
-  the session. Answering a permission question doesn't clear it either.
-- **About a second per run** (`pwsh` startup and compiling a small helper).
-  The agent waits for `UserPromptSubmit` before handling a message, so each
-  message starts about a second later.
+- **Selecting the tab is matched by its title.** If two tabs have the same
+  title, the watcher can't tell them apart and leaves the color until you
+  approve, send a message or end the session. If the agent renames the tab
+  while it's lit, likewise.
+- **In front, it flashes.** When the agent finishes in the tab you're looking
+  at, the tab turns green and clears about a second later.
+- **One hidden `pwsh` per lit tab** while it waits, checking twice a second.
+  It exits once the color clears.
+- **`PostToolUse` runs after every tool.** It clears the color after you
+  approve a tool if the watcher hasn't already. Starting `pwsh` each time would
+  slow the agent down, so the setting runs a quick file check first: the
+  script leaves a marker in `%TEMP%\tabglow-lit` while a tab is lit, and
+  `pwsh` starts only when a marker exists. The check needs the agent to run
+  hooks through bash (Git Bash on the machines tested); without it, the
+  click and your next message still clear the color.
+- **Half a second to a second per run** (`pwsh` startup and compiling a
+  small helper). The agent waits for `UserPromptSubmit` before handling a
+  message, so each message starts that much later.
 - **Depends on how agents start hooks.** If an agent update changes that, the
   color can stop appearing; nothing breaks otherwise.
-- **`PermissionRequest` is untested.** In Devin CLI that hook can approve or
-  block a tool. The script answers nothing, but Devin's documentation doesn't
-  say what an empty answer means, so it is left out of `hooks.v1.json`. Try it
-  only in a throwaway folder with a harmless command, and confirm the agent
-  still asks you.
+- **`PermissionRequest` could answer for you.** In Devin CLI that hook can
+  approve or block a tool by printing a decision or exiting with code 2. The
+  script prints nothing and exits 0, and in testing Devin still asked. Keep
+  it that way if you change the script.
 
 ## Tested
 
 Claude Code 2.1.357 on Windows 11 with Windows Terminal 1.25.3131.0 and
-PowerShell 7.7.1, December 2026: the tab turned cyan on `Stop` and on
-`Notification` (a permission question, and an idle wait of about a minute),
-cleared on `UserPromptSubmit` and `SessionEnd`, and the script attached to
-`claude.exe` without being given its name. Devin CLI is not tested yet; its hooks are
-taken from its documentation.
+PowerShell 7.7.1, December 2026: in a background tab, a permission question
+turned the tab cyan and finishing turned it green; selecting the tab cleared
+each within 0.9 to 1.4 seconds. It also cleared on `UserPromptSubmit`,
+`SessionEnd` and, about 2 seconds after an approval, `PostToolUse`. The script
+attached to `claude.exe` without being given its name, and no window
+appeared for the watcher.
+
+Devin CLI on Windows with Windows Terminal and PowerShell 7, December 2026,
+before the two colors and the watcher: the tab turned cyan on `Stop` and on
+`PermissionRequest` while Devin waited for approval, Devin still asked
+before running the command, and the script attached to `devin-fed.exe`
+without being given its name. Each run took 0.4 to 0.6 seconds. Devin, like
+Claude Code, starts hooks through bash.
