@@ -161,6 +161,38 @@ list; a single object is rejected at startup.
 
 To undo, delete the throwaway folder; the hooks live only there.
 
+### What to report
+
+When trying it for a new agent or machine, collect these after one run of
+"What to check". Each item says what it shows.
+
+1. **The bash check output** (Devin CLI only): the two lines the check above
+   prints, `bash: ...` and `GUARD-OK` or `GUARD-MISSES`. This shows whether
+   `PostToolUse` can work there.
+2. **What you saw, step by step.** For each, yes or no:
+   - The tab turned cyan while the agent asked.
+   - Selecting it cleared the cyan.
+   - The tab turned green when the agent finished.
+   - Selecting it cleared the green.
+   - Any window flashed or stayed open when the tab lit.
+3. **The end of the log**, which shows the events, timing, process chain,
+   and each watcher's result:
+
+   ```powershell
+   Get-Content $env:TEMP\tabglow-hook.log -Tail 15
+   ```
+
+4. **What is left running** afterward, once both colors have cleared. Both
+   numbers should be 0; anything else means a watcher didn't exit:
+
+   ```powershell
+   "watchers: " + @(Get-CimInstance Win32_Process -Filter "Name='pwsh.exe'" | Where-Object CommandLine -match ' -Watch ').Count
+   "markers: " + @(Get-ChildItem $env:TEMP\tabglow-lit -File -ErrorAction SilentlyContinue).Count
+   ```
+
+The log holds process names and numbers, folder paths and tab titles. Blank
+out anything private before sharing it.
+
 ## Limits
 
 - **A tint, not a glow:** a background tab's color is drawn at 30%, so it
