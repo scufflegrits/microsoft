@@ -17,7 +17,7 @@ Windows Terminal's tab-color code:
 | Event | Effect |
 | -- | -- |
 | `Stop` (the agent finished its turn) | Tab turns cyan |
-| `Notification` (Claude Code: a permission question, or idle for a minute) | Tab turns cyan |
+| `Notification` (Claude Code only: a permission question, or idle for a minute) | Tab turns cyan |
 | `PermissionRequest` (Devin CLI) | Tab turns cyan (untested; see Limits) |
 | `UserPromptSubmit` (you sent a message) | Color cleared |
 | `SessionEnd` | Color cleared |
@@ -66,6 +66,10 @@ Windows Terminal, PowerShell 7 (`pwsh`), and Claude Code or Devin CLI.
 Copy [`hooks.v1.json`](hooks.v1.json) to `.devin\hooks.v1.json` in the
 throwaway folder, fix the paths, start `devin` there and type `/hooks`: it
 should list `Stop`, `UserPromptSubmit` and `SessionEnd`.
+
+Devin CLI has no `Notification` event and reports it as invalid, so don't
+use the Claude Code settings below for Devin. Devin also reads
+`.claude\settings.json`, so don't try both agents in the same folder.
 
 ### Claude Code
 
