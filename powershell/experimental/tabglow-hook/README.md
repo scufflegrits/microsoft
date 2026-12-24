@@ -55,29 +55,31 @@ Windows Terminal, PowerShell 7 (`pwsh`), and Claude Code or Devin CLI.
 
 ## Try it
 
-1. Copy the script to `C:\Tools\tabglow-hook`, the path the settings below
-   use. In PowerShell, from this folder:
+1. Copy the script to `C:\Tools\devin\hooks\tabglow-hook`, the path the
+   settings below use. `C:\Tools\devin\hooks` holds Devin hooks under
+   development, one folder each. In PowerShell, from this folder:
 
    ```powershell
-   New-Item -ItemType Directory C:\Tools\tabglow-hook -Force | Out-Null
-   Copy-Item .\tabglow-hook.ps1 C:\Tools\tabglow-hook\ -Force
-   Unblock-File C:\Tools\tabglow-hook\tabglow-hook.ps1
+   New-Item -ItemType Directory C:\Tools\devin\hooks\tabglow-hook -Force | Out-Null
+   Copy-Item .\tabglow-hook.ps1 C:\Tools\devin\hooks\tabglow-hook\ -Force
+   Unblock-File C:\Tools\devin\hooks\tabglow-hook\tabglow-hook.ps1
    ```
 
-   To keep it elsewhere, change `C:/Tools/tabglow-hook` in the settings to
-   match, with forward slashes. After a `git pull` that changes the script,
-   copy it again.
+   The hooks run this copy, not the file in your clone, so after a
+   `git pull` that changes the script, run the `Copy-Item` line again. The
+   settings write the path with forward slashes because the agents run hook
+   commands through bash, where a backslash is an escape character.
 2. Check the script by hand in a Windows Terminal tab:
 
    ```powershell
-   '{"hook_event_name":"Stop"}' | pwsh -NoLogo -NoProfile -File C:\Tools\tabglow-hook\tabglow-hook.ps1
+   '{"hook_event_name":"Stop"}' | pwsh -NoLogo -NoProfile -File C:\Tools\devin\hooks\tabglow-hook\tabglow-hook.ps1
    ```
 
    The tab should turn green. (Run by hand there is no agent, so no watcher:
    selecting the tab won't clear it.) Clear it and read the log:
 
    ```powershell
-   '{"hook_event_name":"UserPromptSubmit"}' | pwsh -NoLogo -NoProfile -File C:\Tools\tabglow-hook\tabglow-hook.ps1
+   '{"hook_event_name":"UserPromptSubmit"}' | pwsh -NoLogo -NoProfile -File C:\Tools\devin\hooks\tabglow-hook\tabglow-hook.ps1
    Get-Content $env:TEMP\tabglow-hook.log -Tail 2
    ```
 
@@ -92,11 +94,11 @@ Save this as `.devin\hooks.v1.json` in the throwaway folder (the same as
 
 ```json
 {
-  "Stop": [ { "hooks": [ { "type": "command", "command": "pwsh -NoLogo -NoProfile -File C:/Tools/tabglow-hook/tabglow-hook.ps1 Stop", "timeout": 10 } ] } ],
-  "PermissionRequest": [ { "hooks": [ { "type": "command", "command": "pwsh -NoLogo -NoProfile -File C:/Tools/tabglow-hook/tabglow-hook.ps1 PermissionRequest", "timeout": 10 } ] } ],
-  "UserPromptSubmit": [ { "hooks": [ { "type": "command", "command": "pwsh -NoLogo -NoProfile -File C:/Tools/tabglow-hook/tabglow-hook.ps1 UserPromptSubmit", "timeout": 10 } ] } ],
-  "PostToolUse": [ { "hooks": [ { "type": "command", "command": "for f in \"$TEMP\"/tabglow-lit/*; do [ -e \"$f\" ] && { pwsh -NoLogo -NoProfile -File C:/Tools/tabglow-hook/tabglow-hook.ps1 PostToolUse; exit 0; }; done; exit 0", "timeout": 10 } ] } ],
-  "SessionEnd": [ { "hooks": [ { "type": "command", "command": "pwsh -NoLogo -NoProfile -File C:/Tools/tabglow-hook/tabglow-hook.ps1 SessionEnd", "timeout": 10 } ] } ]
+  "Stop": [ { "hooks": [ { "type": "command", "command": "pwsh -NoLogo -NoProfile -File C:/Tools/devin/hooks/tabglow-hook/tabglow-hook.ps1 Stop", "timeout": 10 } ] } ],
+  "PermissionRequest": [ { "hooks": [ { "type": "command", "command": "pwsh -NoLogo -NoProfile -File C:/Tools/devin/hooks/tabglow-hook/tabglow-hook.ps1 PermissionRequest", "timeout": 10 } ] } ],
+  "UserPromptSubmit": [ { "hooks": [ { "type": "command", "command": "pwsh -NoLogo -NoProfile -File C:/Tools/devin/hooks/tabglow-hook/tabglow-hook.ps1 UserPromptSubmit", "timeout": 10 } ] } ],
+  "PostToolUse": [ { "hooks": [ { "type": "command", "command": "for f in \"$TEMP\"/tabglow-lit/*; do [ -e \"$f\" ] && { pwsh -NoLogo -NoProfile -File C:/Tools/devin/hooks/tabglow-hook/tabglow-hook.ps1 PostToolUse; exit 0; }; done; exit 0", "timeout": 10 } ] } ],
+  "SessionEnd": [ { "hooks": [ { "type": "command", "command": "pwsh -NoLogo -NoProfile -File C:/Tools/devin/hooks/tabglow-hook/tabglow-hook.ps1 SessionEnd", "timeout": 10 } ] } ]
 }
 ```
 
@@ -136,11 +138,11 @@ list; a single object is rejected at startup.
 ```json
 {
   "hooks": {
-    "Stop": [ { "hooks": [ { "type": "command", "command": "pwsh -NoLogo -NoProfile -File C:/Tools/tabglow-hook/tabglow-hook.ps1 Stop" } ] } ],
-    "Notification": [ { "hooks": [ { "type": "command", "command": "pwsh -NoLogo -NoProfile -File C:/Tools/tabglow-hook/tabglow-hook.ps1 Notification" } ] } ],
-    "PostToolUse": [ { "hooks": [ { "type": "command", "command": "for f in \"$TEMP\"/tabglow-lit/*; do [ -e \"$f\" ] && { pwsh -NoLogo -NoProfile -File C:/Tools/tabglow-hook/tabglow-hook.ps1 PostToolUse; exit 0; }; done; exit 0" } ] } ],
-    "UserPromptSubmit": [ { "hooks": [ { "type": "command", "command": "pwsh -NoLogo -NoProfile -File C:/Tools/tabglow-hook/tabglow-hook.ps1 UserPromptSubmit" } ] } ],
-    "SessionEnd": [ { "hooks": [ { "type": "command", "command": "pwsh -NoLogo -NoProfile -File C:/Tools/tabglow-hook/tabglow-hook.ps1 SessionEnd" } ] } ]
+    "Stop": [ { "hooks": [ { "type": "command", "command": "pwsh -NoLogo -NoProfile -File C:/Tools/devin/hooks/tabglow-hook/tabglow-hook.ps1 Stop" } ] } ],
+    "Notification": [ { "hooks": [ { "type": "command", "command": "pwsh -NoLogo -NoProfile -File C:/Tools/devin/hooks/tabglow-hook/tabglow-hook.ps1 Notification" } ] } ],
+    "PostToolUse": [ { "hooks": [ { "type": "command", "command": "for f in \"$TEMP\"/tabglow-lit/*; do [ -e \"$f\" ] && { pwsh -NoLogo -NoProfile -File C:/Tools/devin/hooks/tabglow-hook/tabglow-hook.ps1 PostToolUse; exit 0; }; done; exit 0" } ] } ],
+    "UserPromptSubmit": [ { "hooks": [ { "type": "command", "command": "pwsh -NoLogo -NoProfile -File C:/Tools/devin/hooks/tabglow-hook/tabglow-hook.ps1 UserPromptSubmit" } ] } ],
+    "SessionEnd": [ { "hooks": [ { "type": "command", "command": "pwsh -NoLogo -NoProfile -File C:/Tools/devin/hooks/tabglow-hook/tabglow-hook.ps1 SessionEnd" } ] } ]
   }
 }
 ```

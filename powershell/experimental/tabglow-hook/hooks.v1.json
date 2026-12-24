@@ -1,7 +1,7 @@
 {
-  "Stop": [ { "hooks": [ { "type": "command", "command": "pwsh -NoLogo -NoProfile -File C:/Tools/tabglow-hook/tabglow-hook.ps1 Stop", "timeout": 10 } ] } ],
-  "PermissionRequest": [ { "hooks": [ { "type": "command", "command": "pwsh -NoLogo -NoProfile -File C:/Tools/tabglow-hook/tabglow-hook.ps1 PermissionRequest", "timeout": 10 } ] } ],
-  "UserPromptSubmit": [ { "hooks": [ { "type": "command", "command": "pwsh -NoLogo -NoProfile -File C:/Tools/tabglow-hook/tabglow-hook.ps1 UserPromptSubmit", "timeout": 10 } ] } ],
-  "PostToolUse": [ { "hooks": [ { "type": "command", "command": "for f in \"$TEMP\"/tabglow-lit/*; do [ -e \"$f\" ] && { pwsh -NoLogo -NoProfile -File C:/Tools/tabglow-hook/tabglow-hook.ps1 PostToolUse; exit 0; }; done; exit 0", "timeout": 10 } ] } ],
-  "SessionEnd": [ { "hooks": [ { "type": "command", "command": "pwsh -NoLogo -NoProfile -File C:/Tools/tabglow-hook/tabglow-hook.ps1 SessionEnd", "timeout": 10 } ] } ]
+  "Stop": [ { "hooks": [ { "type": "command", "command": "pwsh -NoLogo -NoProfile -File C:/Tools/devin/hooks/tabglow-hook/tabglow-hook.ps1 Stop", "timeout": 10 } ] } ],
+  "PermissionRequest": [ { "hooks": [ { "type": "command", "command": "pwsh -NoLogo -NoProfile -File C:/Tools/devin/hooks/tabglow-hook/tabglow-hook.ps1 PermissionRequest", "timeout": 10 } ] } ],
+  "UserPromptSubmit": [ { "hooks": [ { "type": "command", "command": "pwsh -NoLogo -NoProfile -File C:/Tools/devin/hooks/tabglow-hook/tabglow-hook.ps1 UserPromptSubmit", "timeout": 10 } ] } ],
+  "PostToolUse": [ { "hooks": [ { "type": "command", "command": "for f in \"$TEMP\"/tabglow-lit/*; do [ -e \"$f\" ] && { pwsh -NoLogo -NoProfile -File C:/Tools/devin/hooks/tabglow-hook/tabglow-hook.ps1 PostToolUse; exit 0; }; done; exit 0", "timeout": 10 } ] } ],
+  "SessionEnd": [ { "hooks": [ { "type": "command", "command": "pwsh -NoLogo -NoProfile -File C:/Tools/devin/hooks/tabglow-hook/tabglow-hook.ps1 SessionEnd", "timeout": 10 } ] } ]
 }
