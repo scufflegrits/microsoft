@@ -13,6 +13,14 @@ are collected in [References](#references).
 
 ## Unreleased
 
+- §13 now explains, in plain language, why your own settings belong in
+  `profile.d\90-local.ps1` (updates replace `profile.ps1` but never touch
+  your snippets; the file is per machine and not in git), how to create it
+  from the example, and lists every `$Profile*` setting with its default.
+  The README has a short "Your settings" section with the same steps, `h`
+  lists the file in its Profile section, and the example file says updates
+  keep it. A test checks that every setting the profile defines is in the §13
+  table, and that the README section exists.
 - Added prompt styles (§12): `$ProfilePromptStyle` chooses `classic` (the
   default, unchanged), `framework` (a two-line prompt in the layout and 256
   colors of a bash and zsh prompt), `minimal` or `off` (PowerShell's own), and

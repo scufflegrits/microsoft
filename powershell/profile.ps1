@@ -1694,6 +1694,7 @@ menu|Topics|Link|ssh|sshhelp|SSH: sshcopyid, sshkeys, sshconfig, PuTTY
 menu|Topics|Link|git|githelp|Git shortcuts: gs, ga, gd, gsw, glog
 menu|Topics|Link|term|termhelp|Keys, Tab completion, prompt, tab color and title
 menu|Profile|Command|Edit-Profile|Edit-Profile|Open the profile in your editor
+menu|Profile|Note||profile.d\90-local.ps1|Your settings; updates keep this file
 menu|Profile|Command|Update-ProfileCompletion|Update-ProfileCompletion|Cache Tab completion for gh, uv, kubectl, ...
 menu|Profile|Command|installdeps|installdeps [NAME]|Add suggestions, or CommandNotFound winget hints
 menu|Profile|Variable||$ProfileVersion|Installed revision

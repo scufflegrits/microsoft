@@ -29,6 +29,34 @@ Install: `.\Install-Profile.ps1` from this folder (see the
 how to do it by hand, is in
 [§5 of the guide](powershell-profile-guide.md#5-install-the-profile).
 
+## Your settings: profile.d\90-local.ps1
+
+To change how the profile works on your machine, put your settings in
+`profile.d\90-local.ps1`, not in `profile.ps1`. The installer replaces
+`profile.ps1` every time you update, but it never touches your own
+`profile.d` files, so your settings stay. The file is also yours alone: it
+isn't in git and isn't shared.
+
+Create it once from the example the installer copies, then open it:
+
+```powershell
+$dir = Join-Path (Split-Path $PROFILE.CurrentUserAllHosts) 'profile.d'
+Copy-Item "$dir\90-local.ps1.example" "$dir\90-local.ps1"
+notepad "$dir\90-local.ps1"
+```
+
+Remove the `#` in front of the lines you want, save, and open a new tab. For
+example, this line keeps the two-line prompt (`promptstyle` shows the
+choices):
+
+```powershell
+$ProfilePromptStyle = 'framework'
+```
+
+It can also hold a proxy, work modules, your own functions and aliases, and a
+start folder. The [guide's profile.d section](powershell-profile-guide.md#13-profiled-snippets)
+lists every setting with its default.
+
 Maintainers can use the [review and release checklist](powershell-profile-guide.md#review-and-release-records)
 to record what changed, which revision passed and what remains unverified.
 

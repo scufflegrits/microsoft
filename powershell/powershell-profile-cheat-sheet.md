@@ -287,11 +287,12 @@ ______________________________________________________________________
 
 | Task | Command |
 | -- | -- |
-| Edit the profile | `Edit-Profile` (uses `$env:EDITOR`, including options such as `code --wait`) |
+| Edit the profile | `Edit-Profile` (uses `$env:EDITOR`, including options such as `code --wait`). An update replaces `profile.ps1`, so keep your own settings in `profile.d\90-local.ps1` |
 | Refresh cached completions | `Update-ProfileCompletion`, then open a new tab |
 | Choose completion generators | Edit `$ProfileCompletionTools` in a local snippet |
 | Suggest parameters and paths as you type | `installdeps` (installs Microsoft's CompletionPredictor; `-WhatIf` previews) |
 | Suggest a winget package for missing commands | `installdeps CommandNotFound` ([guide §8](powershell-profile-guide.md#8-psreadline-the-inputrc-of-powershell)) |
+| Settings below | Put them in `profile.d\90-local.ps1` so updates keep them |
 | Disable automatic listings | `$ProfileCdList = $false` |
 | Shorten the prompt path | `$ProfilePromptPathDepth = 3` (0 shows the whole path) |
 | Prompt style | `$ProfilePromptStyle = 'framework'` (`classic`, `framework`, `minimal`, `off`) |
@@ -304,7 +305,7 @@ ______________________________________________________________________
 | Update to the repository's copy | `.\Install-Profile.ps1` (says `up to date` if nothing changed) |
 | Run the tests | `.\tests\Invoke-Tests.ps1`, in `pwsh` 7.6 or later (needs Pester 6.3.0+) |
 | Start without any profile | `pwsh -NoProfile` / `powershell -NoProfile` |
-| Machine-only settings | Copy `profile.d\90-local.ps1.example` to `90-local.ps1` and edit it; every `profile.d\*.ps1` loads in name order |
+| Machine-only settings | Copy `profile.d\90-local.ps1.example` to `90-local.ps1` and edit it. Updates never touch it, and it isn't in git. Every `profile.d\*.ps1` loads in name order. All settings: [guide §13](powershell-profile-guide.md#13-profiled-snippets) |
 | All four profile paths | `$PROFILE \| Select-Object *Host* \| Format-List` |
 | Scripts and scheduled tasks | Run them with `pwsh -NoProfile -File ...` |
 

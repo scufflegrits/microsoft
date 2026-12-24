@@ -1302,8 +1302,67 @@ Documents\PowerShell\
 └── Microsoft.PowerShell_profile.ps1
 ```
 
-Use it for machine-specific values (proxy settings, a work-only module), and
-for anything you'd rather not commit. Snippets load in Part 2, so they run in
+### Your settings: 90-local.ps1
+
+Put your own changes in `profile.d\90-local.ps1`, not in `profile.ps1`:
+
+- **Updates keep it.** `Install-Profile.ps1` replaces `profile.ps1` every time
+  you update, so a change made there is lost (a copy stays in
+  `profile-backups`). The installer never changes, replaces or removes your
+  own `profile.d\*.ps1` files, and neither do `-Undo` and `-Uninstall`.
+- **It belongs to one machine.** A work PC and a home PC can each have their
+  own: a proxy and work modules at work, a different start folder at home.
+- **It stays private.** Only the `*.example` files are in git, so server
+  names, work paths and other details in it aren't shared. It's still a plain
+  text file: don't put passwords in it.
+
+The installer copies a commented starting point, `90-local.ps1.example`.
+Make your own copy and open it:
+
+```powershell
+$dir = Join-Path (Split-Path $PROFILE.CurrentUserAllHosts) 'profile.d'
+Copy-Item "$dir\90-local.ps1.example" "$dir\90-local.ps1"
+notepad "$dir\90-local.ps1"
+```
+
+Remove the `#` in front of the lines you want, save, and open a new tab.
+For example, to keep the two-line prompt:
+
+```powershell
+$ProfilePromptStyle = 'framework'
+```
+
+These settings change how the profile behaves. Each line shows the value
+you get if you don't set it:
+
+| Setting | Default | What it does |
+| -- | -- | -- |
+| `$ProfilePromptStyle` | `'classic'` | How the prompt looks: `classic`, `framework`, `minimal` or `off`. `promptstyle` shows them (§12) |
+| `$ProfilePromptPathDepth` | `0` | Show only the last N folders of a long path; `0` shows the whole path (§12) |
+| `$ProfileCdList` | `$true` | List the folder after `cd`, `..` and `...`; `$false` stops it (§9) |
+| `$ProfileTabAlertSeconds` | `0` | Highlight the tab after commands that took at least this many seconds; `0` is off (§9) |
+| `$ProfileTabAlertOnFailure` | `$false` | Highlight only after commands that failed |
+| `$ProfileTabAlertOnInput` | `$false` | Highlight while `sshcopyid` waits for you to type a name |
+| `$ProfileTabAlertBell` | `$false` | Also ring the terminal bell when highlighting |
+| `$ProfileHelpWidth` | `0` | Width of `h` help in columns; `0` fits the window |
+| `$ProfileCompletionTools` | The built-in list | Tools whose Tab completion is cached. Add one with `$ProfileCompletionTools['tool'] = @('completion', 'powershell')`, then run `Update-ProfileCompletion` (§10) |
+| `$ProfileFailFast` | Not set | `$true` stops at the first broken snippet instead of warning and going on. Set it in a snippet that loads earlier, such as `10-first.ps1` |
+
+Anything else PowerShell can run also works here, for example:
+
+- environment variables, such as a proxy: `$env:HTTPS_PROXY = 'http://proxy:8080'`;
+- modules for work: `Import-Module MyCompany.Tools`;
+- your own functions and aliases: `function jump { ssh -J bastion @args }`;
+- replacing a profile alias: `Set-Alias h Get-History`;
+- PSReadLine options: `Set-PSReadLineOption -EditMode Vi`;
+- a start folder for new tabs: `Set-Location D:\work`.
+
+Snippets load after the rest of the profile, so a setting or alias here
+replaces the profile's own.
+
+### How snippets load
+
+Snippets load in Part 2, so they run in
 interactive sessions. They also run when the installer builds the completion
 cache, because they can add completion tools. That process loads PSReadLine
 but can't prompt, so a snippet shouldn't ask for input. If a snippet contains a syntax
@@ -1316,11 +1375,8 @@ loads the profile to build the completion cache, so a broken snippet makes
 that step fail. The installed files stay in place. After such a stop,
 `$ProfileLoadMs` is empty.
 
-The installer copies `profile.d\90-local.ps1.example`, a commented starting
-point (proxy variables, a work module, an extra cached completion, a jump-host
-shortcut). Copy it to `90-local.ps1` and edit it. The `.example` extension
-keeps it from loading, and in this repository only `*.example` files under
-`profile.d` are tracked.
+The `.example` extension keeps the example from loading, and in this
+repository only `*.example` files under `profile.d` are tracked.
 
 The profile loads files, not folders, whose extension is exactly `.ps1`. That check matters
 on Windows: `-Filter *.ps1` also matches `*.ps1xml` and other longer

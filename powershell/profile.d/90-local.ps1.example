@@ -6,7 +6,9 @@
 # that needs input or throws makes that step fail. The .example extension keeps
 # this file from loading. Use 90-local.ps1 for settings that belong to one
 # machine or are private; it is not tracked in git (only *.example is).
-# Uncomment the settings you want in your copy, then open a new shell.
+# Updates replace profile.ps1 but never change your 90-local.ps1, so your
+# settings stay. Remove the # in front of the lines you want in your copy,
+# save, and open a new tab. Every setting is listed in the guide, section 13.
 
 # --- Proxy, for tools that read the environment (git, curl.exe, pip, winget) --
 # $env:HTTPS_PROXY = 'http://proxy.example.com:8080'

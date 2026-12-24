@@ -108,6 +108,32 @@ Describe 'Static checks' {
         $top = Select-String -Path (Join-Path $Root 'powershell-profile-guide-CHANGELOG.md') -Pattern '^## (r\d+\.\d+\.\d+)' | Select-Object -First 1
         $top.Matches[0].Groups[1].Value | Should -Be $ProfileVersion
     }
+    It 'D1 lists every $Profile setting in the guide''s profile.d settings table' {
+        # Every $global:Profile* the scripts assign is a setting for profile.d,
+        # unless it only reports something or is internal.
+        $notSettings = 'ProfileSource', 'ProfileVersion', 'ProfileIsAdmin', 'ProfileLoadMs',
+            'ProfileCompletionScripts', 'ProfileCompletionStandIn', 'ProfileCommandNotFound',
+            # State that color and the tab highlight keep between prompts.
+            'ProfileTabColor', 'ProfileTabGlowActive', 'ProfileTabAlertPending', 'ProfileTabAlertLastEvaluatedHistoryId'
+        $names = foreach ($file in 'profile.ps1', 'profile-completion.ps1') {
+            [regex]::Matches((Get-Content -Raw (Join-Path $Root $file)), '(?m)^\s*\$global:(Profile\w+)\s*=') | ForEach-Object { $_.Groups[1].Value }
+        }
+        $settings = @($names | Sort-Object -Unique | Where-Object { $_ -notin $notSettings }) + 'ProfileFailFast'
+        $settings | Should -Contain 'ProfilePromptStyle'
+        $guide = Get-Content -Raw (Join-Path $Root 'powershell-profile-guide.md')
+        $section = [regex]::Match($guide, '(?s)\n## 13\. profile\.d snippets\n(.*?)\n## 14\.').Groups[1].Value
+        foreach ($name in $settings) { $section | Should -Match ('(?m)^\| `\$' + $name + '\b') -Because "$name is a setting" }
+        $section | Should -Match 'never (changes|touches|replaces)'
+    }
+    It 'D2 the README explains profile.d\90-local.ps1: why, where, how and a link to the settings' {
+        $readme = Get-Content -Raw (Join-Path $Root 'README.md')
+        $section = [regex]::Match($readme, '(?s)\n## Your settings[^\n]*\n(.*?)\n## ').Groups[1].Value
+        $section | Should -Not -BeNullOrEmpty
+        $section | Should -Match 'Copy-Item'
+        $section | Should -Match ([regex]::Escape("`$ProfilePromptStyle = 'framework'"))
+        $section | Should -Match 'update'
+        $section | Should -Match ([regex]::Escape('powershell-profile-guide.md#13-profiled-snippets'))
+    }
 }
 
 Describe 'Part 1 / Part 2 split' {

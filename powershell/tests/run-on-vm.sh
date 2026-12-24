@@ -40,7 +40,7 @@ if [[ -n $report_dir ]]; then
 fi
 mkdir -p "$stage/$remote"
 cp -R "$here"/*.ps1 "$here/profile.d" "$here/tests" \
-    "$here/powershell-profile-guide.md" "$here/powershell-profile-guide-CHANGELOG.md" "$stage/$remote/"
+    "$here/powershell-profile-guide.md" "$here/powershell-profile-guide-CHANGELOG.md" "$here/README.md" "$stage/$remote/"
 scp -q -r "${opts[@]}" "$stage/$remote" "$vm:"
 
 status=0
