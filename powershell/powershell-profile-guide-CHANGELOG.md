@@ -13,6 +13,23 @@ are collected in [References](#references).
 
 ## Unreleased
 
+- Fixed the prompt's branch in a repository that uses Git's reftable format:
+  it showed `.invalid`, the stand-in reftable leaves in `.git\HEAD`. There
+  the prompt now asks `git branch --show-current`, keeps `$LASTEXITCODE`, and
+  shows nothing without `git`; that adds about 0.1 s per prompt in such a
+  repository (median 95 ms of 30). Found on the lab host with Git 2.56.1. §12 also
+  lists what branch detection doesn't handle (bare repositories, `GIT_DIR`).
+- `tn` now uses the host name and port from `ssh -G`, so `Host *` defaults
+  and `Match` blocks apply as they do for `ssh`; without `ssh` it reads the
+  config as before.
+- More `rm` tests: `-Confirm` is passed on, piped names together with typed
+  names delete nothing, and brackets in a name are a wildcard, as in bash
+  (`-LiteralPath` takes the exact name). The cheat sheet says so.
+- §10 explains why cached completion scripts aren't hash-checked. A comment in
+  `Install-Profile.ps1` explains that planning after an interrupted install
+  uses the expected hashes, and that each write checks the disk first.
+- These came from an outside review; the tests were written first, and the
+  reftable and `tn` tests failed before the change.
 - §13 now explains, in plain language, why your own settings belong in
   `profile.d\90-local.ps1` (updates replace `profile.ps1` but never touch
   your snippets; the file is per machine and not in git), how to create it

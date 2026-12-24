@@ -11,6 +11,7 @@ collected in [References](#references).
 
 ## Unreleased
 
+- `tn` uses the host name and port `ssh` would; `rm` notes that brackets are a wildcard.
 - Said that updates keep `profile.d\90-local.ps1`, and where the settings go.
 - Added prompt styles: `promptstyle` and `$ProfilePromptStyle`.
 - Added `tabglow` and its settings.

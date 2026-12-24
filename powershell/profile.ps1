@@ -1008,10 +1008,21 @@ function ipa {                                         # ip -br addr
 function tn {                                          # nc -zv HOST [PORT]
     # HOST may be a Host alias from ~/.ssh/config (Tab completes them): its
     # HostName and Port are used. PORT defaults to that Port, else 22.
+    # "ssh -G" gives what ssh itself would use, including Host * and Match
+    # blocks. Without ssh, the profile's own reader is used.
     param([Parameter(Mandatory)][string]$ComputerName, [int]$Port)
-    $entry = Get-SshConfigHost | Where-Object Host -eq $ComputerName | Select-Object -First 1
-    if ($entry -and $entry.HostName) { $ComputerName = $entry.HostName }
-    if (-not $Port) { $Port = if ($entry -and $entry.Port) { [int]$entry.Port } else { 22 } }
+    $ssh = if (Get-Command -Name ssh -CommandType Application -ErrorAction Ignore) {
+        Get-ProfileSshSetting $ComputerName (Join-Path $HOME '.ssh\config')
+    }
+    if ($ssh -and $ssh.hostname) {
+        $ComputerName = $ssh.hostname
+        if (-not $Port) { $Port = if ($ssh.port) { [int]$ssh.port } else { 22 } }
+    }
+    else {
+        $entry = Get-SshConfigHost | Where-Object Host -eq $ComputerName | Select-Object -First 1
+        if ($entry -and $entry.HostName) { $ComputerName = $entry.HostName }
+        if (-not $Port) { $Port = if ($entry -and $entry.Port) { [int]$entry.Port } else { 22 } }
+    }
     Test-NetConnection -ComputerName $ComputerName -Port $Port
 }
 function flushdns {                                    # needs admin
@@ -1526,7 +1537,21 @@ function Get-PromptGitBranch {                         # git branch --show-curre
         $headFile = [IO.Path]::Combine($gitDir, 'HEAD')
         if (-not [IO.File]::Exists($headFile)) { return }
         $head = [IO.File]::ReadAllText($headFile).Trim()
-        if ($head -match '^ref:\s*refs/heads/(.+)$') { $Matches[1] }
+        if ($head -match '^ref:\s*refs/heads/(.+)$') {
+            if ($Matches[1] -ne '.invalid') { return $Matches[1] }
+            # Git's reftable format keeps HEAD elsewhere and leaves this
+            # stand-in, so ask git, only in such a repository. No git, no
+            # branch. Running git must not change $LASTEXITCODE for the user.
+            $git = Get-Command -Name git -CommandType Application -ErrorAction Ignore | Select-Object -First 1
+            if (-not $git) { return }
+            $saved = $global:LASTEXITCODE
+            try {
+                $name = @(& $git -C $Path branch --show-current 2>$null)[0]
+                if (-not $name) { $name = @(& $git -C $Path rev-parse --short=7 HEAD 2>$null)[0] }
+            }
+            finally { $global:LASTEXITCODE = $saved }
+            if ($name) { "$name".Trim() }
+        }
         elseif ($head -match '^[0-9a-f]{7}') { $Matches[0] }
     }
     catch { return }                                   # an unreadable folder must not break the prompt

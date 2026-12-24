@@ -1038,8 +1038,10 @@ bracket pattern. For example, `Include "conf [lab]/*.conf"` searches the
 directory named `conf [lab]` if it exists. Otherwise bracket classes can
 match other names. A `Match` line ends the current host block.
 
-`tn` uses the same data: `tn web1` tests the `HostName` and `Port` that
-`web1` maps to (port 22 if the config has none). `ssh -J <Tab>` offers hosts
+`tn web1` tests the host name and port that `ssh web1` would use. It asks
+`ssh -G`, which also applies `Host *` defaults and `Match` blocks that the
+completion's own reader skips. Without `ssh`, it uses the `HostName` and
+`Port` from that reader (port 22 if the config has none). `ssh -J <Tab>` offers hosts
 for the jump host, but after options that take a file or number (`-i`, `-F`,
 `-p`, `-L`...), completion is left to PowerShell's file names.
 
@@ -1094,7 +1096,9 @@ $ProfileCompletionTools['terraform-docs'] = @('completion', 'powershell')
 
 Generated completion scripts are PowerShell code that runs on first Tab. Trust
 the installed tool that generates each script and the cache directory, including
-any directory selected through `PROFILE_COMPLETION_CACHE`. Removing a tool from
+any directory selected through `PROFILE_COMPLETION_CACHE`. The scripts aren't
+checked against stored hashes: anything that can change them can also change
+`profile.ps1` itself, or the stored hashes, so a check wouldn't protect them. Removing a tool from
 `$ProfileCompletionTools` stops its cached script from loading in new sessions.
 
 Things found while building this, all on the reference VM:
@@ -1260,7 +1264,13 @@ replaces this too.
 `Get-PromptGitBranch` finds the branch the way `git branch --show-current`
 would, without starting `git`: it looks for `.git` in the current folder and
 each parent, and follows the `gitdir:` line of a `.git` file in a worktree
-or submodule. It shows only the branch. Starship's dirty and ahead/behind
+or submodule. It shows only the branch. A repository in Git's newer reftable
+format keeps the branch where the prompt can't read it, so there the prompt
+runs `git branch --show-current` instead, which adds about 0.1 seconds to
+each prompt there on the reference VM. It shows no branch if `git` isn't
+installed. Two cases show no branch, or the wrong one: a bare repository
+(no `.git` folder), and the `GIT_DIR` and `GIT_WORK_TREE` environment
+variables, which the prompt ignores. Starship's dirty and ahead/behind
 markers need `git status`, which is slow in large repositories. On the
 reference VM, the whole prompt takes about 2.5 ms per render in PowerShell 7
 three folders deep in a repository, and 2 to 3 ms

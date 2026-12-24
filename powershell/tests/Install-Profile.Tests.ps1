@@ -325,6 +325,21 @@ Describe 'Backup history' {
         $null = Invoke-Setup $mode
         Assert-Pair $live A
     }
+    It 'T50 keeps your own files in profile-backups through install, undo and uninstall' {
+        Set-Pair $live A
+        Add-Update B
+        $notes = Join-Path $historyDir 'my notes'
+        New-Item -ItemType Directory -Path $notes | Out-Null
+        Set-Content -LiteralPath "$notes\readme.txt" -Value 'mine'
+        Set-Content -LiteralPath "$historyDir\list.txt" -Value 'mine too'
+        Add-Update C
+        $null = Invoke-Setup @{Undo=$true}
+        Assert-Pair $live B
+        $null = Invoke-Setup @{Uninstall=$true}
+        Assert-Pair $live A
+        Get-Content -LiteralPath "$notes\readme.txt" | Should -Be 'mine'
+        Get-Content -LiteralPath "$historyDir\list.txt" | Should -Be 'mine too'
+    }
     It 'T13 previews <_> after a projected reconciliation' -ForEach 'Undo','Uninstall' {
         Set-Pair $live A
         $null = New-Stage

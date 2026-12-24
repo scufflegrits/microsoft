@@ -140,7 +140,7 @@ ______________________________________________________________________
 | -- | -- | -- |
 | `ports` | `ss -tlnp` | Listening TCP ports with process names |
 | `ipa` | `ip -br a` | Addresses per interface, as `address/prefix` |
-| `tn HOST [PORT]` | `nc -zv` | `tn 10.0.0.5 443`. Look at `TcpTestSucceeded`. An `~/.ssh/config` alias works too: `tn web1` uses its HostName and Port (default 22) |
+| `tn HOST [PORT]` | `nc -zv` | `tn 10.0.0.5 443`. Look at `TcpTestSucceeded`. An `~/.ssh/config` alias works too: `tn web1` uses the host name and port `ssh web1` would (default 22) |
 | `flushdns` | `resolvectl flush-caches` | Needs an elevated session |
 | `sshcopyid [user@]HOST ...` | `ssh-copy-id` | Asks which key, copies it to Linux hosts, checks a key login, then offers a `~/.ssh/config` entry. `-Key NAME`, `-Port N`, `-NoConfig`. Also `ssh-copy-id` |
 | `sshkeys` | `ssh-keygen -l` | Your public keys with type, comment and SHA256 fingerprint |
@@ -242,7 +242,7 @@ ______________________________________________________________________
 | `cd DIR` | `cd DIR && ls` | Lists the folder after changing to it, only when typed at the prompt; `$ProfileCdList = $false` turns it off |
 | `mkcd DIR` / `mcd DIR` | `mkdir -p DIR && cd DIR` | `mkcd 'build[1]'` treats brackets literally |
 | `touch FILE...` | `touch` | Creates the file, or updates its timestamp |
-| `rm [-r] [-f] PATH...` | `rm` | `-r` folders and their contents, `-f` hidden and read-only files, `-rf` both; plain `rm` asks before deleting a non-empty folder |
+| `rm [-r] [-f] PATH...` | `rm` | `-r` folders and their contents, `-f` hidden and read-only files, `-rf` both; plain `rm` asks before deleting a non-empty folder. As in bash, `[` `]` in a name are a wildcard: `rm -LiteralPath 'a[1].txt'` deletes that exact name |
 | `which NAME` | `which` / `type` | Alias for `Get-Command`; shows aliases, functions, and programs |
 | `np FILE` | n/a | Notepad |
 | `curl` | `curl` | The real `curl.exe` |

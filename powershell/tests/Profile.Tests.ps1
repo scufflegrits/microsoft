@@ -399,6 +399,39 @@ Describe 'Prompt segments' {
         Set-Content -LiteralPath "$wt\.git" -Value 'gitdir: ../wtmain/.git/worktrees/wt'
         Get-PromptGitBranch -Path $wt | Should -Be 'wt-branch'
     }
+    It 'G1 Get-PromptGitBranch asks git in a reftable repository, whose HEAD file says .invalid' {
+        # Git's reftable format keeps HEAD in its own files; .git\HEAD only
+        # holds a stand-in. The fake git prints the branch, or nothing when it
+        # isn't on PATH.
+        $dir = Join-Path $TestDrive 'reftable'
+        New-Item -ItemType Directory -Path "$dir\.git", "$dir\sub" -Force | Out-Null
+        Set-Content -LiteralPath "$dir\.git\HEAD" -Value 'ref: refs/heads/.invalid'
+        $bin = Join-Path $TestDrive 'fakegit'
+        New-Item -ItemType Directory -Path $bin -Force | Out-Null
+        Set-Content -LiteralPath "$bin\git.cmd" -Value '@if "%3"=="branch" (echo trunk) else (echo 0123456)'
+        $empty = Join-Path $TestDrive 'nogit'
+        New-Item -ItemType Directory -Path $empty -Force | Out-Null
+        $out = Invoke-Child @"
+Import-Module PSReadLine
+. '$ProfilePath'
+`$env:PATH = '$bin'
+`$global:LASTEXITCODE = 5
+"[`$(Get-PromptGitBranch -Path '$dir\sub')]"
+"exit code `$LASTEXITCODE"
+`$env:PATH = '$empty'
+"[`$(Get-PromptGitBranch -Path '$dir')]"
+"@
+        # Running git leaves the user's last exit code alone.
+        $out | Should -Be @('[trunk]', 'exit code 5', '[]')
+    }
+    It 'G2 Get-PromptGitBranch matches git in a real reftable repository' {
+        $git = Get-Command git -CommandType Application -ErrorAction SilentlyContinue | Select-Object -First 1
+        if (-not $git) { Set-ItResult -Skipped -Because 'git is not installed'; return }
+        $dir = Join-Path $TestDrive 'realreftable'
+        & $git init -q --ref-format=reftable -b promptbranch $dir 2>$null
+        if ($LASTEXITCODE -or -not (Test-Path "$dir\.git\reftable")) { Set-ItResult -Skipped -Because 'this git has no reftable format'; return }
+        Get-PromptGitBranch -Path $dir | Should -Be 'promptbranch'
+    }
     It 'Get-PromptGitBranch returns nothing outside a repository and off the file system' {
         $plain = Join-Path $TestDrive 'plain'
         New-Item -ItemType Directory -Path $plain -Force | Out-Null
@@ -1423,7 +1456,7 @@ Remove-Item rf7, rf8, full -Recurse -Force -ErrorAction SilentlyContinue
         BeforeEach {
             $rmDir = Join-Path $TestDrive ([guid]::NewGuid().ToString('n'))
             $null = New-Item -ItemType Directory -Path "$rmDir\d1\sub", "$rmDir\d2\sub"
-            foreach ($name in 'a', 'b', 'c', 'x y', '-dash', 'keep.txt') { Set-Content -LiteralPath "$rmDir\$name" -Value 1 }
+            foreach ($name in 'a', 'b', 'c', 'x y', '-dash', 'keep.txt', 'q1', 'q[1]') { Set-Content -LiteralPath "$rmDir\$name" -Value 1 }
             Push-Location -LiteralPath $rmDir
         }
         AfterEach { Pop-Location }
@@ -1442,7 +1475,12 @@ Remove-Item rf7, rf8, full -Recurse -Force -ErrorAction SilentlyContinue
             @{ Command = 'rm a missing b -ErrorAction SilentlyContinue'; Gone = 'a', 'b' }
             @{ Command = "'a', 'b' | rm"; Gone = 'a', 'b' }
             @{ Command = 'rm -LiteralPath a, b'; Gone = 'a', 'b' }
-            @{ Command = 'rm * -Exclude *.txt, d?, ?dash'; Gone = 'a', 'b', 'c', 'x y' }
+            @{ Command = 'rm * -Exclude *.txt, d?, ?dash, q*'; Gone = 'a', 'b', 'c', 'x y' }
+            @{ Command = 'rm a -Confirm:$false'; Gone = 'a' }
+            # As in bash, brackets in a name are a wildcard: q[1] matches q1.
+            # -LiteralPath takes the name as it is.
+            @{ Command = "rm 'q[1]'"; Gone = 'q1' }
+            @{ Command = "rm -LiteralPath 'q[1]'"; Gone = 'q[1]' }
         ) {
             $before = (Get-ChildItem).Name
             & ([scriptblock]::Create($Command)) 6>$null
@@ -1461,6 +1499,27 @@ Remove-Item rf7, rf8, full -Recurse -Force -ErrorAction SilentlyContinue
             { & ([scriptblock]::Create($Command)) } | Should -Throw $Message
             (Get-ChildItem).Name | Should -Be $before
         }
+    }
+    It 'rm with piped names and typed names reports the piped ones and deletes <Gone>' -ForEach @(
+        @{ Gone = @() }
+    ) {
+        $dir = Join-Path $TestDrive ([guid]::NewGuid().ToString('n'))
+        $null = New-Item -ItemType Directory -Path $dir
+        foreach ($name in 'a', 'b') { Set-Content -LiteralPath "$dir\$name" -Value 1 }
+        Push-Location -LiteralPath $dir
+        try {
+            $errors = @('a' | rm b 2>&1)
+            "$($errors[0])" | Should -Match 'cannot be bound'
+            @('a', 'b' | Where-Object { -not (Test-Path -LiteralPath $_) }) | Should -Be $Gone
+        }
+        finally { Pop-Location }
+    }
+    It 'rm passes -Confirm on to Remove-Item' {
+        Mock Remove-Item {}
+        rm a -Confirm
+        Should -Invoke Remove-Item -Times 1 -Exactly -ParameterFilter { $Confirm -eq $true -and $Path -eq 'a' }
+        rm a -Confirm:$false
+        Should -Invoke Remove-Item -Times 1 -Exactly -ParameterFilter { -not $Confirm -and $Path -eq 'a' }
     }
     It 'mkcd, touch, .., and ll work together' {
         mkcd new\deeper
@@ -2009,13 +2068,36 @@ Describe 'Network' {
         $found.Port | Should -Be @("$ListenPort", '2200', $null)
         $found.User | Should -Be @('bob smith', 'eve', $null)
         Mock Get-SshConfigHost { $found }
+        Mock Get-ProfileSshSetting {}   # no ssh: tn reads the config itself
         (tn web).TcpTestSucceeded | Should -BeTrue
     }
-    It 'tn resolves an ssh config alias to its HostName and Port' {
+    It 'tn resolves an ssh config alias to its HostName and Port without ssh' {
         Mock Get-SshConfigHost { [pscustomobject]@{ Host = 'loop'; HostName = '127.0.0.1'; Port = "$ListenPort"; User = $null } }
+        Mock Get-ProfileSshSetting {}
         $r = tn loop
         $r.TcpTestSucceeded | Should -BeTrue
         $r.RemotePort | Should -Be $ListenPort
+    }
+    It 'N1 tn uses the host name and port ssh -G reports, and an explicit port wins' {
+        Mock Get-ProfileSshSetting { @{ hostname = '127.0.0.1'; port = "$ListenPort"; user = 'x'; identityfile = @() } }
+        Mock Get-SshConfigHost { throw 'the parser must not be needed' }
+        $r = tn anyalias
+        $r.TcpTestSucceeded | Should -BeTrue
+        $r.RemotePort | Should -Be $ListenPort
+        Should -Invoke Get-ProfileSshSetting -Times 1 -Exactly -ParameterFilter { $Target -eq 'anyalias' -and $ConfigPath -eq (Join-Path $HOME '.ssh\config') }
+        Mock Test-NetConnection {}
+        tn anyalias 9
+        Should -Invoke Test-NetConnection -Times 1 -Exactly -ParameterFilter { $ComputerName -eq '127.0.0.1' -and $Port -eq 9 }
+    }
+    It 'N2 ssh -G applies Host * and Match defaults that the config reader skips' {
+        if (-not (Get-Command ssh -CommandType Application -ErrorAction SilentlyContinue)) { Set-ItResult -Skipped -Because 'ssh is not installed'; return }
+        $file = Join-Path $TestDrive 'ssh-defaults'
+        Set-Content -LiteralPath $file -Value @('Host loop', '  HostName 127.0.0.1', 'Match host 127.0.0.1', '  User matched', 'Host *', "  Port $ListenPort")
+        (Get-SshConfigHost -Path $file).Port | Should -BeNullOrEmpty
+        $settings = Get-ProfileSshSetting loop $file
+        $settings.hostname | Should -Be '127.0.0.1'
+        $settings.port | Should -Be "$ListenPort"
+        $settings.user | Should -Be 'matched'
     }
     It 'flushdns propagates a cache error without emitting success' {
         Mock Clear-DnsClientCache { Write-Error 'cache clear failed' }
@@ -2122,6 +2204,7 @@ Describe 'SSH host completion' {
         $records[0].Host | Should -BeExactly 'db'
         $records[0].User | Should -Be 'ops'
         Mock Get-SshConfigHost { $records }
+        Mock Get-ProfileSshSetting {}
         Mock Test-NetConnection {}
         tn db
         Should -Invoke Test-NetConnection -Times 1 -Exactly -ParameterFilter { $ComputerName -eq 'first.example' -and $Port -eq 2222 }

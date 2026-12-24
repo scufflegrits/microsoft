@@ -503,6 +503,10 @@ function Invoke-ProfileSetup {
     $reconcile = ''
     if ($pending) {
         $reconcile = Get-Reconciliation $pending $live
+        # From here $live holds what the files will be once the interrupted
+        # install is finished, for planning and previews. It is not proof of
+        # what is on disk: every write checks the file's hash first and stops
+        # if it differs (Set-LiveFile, Install-Update).
         if ($reconcile -ne 'discard') {
             $active += $pending
             foreach ($file in $files) { $live[$file.Item] = $pending.Rows[$file.Item].InstalledHash }
